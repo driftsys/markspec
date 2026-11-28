@@ -259,6 +259,13 @@ but cannot reclassify existing core components.
 
 ---
 
+## Declaration surfaces
+
+A profile type can set `declares: ux-surface` to designate entries of that type
+as uxil surface declarations. A child profile inherits this designation when it
+redeclares the same type, unless it supplies its own value. See
+[uxil activation](uxil.md#activation) for the declaration rules.
+
 ## Coming in a future release
 
 - **ASPICE / ISO 26262 mapping** — how profile types correspond to process work
@@ -267,10 +274,3 @@ but cannot reclassify existing core components.
   profile.
 - **Type vocabulary reference** — all built-in types, their allowed attributes,
   and their traceability constraints.
-
-### Declaration surfaces
-
-A profile type can set `declares: ux-surface` to designate entries of that type
-as uxil surface declarations. The value is inherited by child types and can be
-set by a child profile. See [uxil activation](uxil.md#activation) for the
-declaration rules.

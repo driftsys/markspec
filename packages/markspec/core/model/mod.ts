@@ -152,9 +152,8 @@ export const CORE_ABSTRACT_TYPES = [
 ] as const;
 
 /**
- * Core concrete item types (ADR-003 §Part 1). Twelve subtypes plus three
- * abstract+concrete parents from {@linkcode CORE_ABSTRACT_TYPES} make up
- * the "12 concrete instantiable types" the spec describes.
+ * The twelve core concrete item types (ADR-003 §Part 1). Some abstract
+ * parents in {@linkcode CORE_ABSTRACT_TYPES} are also instantiable fallbacks.
  */
 export const CORE_CONCRETE_TYPES = [
   // Specification subtypes
