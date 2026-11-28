@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { format } from "./mod.ts";
 import { loadMarkdownFormatter } from "./dprint.ts";
-import { displayWidth, wrapEntryTitles } from "./title_wrap.ts";
+import { maxDisplayWidth, wrapEntryTitles } from "./title_wrap.ts";
 import { parse } from "../parser/mod.ts";
 
 const ID = "01HGW2Q8MNP3RSTVWXYZABCDEF";
@@ -188,7 +188,8 @@ Deno.test("title wrap: a rejected wrap reports MSL-F012", () => {
 });
 
 Deno.test("title wrap: a CJK title is measured in display columns, as prim does (#1054)", async () => {
-  // 64 code points, 94 display columns: wide characters count 2 columns.
+  // The title line has 64 code points and 100 display columns: wide
+  // characters count 2 columns.
   const title =
     "文書の 読み取り 端点と 描画済みの 項目と 原文の 本文を 提供する 機能の 定義と 説明";
   const result = await fmt(entry(title));
@@ -224,9 +225,22 @@ Deno.test("title wrap: a title in a CRLF file wraps with CRLF line endings (#105
   );
 });
 
-Deno.test("title wrap: displayWidth counts wide as 2 and combining as 0 (#1054)", () => {
-  assertEquals(displayWidth("abc"), 3);
-  assertEquals(displayWidth("文書"), 4);
-  assertEquals(displayWidth("ｱＡ"), 3); // halfwidth kana 1, fullwidth A 2
-  assertEquals(displayWidth("é"), 1);
+Deno.test("title wrap: maxDisplayWidth is an upper bound of the display width (#1054)", () => {
+  assertEquals(maxDisplayWidth("abc"), 3);
+  assertEquals(maxDisplayWidth("café"), 4);
+  assertEquals(maxDisplayWidth("文書"), 4);
+  assertEquals(maxDisplayWidth("🚀⌚"), 4);
+  assertEquals(maxDisplayWidth("e\u0301"), 1);
 });
+
+for (const ch of ["🚀", "⌚"]) {
+  Deno.test(`title wrap: a title with wide emoji ${ch} wraps as prim does (#1054)`, async () => {
+    const result = await fmt(entry(ch.repeat(29) + " aa bb cc dd"));
+    assert(
+      result.output.startsWith(
+        `- [SAD_DESK_0012] ${ch.repeat(29)} aa\n  bb cc dd\n\n`,
+      ),
+      result.output,
+    );
+  });
+}
