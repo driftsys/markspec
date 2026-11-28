@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { format } from "./mod.ts";
 import { loadMarkdownFormatter } from "./dprint.ts";
-import { wrapEntryTitles } from "./title_wrap.ts";
+import { displayWidth, wrapEntryTitles } from "./title_wrap.ts";
 import { parse } from "../parser/mod.ts";
 
 const ID = "01HGW2Q8MNP3RSTVWXYZABCDEF";
@@ -185,4 +185,48 @@ Deno.test("title wrap: a rejected wrap reports MSL-F012", () => {
       text.startsWith("- [") ? "- [SAD_DESK_0012] other\n  words\n" : text,
   });
   assert(result.diagnostics.some((d) => d.code === "MSL-F012"));
+});
+
+Deno.test("title wrap: a CJK title is measured in display columns, as prim does (#1054)", async () => {
+  // 64 code points, 94 display columns: wide characters count 2 columns.
+  const title =
+    "文書の 読み取り 端点と 描画済みの 項目と 原文の 本文を 提供する 機能の 定義と 説明";
+  const result = await fmt(entry(title));
+  assertEquals(
+    result.output,
+    "- [SAD_DESK_0012] 文書の 読み取り 端点と 描画済みの 項目と 原文の 本文を\n" +
+      "  提供する 機能の 定義と 説明\n\n" +
+      "  The backend shall answer HTTP status 404.\n\n" +
+      `      Id: ${ID}\n`,
+  );
+});
+
+Deno.test("title wrap: a line width below 80 moves the break earlier (#1054)", async () => {
+  const result = await fmt(entry(LONG_TITLE), 60);
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] Read endpoints for documents, rendered\n" +
+        "  entries, and source text\n\n",
+    ),
+    result.output,
+  );
+});
+
+Deno.test("title wrap: a title in a CRLF file wraps with CRLF line endings (#1054)", async () => {
+  const crlf = entry(LONG_TITLE).replaceAll("\n", "\r\n");
+  const result = await fmt(crlf);
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] Read endpoints for documents, rendered entries, and source\r\n" +
+        "  text\r\n\r\n",
+    ),
+    JSON.stringify(result.output),
+  );
+});
+
+Deno.test("title wrap: displayWidth counts wide as 2 and combining as 0 (#1054)", () => {
+  assertEquals(displayWidth("abc"), 3);
+  assertEquals(displayWidth("文書"), 4);
+  assertEquals(displayWidth("ｱＡ"), 3); // halfwidth kana 1, fullwidth A 2
+  assertEquals(displayWidth("é"), 1);
 });

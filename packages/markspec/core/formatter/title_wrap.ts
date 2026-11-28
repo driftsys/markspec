@@ -30,10 +30,53 @@ const IGNORE_START = /^\s*<!--\s*dprint-ignore-start\s*-->\s*$/;
 const IGNORE_END = /^\s*<!--\s*dprint-ignore-end\s*-->\s*$/;
 const IGNORE_NEXT = /^\s*<!--\s*dprint-ignore\s*-->\s*$/;
 
-/** `true` when `text` is wider than `width` columns. Counts code points,
- * the same unit as the cheap pre-check in `format`. */
+/** Code point ranges that take two columns: the East Asian Wide and
+ * Fullwidth blocks (CJK, Hangul, Kana, fullwidth forms, wide emoji). */
+const WIDE_RANGES: readonly (readonly [number, number])[] = [
+  [0x1100, 0x115f],
+  [0x2e80, 0x303e],
+  [0x3041, 0x33ff],
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xa000, 0xa4cf],
+  [0xa960, 0xa97f],
+  [0xac00, 0xd7a3],
+  [0xf900, 0xfaff],
+  [0xfe10, 0xfe19],
+  [0xfe30, 0xfe6f],
+  [0xff00, 0xff60],
+  [0xffe0, 0xffe6],
+  [0x1f300, 0x1f64f],
+  [0x1f900, 0x1f9ff],
+  [0x20000, 0x2fffd],
+  [0x30000, 0x3fffd],
+];
+
+/** Combining marks and format characters take no column. */
+const ZERO_WIDTH_RE = /[\p{Mn}\p{Me}\p{Cf}]/u;
+
+/**
+ * The display width of `text` in columns, as dprint measures it (the
+ * `unicode-width` rules): an East Asian Wide or Fullwidth character counts
+ * 2, a combining mark or format character counts 0, any other character 1.
+ */
+export function displayWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) {
+    if (ZERO_WIDTH_RE.test(ch)) continue;
+    const cp = ch.codePointAt(0)!;
+    width += WIDE_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi) ? 2 : 1;
+  }
+  return width;
+}
+
+/** `true` when `text` is wider than `width` columns, measured in display
+ * width ({@linkcode displayWidth}), the unit dprint wraps at (#1054). The
+ * cheap pre-check in `format` uses the same measure. */
 export function exceedsWidth(text: string, width: number): boolean {
-  return [...text].length > width;
+  // A UTF-16 unit is never wider than 2 columns.
+  if (text.length * 2 <= width) return false;
+  return displayWidth(text) > width;
 }
 
 /**

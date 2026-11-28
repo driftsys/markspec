@@ -63,3 +63,37 @@ Deno.test("e2e: fmt honors max_line_length for entry titles (#984)", async () =>
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("e2e: a max_line_length below 80 moves the title break earlier (#1054)", async () => {
+  const { dir, code, stderr } = await markspecPersist(["fmt", "adr.md"], {
+    ...PROJECT,
+    ".editorconfig": "root = true\n\n[*]\nmax_line_length = 60\n",
+    "adr.md": JOINED,
+  });
+  try {
+    assertEquals(code, 0, stderr);
+    assertStringIncludes(
+      await Deno.readTextFile(join(dir, "adr.md")),
+      "documents, rendered\n  entries, and source text\n",
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("e2e: fmt wraps an entry title in a CRLF file (#1054)", async () => {
+  const { dir, code, stderr } = await markspecPersist(["fmt", "adr.md"], {
+    ...PROJECT,
+    ".editorconfig": "root = true\n\n[*]\nend_of_line = crlf\n",
+    "adr.md": JOINED.replaceAll("\n", "\r\n"),
+  });
+  try {
+    assertEquals(code, 0, stderr);
+    assertEquals(
+      await Deno.readTextFile(join(dir, "adr.md")),
+      WRAPPED.replaceAll("\n", "\r\n"),
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
