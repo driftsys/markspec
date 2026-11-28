@@ -186,3 +186,16 @@ Deno.test("withKeptCodeSpanPadding: the inner formatter sees no edge spaces", ()
   assertEquals(wrapped(input), input);
   assertEquals(seen, "a`\uE000b\uE000`c` d\n");
 });
+
+Deno.test("withKeptCodeSpanPadding: keeps a span that only starts on an odd line", () => {
+  // Line 1 holds one backtick (odd); line 2 holds four (even). The code
+  // span ` x\ny ` starts on the odd line and ends on the even line.
+  let seen = "";
+  const wrapped = withKeptCodeSpanPadding((text) => {
+    seen = text;
+    return text;
+  });
+  const input = "a ` x\ny ` w ```\n";
+  assertEquals(wrapped(input), input);
+  assertEquals(seen, "a `\uE000x\ny\uE000` w ```\n");
+});

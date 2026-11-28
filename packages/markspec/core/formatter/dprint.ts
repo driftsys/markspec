@@ -230,8 +230,25 @@ export function withKeptCodeSpanPadding(
     }
     if (marker > 0xf8ff) return format(markdown, options);
     const mark = String.fromCharCode(marker);
-    const lineOf = (offset: number): number =>
-      markdown.slice(0, offset).split("\n").length - 1;
+    const lineStarts = [0];
+    for (
+      let i = markdown.indexOf("\n");
+      i >= 0;
+      i = markdown.indexOf("\n", i + 1)
+    ) {
+      lineStarts.push(i + 1);
+    }
+    // 0-based line of `offset`: the last line start at or before it.
+    const lineOf = (offset: number): number => {
+      let lo = 0;
+      let hi = lineStarts.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (lineStarts[mid] <= offset) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    };
     const edges: number[] = [];
     for (const { start, end } of parseCodeRegions(markdown).inlineCode) {
       if (!oddLines.has(lineOf(start)) && !oddLines.has(lineOf(end - 1))) {

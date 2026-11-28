@@ -370,7 +370,10 @@ width and the line ending come from `.editorconfig`, with the same rules as
   span starts or ends on a line that holds an odd number of backticks, `fmt`
   keeps the content of that code span as written, padding spaces included: on
   such a line the backtick pairing shifts, and the padding spaces are the spaces
-  between words of the source.
+  between words of the source. On such a line, `markspec fmt` and `prim fmt`
+  give different output, so a repository that runs a parity check between the
+  two tools fails on it. In such a repository, pair the backtick, or put
+  `<!-- dprint-ignore -->` before the block so that neither tool formats it.
 - **`<!-- dprint-ignore -->` and `<!-- dprint-ignore-start/end -->`** work as a
   per-block opt-out, same as external dprint. An ignore-start/end pair MUST NOT
   span an entry block — entry blocks and surrounding prose format as separate

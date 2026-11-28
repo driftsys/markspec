@@ -68,6 +68,14 @@ width dedented does not exceed it once re-indented — keeping the result in
 agreement with a whole-file dprint view of the same content (e.g. the external
 dprint CLI on this repo's own tree).
 
+One exception to that agreement (#1058): dprint removes the one space at each
+edge of a code span, and `markspec fmt` keeps those spaces for a code span that
+starts or ends on a line with an odd number of backticks. On such a line,
+`markspec fmt` and `prim fmt` give different output, so a file that holds such a
+line cannot pass the CI parity job (`scripts/check_fmt_parity.sh`). In a
+repository that runs a parity check, pair the backtick, or put
+`<!-- dprint-ignore -->` before the block so that neither tool formats it.
+
 ### Style source: `.editorconfig` (amendment, #984)
 
 `markspec fmt` reads the line width and the line ending of each Markdown file
