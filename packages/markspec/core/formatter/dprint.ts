@@ -22,6 +22,7 @@
  */
 
 import { processor } from "../parser/remark.ts";
+import { parseCodeRegions } from "../parser/code_regions.ts";
 import { DEFAULT_MARKDOWN_LINE_WIDTH } from "../config/editorconfig.ts";
 
 /** Per-call options for a {@linkcode ProseFormatter}. */
@@ -105,7 +106,7 @@ async function instantiate(): Promise<ProseFormatter> {
     MARKSPEC_MARKDOWN_GLOBAL_CONFIG,
     MARKSPEC_MARKDOWN_PLUGIN_CONFIG,
   );
-  return withHiddenMarkdownFenceTags(
+  return withHiddenMarkdownFenceTags(withKeptCodeSpanPadding(
     (markdown: string, options?: ProseFormatOptions): string =>
       formatter.formatText({
         filePath: "fragment.md",
@@ -114,7 +115,7 @@ async function instantiate(): Promise<ProseFormatter> {
           ? { lineWidth: options.lineWidth }
           : undefined,
       }),
-  );
+  ));
 }
 
 /** Prefix of the placeholder tag that replaces a hidden fence tag. The
@@ -196,5 +197,60 @@ export function withHiddenMarkdownFenceTags(
       (match, found: string, index: string) =>
         Number(found) === nonce ? tags[Number(index)] ?? match : match,
     );
+  };
+}
+
+/**
+ * Wrap `format` so that it keeps the content of a code span as written,
+ * padding spaces included, when the code span starts or ends on a line that
+ * holds an odd number of backticks (#1058). dprint-markdown removes the one
+ * space at each edge of a code span, which is the canonical form. On a line
+ * with an unpaired backtick the pairing shifts, and those spaces are the
+ * spaces between words of the source, so removing them joins the words.
+ *
+ * The wrapper replaces each edge space of such a code span with a character
+ * that does not occur in the input (a Unicode private-use character, one
+ * column wide, so line widths stay the same), calls `format`, and puts the
+ * spaces back. A code span whose content does not start and end with a space,
+ * or holds only spaces, is left to `format`.
+ */
+export function withKeptCodeSpanPadding(
+  format: ProseFormatter,
+): ProseFormatter {
+  return (markdown, options) => {
+    if (!markdown.includes("`")) return format(markdown, options);
+    const oddLines = new Set<number>();
+    markdown.split("\n").forEach((line, i) => {
+      if ((line.match(/`/g)?.length ?? 0) % 2 === 1) oddLines.add(i);
+    });
+    if (oddLines.size === 0) return format(markdown, options);
+    let marker = 0xe000;
+    while (marker <= 0xf8ff && markdown.includes(String.fromCharCode(marker))) {
+      marker++;
+    }
+    if (marker > 0xf8ff) return format(markdown, options);
+    const mark = String.fromCharCode(marker);
+    const lineOf = (offset: number): number =>
+      markdown.slice(0, offset).split("\n").length - 1;
+    const edges: number[] = [];
+    for (const { start, end } of parseCodeRegions(markdown).inlineCode) {
+      if (!oddLines.has(lineOf(start)) && !oddLines.has(lineOf(end - 1))) {
+        continue;
+      }
+      const open = /^`+/.exec(markdown.slice(start, end))?.[0].length ?? 0;
+      const from = start + open;
+      const to = end - open;
+      if (to - from < 2) continue;
+      const content = markdown.slice(from, to);
+      if (content[0] !== " " || content[content.length - 1] !== " ") continue;
+      if (content.trim() === "") continue;
+      edges.push(from, to - 1);
+    }
+    if (edges.length === 0) return format(markdown, options);
+    let hidden = markdown;
+    for (const at of edges.sort((a, b) => b - a)) {
+      hidden = hidden.slice(0, at) + mark + hidden.slice(at + 1);
+    }
+    return format(hidden, options).replaceAll(mark, " ");
   };
 }

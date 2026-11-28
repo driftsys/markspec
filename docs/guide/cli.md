@@ -365,6 +365,12 @@ width and the line ending come from `.editorconfig`, with the same rules as
 - **The line width is a soft target, not a hard cap.** Table rows, links and
   reference definitions, and inline code spans are never split to fit — they may
   exceed the line width when they can't be broken.
+- **Code-span padding.** `fmt` removes the one space at each edge of a code span
+  (`` ` padded ` `` becomes `` `padded` ``), which renders the same. When a code
+  span starts or ends on a line that holds an odd number of backticks, `fmt`
+  keeps the content of that code span as written, padding spaces included: on
+  such a line the backtick pairing shifts, and the padding spaces are the spaces
+  between words of the source.
 - **`<!-- dprint-ignore -->` and `<!-- dprint-ignore-start/end -->`** work as a
   per-block opt-out, same as external dprint. An ignore-start/end pair MUST NOT
   span an entry block — entry blocks and surrounding prose format as separate

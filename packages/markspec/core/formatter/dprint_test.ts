@@ -4,6 +4,7 @@ import {
   MARKSPEC_MARKDOWN_GLOBAL_CONFIG,
   MARKSPEC_MARKDOWN_PLUGIN_CONFIG,
   withHiddenMarkdownFenceTags,
+  withKeptCodeSpanPadding,
 } from "./dprint.ts";
 
 Deno.test("MarkSpec markdown config: the exported style objects are frozen", () => {
@@ -151,4 +152,37 @@ Deno.test("withHiddenMarkdownFenceTags: restores tags after an inner formatter r
   const expected = inner(input);
   assertEquals(out, expected);
   assertStringIncludes(out, "```Markdown n=11\n*  c11\n```");
+});
+
+Deno.test("withKeptCodeSpanPadding: keeps padding on a line with an odd number of backticks", async () => {
+  const fmt = await loadMarkdownFormatter();
+  const row =
+    "| Output | Info` object sent to each listener containing: `id` (A/B) and `state` (OK / NOK). |";
+  const out = fmt(`| Key | Value |\n| --- | --- |\n${row}\n`);
+  assertStringIncludes(
+    out,
+    "Info` object sent to each listener containing: `id` (A/B)",
+  );
+  assertEquals(fmt(out), out);
+  const para = "Para Info` obj containing: `id` (A/B) and `x` y.\n";
+  assertEquals(fmt(para), para);
+});
+
+Deno.test("withKeptCodeSpanPadding: strips padding on a line with paired backticks", async () => {
+  const fmt = await loadMarkdownFormatter();
+  assertEquals(
+    fmt("A ` padded ` span.\n"),
+    "A `padded` span.\n",
+  );
+});
+
+Deno.test("withKeptCodeSpanPadding: the inner formatter sees no edge spaces", () => {
+  let seen = "";
+  const wrapped = withKeptCodeSpanPadding((text) => {
+    seen = text;
+    return text.replace(/` ([^`]*) `/g, "`$1`");
+  });
+  const input = "a` b `c` d\n";
+  assertEquals(wrapped(input), input);
+  assertEquals(seen, "a`\uE000b\uE000`c` d\n");
 });
