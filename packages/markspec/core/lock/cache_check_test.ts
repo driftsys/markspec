@@ -73,7 +73,10 @@ Deno.test("verifyUpstreamCache: missing manifest fails with one MSL-L212 naming 
   assertEquals(diags.length, 1);
   assertEquals(diags[0].code, "MSL-L212");
   assertEquals(diags[0].message.includes("refhub"), true);
-  assertEquals(diags[0].message.includes("markspec lock"), true);
+  assertEquals(
+    diags[0].message.includes("markspec lock --update=refhub"),
+    true,
+  );
 });
 
 Deno.test("verifyUpstreamCache: hash mismatch fails with one MSL-L212", async () => {
@@ -96,6 +99,10 @@ Deno.test("verifyUpstreamCache: hash mismatch fails with one MSL-L212", async ()
 
   assertEquals(diags.length, 1);
   assertEquals(diags[0].code, "MSL-L212");
+  assertEquals(
+    diags[0].message.includes("markspec lock --update=refhub"),
+    true,
+  );
 });
 
 Deno.test("verifyUpstreamCache: rows without a snapshot (legacy) are skipped", async () => {
@@ -156,4 +163,8 @@ Deno.test("verifyUpstreamCache: multiple rows only report the broken one", async
 
   assertEquals(diags.length, 1);
   assertEquals(diags[0].message.includes("broken"), true);
+  assertEquals(
+    diags[0].message.includes("markspec lock --update=broken"),
+    true,
+  );
 });
