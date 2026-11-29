@@ -275,11 +275,16 @@ markspec lsp install --editor neovim --binary-path /opt/markspec/bin/markspec
 
 - Another extension may be set in `[markdown]` `editor.defaultFormatter`. That
   setting takes over and VS Code never asks MarkSpec to format.
-- In a MarkSpec project, the extension shows a notification on activation when
+- The extension shows a notification when the MarkSpec project is detected and
   MarkSpec is not the Markdown formatter. Choose **Use MarkSpec** to write the
   setting to the workspace, **Not now** to be asked again next time, or **Don't
-  ask again** to stop the notification in this workspace. The extension never
-  asks in an untrusted workspace.
+  ask again** to stop the notification in this workspace. Closing the
+  notification counts as **Not now**. The extension never asks in an untrusted
+  workspace.
+- **Use MarkSpec** writes to `.vscode/settings.json`. If you commit that file,
+  the setting applies to the whole team.
+- In a multi-root workspace, a `[markdown]` setting at folder level takes
+  priority over the workspace setting.
 - To set it by hand, add this to `.vscode/settings.json`:
 
   ```json
