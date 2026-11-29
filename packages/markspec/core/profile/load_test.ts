@@ -5,6 +5,7 @@
  */
 
 import { assertEquals } from "@std/assert";
+import { CORE_TYPES } from "../model/mod.ts";
 import { join, resolve } from "@std/path";
 import { loadProfileForCommand } from "./load.ts";
 
@@ -168,4 +169,23 @@ Deno.test("loadProfileForCommand: profile load errors propagate", async () => {
   );
   assertEquals(result.chain, null);
   assertEquals(result.diagnostics[0].code, "PROFILE-LOAD-001");
+});
+
+Deno.test("loadProfileForCommand: MSL-A040 message states the reserved core type count", async () => {
+  const project = resolve("/project");
+  const result = await loadProfileForCommand(
+    project,
+    mockReadFile({
+      [join(project, ".markspec.yaml")]: `profiles:\n  - ./profiles/bad\n`,
+      [join(project, "profiles", "bad", "markspec.yaml")]:
+        `id: "@acme/bad"\nversion: 1.0.0\nmarkspec-schema: "1"\nprofile:\n  types:\n    Requirement:\n      extends: Item\n`,
+    }),
+  );
+  const a040 = result.diagnostics.find((d) => d.code === "MSL-A040");
+  assertEquals(CORE_TYPES.size, 16);
+  assertEquals(
+    a040?.message,
+    "profile type 'Requirement' shadows a core type name (spec §4.4); " +
+      "the 16 core type names are reserved",
+  );
 });

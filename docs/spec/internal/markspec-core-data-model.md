@@ -949,7 +949,7 @@ invariants).
 | `MSL-A012` | error    | Repeatable attribute value list is empty.                                                                                                                        |
 | `MSL-A013` | error    | Single-cardinality attribute appears more than once.                                                                                                             |
 | `MSL-A030` | error    | Generated-origin attribute present in source (`Superseded-by`, `Derives`, every inverse from ADR-003 §Part 3).                                                   |
-| `MSL-A040` | error    | `Id:`, `Type:`, or any core-defined key has been redefined / shadowed by a profile. (ADR-009 §6 reserves `Id:`; this spec also reserves the 12-type vocabulary.) |
+| `MSL-A040` | error    | `Id:`, `Type:`, or any core-defined key has been redefined / shadowed by a profile. (ADR-009 §6 reserves `Id:`; this spec also reserves the 16 core type names.) |
 | `MSL-A050` | error    | Value does not parse against the declared value type (§1.8) — e.g., a `date` field whose value is not ISO-8601.                                                  |
 
 ### 4.5 Body (B)

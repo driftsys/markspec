@@ -73,7 +73,7 @@ The profile layer sits on a fault line between two ADR generations:
   reconciliation note: the **12 concrete types are core**, with the abstract
   parents (`Specification` / `Component` / `Unit` / `Item`) serving as
   direct-instantiation fallbacks _and_ as roots for profile subtypes; §4.4
-  `MSL-A040` reserves the 12-type vocabulary against profile shadowing.
+  `MSL-A040` reserves the 16 core type names against profile shadowing.
 
 This spec resolves the fault line as follows, and the resolution is normative
 for `main` after the refactor (per `nextgen/README.md` §Spec authority — the
