@@ -49,6 +49,8 @@ export const showCmd = new Command()
           console.log(`  Origin: ${formatEntryOrigin(entry.origin)}`);
         }
         for (const attr of entry.rawAttributes) {
+          // The header already shows the resolved type.
+          if (attr.key === "Type" && entry.type) continue;
           console.log(`  ${attr.key}: ${attr.value}`);
         }
         // A corpus entry's Source renders in the stable ADR-030 form
