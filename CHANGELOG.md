@@ -4,20 +4,21 @@
 
 ### Upgrade notes
 
-- Entry titles that hold CJK characters, emoji or other wide characters can now wrap at a different place, because `fmt` now measures their width as `prim fmt` does ([#1066]). Until you run `markspec fmt` once, `markspec check` reports `MSL-F010` on such files.
-- In a paragraph, heading or table row with an odd number of unpaired backticks, `markspec fmt` now keeps the space at each edge of a code span ([#1065]). When such a code span has a space on both edges, `markspec fmt` and `prim fmt` give different output. Pair the backtick, or put `<!-- dprint-ignore -->` before the block.
-- New `fmt` warning `MSL-F014`: a line shaped like `Id:` is in an entry's title continuation or body, outside the trailer ([#1063]). `fmt` keeps that line where it is and does not stamp a second `Id:`. Move the intended `Id:` into the trailer.
+- An entry title that is longer than the line width in display columns, but not in code points, used to stay on one line and now wraps ([#1066]). This affects titles with CJK characters, emoji or other wide characters. Until you run `markspec fmt` once, `markspec check` reports `MSL-F010` on such files.
+- `markspec fmt` now keeps the space at each edge of a code span that has a space on both edges, when the code span is in a paragraph, heading or table row with an odd number of unpaired backticks ([#1065]). `prim fmt` removes those spaces, so the two formatters disagree on such a block. Pair the backtick, or put `<!-- dprint-ignore -->` before the whole paragraph, heading or table.
+- `markspec book build` now exits 2, after it writes the site, when a local image is missing, cannot be read, is not a file or is outside the project ([#1063]). It exits 1, before it writes the site, when copying an image would overwrite an image source. Version 0.14.0 exited 0 in these cases.
+- New `fmt` warning `MSL-F014`: a line shaped like `Id:` is in an entry's title continuation or body, outside the trailer ([#1063]). `fmt` then leaves that entry unformatted and stamps no `Id:`. When the entry has no `Id:` in its trailer, `markspec check` reports `MSL-I003`. Move the intended `Id:` into the trailer.
 
 ### Bug Fixes
 
-- **core:** keep entry nesting when the prose pass formats a plain list item next to an entry ([#1060]) ([2aea700]), closes [#904]
-- **cli:** keep entry identity lines and entry bodies when `fmt` reformats Markdown, and render images in `markspec book build` ([#1063]) ([b4f1bd7]), closes [#1056], [#1062], [#761]
+- **core:** measure entry-title width in display columns, so wide-character titles wrap ([#1066]) ([1f198ae]), closes [#1054]
 - **core:** keep code-span padding in a block with an unpaired backtick ([#1065]) ([8178fe0]), closes [#1058]
-- **core:** measure entry-title width as dprint does, so wide-character titles wrap ([#1066]) ([1f198ae]), closes [#1054]
+- **cli:** keep entry identity lines and entry bodies when `fmt` reformats Markdown, and render images in `markspec book build` ([#1063]) ([b4f1bd7]), closes [#1056], [#1062], [#761]
+- **core:** keep entry nesting when the prose pass formats a plain list item next to an entry ([#1060]) ([2aea700]), closes [#904]
 
 ### Documentation
 
-- **spec:** align the specification and guide with the implementation; the `MSL-L212` message now names `markspec lock --update=<id>` ([#1064]) ([7f3a7fc]), closes [#977], [#972], [#924], [#770], [#678], [#813]
+- **spec:** align the specification and guide with the implementation, and name `markspec lock --update=<id>` in the `MSL-L212` cache-drift message ([#1064]) ([7f3a7fc]), closes [#977], [#972], [#924], [#770], [#678], [#813]
 
 [0.14.1]: https://github.com/driftsys/markspec/compare/v0.14.0...v0.14.1
 [2aea700]: https://github.com/driftsys/markspec/commit/2aea700
