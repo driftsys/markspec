@@ -35,3 +35,15 @@ regex = 'export const VERSION = "([^"]+)";'
 [[version_files]]
 path = "editors/vscode/package.json"
 regex = '(?m)^  "version": "([^"]+)"'
+
+# The VS Code lockfile repeats the extension version in its root "version"
+# field and in the root package entry. Dependency entries also have
+# "version" fields, so the second pattern is anchored on the root package.
+
+[[version_files]]
+path = "editors/vscode/package-lock.json"
+regex = '(?m)^  "version": "([^"]+)"'
+
+[[version_files]]
+path = "editors/vscode/package-lock.json"
+regex = '(?s)"": \{\s*"name": "markspec-ide",\s*"version": "([^"]+)"'
