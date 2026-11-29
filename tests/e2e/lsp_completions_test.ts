@@ -732,3 +732,106 @@ Deno.test("lsp completions: glued {scope} scaffolds and their resolves never min
     await client.shutdown();
   }
 });
+
+// ---------------------------------------------------------------------------
+// #1080: edits of ID-reference and bracket-scaffold completions
+// ---------------------------------------------------------------------------
+
+interface EditItem {
+  label: string;
+  textEdit?: {
+    range: {
+      start: { line: number; character: number };
+      end: { line: number; character: number };
+    };
+    newText: string;
+  };
+  data?: unknown;
+}
+
+/** Apply a single-line text edit to `line`. */
+function applyLineEdit(
+  line: string,
+  edit: NonNullable<EditItem["textEdit"]>,
+): string {
+  return line.slice(0, edit.range.start.character) + edit.newText +
+    line.slice(edit.range.end.character);
+}
+
+Deno.test("lsp completions: ID after 'Satisfies:' inserts the space and omits the enclosing entry (#1080)", async () => {
+  const md = `- [STK_AEB_0001] First requirement
+
+  Body text.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+
+- [SAD_AEB_0001] Architecture item
+
+  Body text.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEG
+      Satisfies:
+`;
+  // No profile: the fallback list is the unfiltered one.
+  const client = await LspTestClient.create({
+    "project.yaml": "name: test-project\n",
+    "reqs.md": md,
+  });
+  try {
+    await client.initialize();
+    const uri = toFileUrl(join(client.workDir, "reqs.md")).href;
+    await client.notify("textDocument/didOpen", {
+      textDocument: { uri, languageId: "markdown", version: 1, text: md },
+    });
+    await new Promise((r) => setTimeout(r, 500));
+
+    const result = await client.request("textDocument/completion", {
+      textDocument: { uri },
+      position: { line: 11, character: 16 },
+    }) as { items: EditItem[] };
+
+    const labels = result.items.map((i) => i.label);
+    assert(!labels.includes("SAD_AEB_0001"), JSON.stringify(labels));
+    const item = result.items.find((i) => i.label === "STK_AEB_0001");
+    assertExists(item?.textEdit);
+    assertEquals(
+      applyLineEdit("      Satisfies:", item.textEdit),
+      "      Satisfies: STK_AEB_0001",
+    );
+  } finally {
+    await client.shutdown();
+  }
+});
+
+Deno.test("lsp completions: bare '- [' replaces an auto-closed ']' and resolve keeps the range (#1080)", async () => {
+  const { client, items } = await scopedCompletion("- []", 3);
+  try {
+    const item = items[0];
+    assertExists(item.textEdit);
+    assertEquals(item.textEdit.range, {
+      start: { line: 0, character: 3 },
+      end: { line: 0, character: 4 },
+    });
+    const resolved = await client.request(
+      "completionItem/resolve",
+      item,
+    ) as EditItem;
+    assertExists(resolved.textEdit);
+    assertEquals(resolved.textEdit.range, item.textEdit.range);
+    const applied = applyLineEdit("- []", resolved.textEdit);
+    assert(applied.startsWith("- [SRS_BRK_0002] "), applied);
+    assert(!applied.includes("]]"), applied);
+  } finally {
+    await client.shutdown();
+  }
+});
+
+Deno.test("lsp completions: bare '- [' keeps a ']' that is followed by text (#1080)", async () => {
+  const { client, items } = await scopedCompletion("- [] existing", 3);
+  try {
+    assertExists(items[0].textEdit);
+    assertEquals(items[0].textEdit.range.end.character, 3);
+  } finally {
+    await client.shutdown();
+  }
+});

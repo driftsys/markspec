@@ -962,4 +962,16 @@ Deno.test("extendOverClosingBracket: extends over a `]` after the cursor", () =>
   assertEquals(extendOverClosingBracket(range, "- []").end.character, 4);
   assertEquals(extendOverClosingBracket(range, "- [ x").end.character, 3);
   assertEquals(extendOverClosingBracket(range, "- [").end.character, 3);
+  assertEquals(extendOverClosingBracket(range, "- []  ").end.character, 4);
+});
+
+Deno.test("extendOverClosingBracket: keeps a `]` that is followed by text", () => {
+  const range: ReplacementRange = {
+    start: { line: 0, character: 3 },
+    end: { line: 0, character: 3 },
+  };
+  assertEquals(
+    extendOverClosingBracket(range, "- [] existing").end.character,
+    3,
+  );
 });

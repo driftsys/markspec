@@ -221,8 +221,10 @@ export function excludeDisplayId<T extends { readonly displayId: string }>(
 
 /**
  * Extend a replacement range that ends at the cursor over a `]` that
- * directly follows the cursor. Editors that auto-close the bracket leave
- * that `]` after the cursor, and the scaffold snippet writes its own `]`.
+ * directly follows the cursor, when that `]` is the last non-blank character
+ * of the line. Editors that auto-close the bracket leave that `]` after the
+ * cursor, and the scaffold snippet writes its own `]`. A `]` that is followed
+ * by more text (`- [|] existing`) belongs to that text and is kept.
  *
  * @param lineText - The full text of the cursor line.
  */
@@ -231,6 +233,7 @@ export function extendOverClosingBracket(
   lineText: string,
 ): ReplacementRange {
   if (lineText[range.end.character] !== "]") return range;
+  if (lineText.slice(range.end.character + 1).trim() !== "") return range;
   return {
     start: range.start,
     end: { line: range.end.line, character: range.end.character + 1 },

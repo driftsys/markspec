@@ -1174,6 +1174,7 @@ connection.onCompletionResolve((item): CompletionItem => {
         range: data.replacementRange,
         newText: rendered.insertText,
       },
+      insertText: rendered.insertText,
       insertTextFormat: InsertTextFormat.Snippet,
     };
   }
