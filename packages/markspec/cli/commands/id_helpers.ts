@@ -173,8 +173,10 @@ export function noTypesMessage(typeName: string, chain: ProfileChain): string {
   const name = leaf ? `${leaf.id}@${leaf.version}` : "the default profile";
   return [
     `error: type '${typeName}' is not declared by the active profile`,
-    `  The active profile ${name} declares no entry types. The default ` +
-    `profile is an RFC 2119 baseline.`,
+    `  The active profile ${name} declares no entry types.` +
+    (leaf?.id === "@markspec/profile-default"
+      ? ` The default profile is an RFC 2119 baseline.`
+      : ``),
     `  To use this command, declare a type in a local profile. Create ` +
     `profile/markspec.yaml:`,
     ``,
@@ -192,7 +194,8 @@ export function noTypesMessage(typeName: string, chain: ProfileChain): string {
     `    profiles:`,
     `      - ./profile`,
     ``,
-    `  See docs/guide/profiles.md (Declare a type for insert, create and next-id).`,
+    `  See https://driftsys.github.io/markspec/guide/profiles.html` +
+    `#declare-a-type-for-insert-create-and-next-id`,
   ].join("\n");
 }
 

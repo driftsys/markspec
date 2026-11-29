@@ -30,7 +30,10 @@ for (const [name, args] of Object.entries(COMMANDS)) {
     assertStringIncludes(stderr, "RFC 2119 baseline");
     assertStringIncludes(stderr, "display-id-pattern");
     assertStringIncludes(stderr, "profiles:");
-    assertStringIncludes(stderr, "docs/guide/profiles.md");
+    assertStringIncludes(
+      stderr,
+      "driftsys.github.io/markspec/guide/profiles.html#declare-a-type-for-insert-create-and-next-id",
+    );
   });
 }
 
@@ -55,4 +58,24 @@ profile:
   assertEquals(code, 1);
   assertStringIncludes(stderr, "type 'no-such-type' is not declared");
   assertEquals(stderr.includes("declares no entry types"), false);
+});
+
+Deno.test("insert: local profile without types omits the baseline sentence", async () => {
+  const { code, stderr } = await markspec(
+    ["insert", "requirement", "docs/req.md"],
+    {
+      "project.yaml": "name: empty\nversion: 0.1.0\n",
+      ".markspec.yaml": "profiles:\n  - ./profile\n",
+      "profile/markspec.yaml": `id: "@local/empty"
+version: 0.1.0
+markspec-schema: "1"
+profile:
+  types: {}
+`,
+      "docs/req.md": "# Empty\n",
+    },
+  );
+  assertEquals(code, 1);
+  assertStringIncludes(stderr, "@local/empty@0.1.0 declares no entry types");
+  assertEquals(stderr.includes("RFC 2119"), false);
 });
