@@ -30,25 +30,17 @@ const IGNORE_START = /^\s*<!--\s*dprint-ignore-start\s*-->\s*$/;
 const IGNORE_END = /^\s*<!--\s*dprint-ignore-end\s*-->\s*$/;
 const IGNORE_NEXT = /^\s*<!--\s*dprint-ignore\s*-->\s*$/;
 
-/** Combining marks and format characters take no column. */
-const ZERO_WIDTH_RE = /[\p{Mn}\p{Me}\p{Cf}]/u;
-
-/** First code point that can be East Asian Wide (Hangul Jamo). */
-const FIRST_WIDE = 0x1100;
-
 /**
- * An upper bound of the display width that dprint measures for `text`: a
- * combining mark or format character counts 0, any other code point at or
- * above U+1100 counts 2, and the rest count 1. Over-counting only costs a
- * dprint call, since dprint decides where the title breaks; under-counting
- * would leave a title on one line that prim wraps (#1054).
+ * An upper bound of the display width that dprint measures for `text`:
+ * every ASCII code point counts 1 and every other code point counts 2.
+ * `unicode-width`, which dprint uses, never gives a code point more than 2
+ * columns, so the bound holds for every text (#1054). Over-counting only
+ * costs a dprint call, since dprint decides where the title breaks;
+ * under-counting would leave a title on one line that prim wraps.
  */
 export function maxDisplayWidth(text: string): number {
   let width = 0;
-  for (const ch of text) {
-    if (ZERO_WIDTH_RE.test(ch)) continue;
-    width += ch.codePointAt(0)! >= FIRST_WIDE ? 2 : 1;
-  }
+  for (const ch of text) width += ch.codePointAt(0)! < 0x80 ? 1 : 2;
   return width;
 }
 

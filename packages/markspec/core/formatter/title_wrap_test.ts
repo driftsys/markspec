@@ -227,10 +227,14 @@ Deno.test("title wrap: a title in a CRLF file wraps with CRLF line endings (#105
 
 Deno.test("title wrap: maxDisplayWidth is an upper bound of the display width (#1054)", () => {
   assertEquals(maxDisplayWidth("abc"), 3);
-  assertEquals(maxDisplayWidth("café"), 4);
+  assertEquals(maxDisplayWidth("café"), 5);
   assertEquals(maxDisplayWidth("文書"), 4);
   assertEquals(maxDisplayWidth("🚀⌚"), 4);
-  assertEquals(maxDisplayWidth("e\u0301"), 1);
+  assertEquals(maxDisplayWidth("e\u0301"), 3);
+  assertEquals(maxDisplayWidth("\u00a9\ufe0f"), 4); // ©️, dprint: 2
+  assertEquals(maxDisplayWidth("1\ufe0f\u20e3"), 5); // 1️⃣, dprint: 2
+  assertEquals(maxDisplayWidth("a\u0600"), 3); // dprint: 2
+  assertEquals(maxDisplayWidth("\u1100"), 2); // ᄀ, dprint: 2
 });
 
 for (const ch of ["🚀", "⌚"]) {
@@ -244,3 +248,30 @@ for (const ch of ["🚀", "⌚"]) {
     );
   });
 }
+
+for (const unit of ["\u00a9\ufe0f", "a\u0600"]) {
+  Deno.test(`title wrap: a title of ${JSON.stringify(unit)} wraps as prim does (#1054)`, async () => {
+    const result = await fmt(entry(unit.repeat(28) + " bb cc dd ee ff"));
+    assert(
+      result.output.startsWith(
+        `- [SAD_DESK_0012] ${unit.repeat(28)} bb cc\n  dd ee ff\n\n`,
+      ),
+      result.output,
+    );
+  });
+}
+
+Deno.test("title wrap: a title of 61 to 79 columns wraps at width 60 (#1054)", async () => {
+  // 67 columns: below the default 80, above 60.
+  const result = await fmt(
+    entry("Read endpoints for documents and rendered entries"),
+    60,
+  );
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] Read endpoints for documents and rendered\n" +
+        "  entries\n\n",
+    ),
+    result.output,
+  );
+});

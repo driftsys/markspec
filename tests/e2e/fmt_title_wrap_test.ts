@@ -97,3 +97,51 @@ Deno.test("e2e: fmt wraps an entry title in a CRLF file (#1054)", async () => {
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("e2e: a title of 61 to 79 columns wraps at max_line_length 60 (#1054)", async () => {
+  // 67 columns: below the default 80, above 60.
+  const { dir, code, stderr } = await markspecPersist(["fmt", "adr.md"], {
+    ...PROJECT,
+    ".editorconfig": "root = true\n\n[*]\nmax_line_length = 60\n",
+    "adr.md": JOINED.replace(
+      "Read endpoints for documents, rendered entries, and source text",
+      "Read endpoints for documents and rendered entries",
+    ),
+  });
+  try {
+    assertEquals(code, 0, stderr);
+    assertStringIncludes(
+      await Deno.readTextFile(join(dir, "adr.md")),
+      "documents and rendered\n  entries\n",
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+const CRLF_CONFIG = {
+  ...PROJECT,
+  ".editorconfig": "root = true\n\n[*]\nend_of_line = crlf\n",
+  "adr.md": WRAPPED.replaceAll("\n", "\r\n"),
+};
+
+Deno.test("e2e: fmt keeps a wrapped entry title in a CRLF file unchanged (#1054)", async () => {
+  const { dir, code, stderr } = await markspecPersist(
+    ["fmt", "adr.md"],
+    CRLF_CONFIG,
+  );
+  try {
+    assertEquals(code, 0, stderr);
+    assertEquals(
+      await Deno.readTextFile(join(dir, "adr.md")),
+      WRAPPED.replaceAll("\n", "\r\n"),
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("e2e: check reports no fmt drift on a wrapped title in a CRLF file (#1054)", async () => {
+  const { stderr } = await markspec(["check"], CRLF_CONFIG);
+  assertEquals(stderr.includes("MSL-F010"), false, stderr);
+});
