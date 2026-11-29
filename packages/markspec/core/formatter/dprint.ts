@@ -105,7 +105,7 @@ async function instantiate(): Promise<ProseFormatter> {
     MARKSPEC_MARKDOWN_GLOBAL_CONFIG,
     MARKSPEC_MARKDOWN_PLUGIN_CONFIG,
   );
-  return withHiddenMarkdownFenceTags(
+  return withHiddenMarkdownFenceTags(withKeptCodeSpanPadding(
     (markdown: string, options?: ProseFormatOptions): string =>
       formatter.formatText({
         filePath: "fragment.md",
@@ -114,7 +114,7 @@ async function instantiate(): Promise<ProseFormatter> {
           ? { lineWidth: options.lineWidth }
           : undefined,
       }),
-  );
+  ));
 }
 
 /** Prefix of the placeholder tag that replaces a hidden fence tag. The
@@ -196,5 +196,127 @@ export function withHiddenMarkdownFenceTags(
       (match, found: string, index: string) =>
         Number(found) === nonce ? tags[Number(index)] ?? match : match,
     );
+  };
+}
+
+/** A CommonMark AST node, reduced to what the code-span walk reads. */
+interface SpanNode {
+  readonly type: string;
+  readonly position?: {
+    readonly start: { readonly offset?: number };
+    readonly end: { readonly offset?: number };
+  };
+  readonly children?: readonly SpanNode[];
+}
+
+/** Blocks that dprint-markdown re-wraps, or keeps on one line, as a unit. */
+const PADDING_BLOCK_TYPES: ReadonlySet<string> = new Set([
+  "paragraph",
+  "heading",
+  "tableRow",
+]);
+
+/**
+ * Source offsets of the edge spaces to keep: for each block (paragraph,
+ * heading or table row) that holds an odd number of unpaired backticks, the
+ * first and last content character of each of its code spans whose content
+ * starts and ends with a space and is not only spaces. A backtick counts when
+ * it is outside every code span and is not escaped with a backslash; the
+ * delimiters of a code span are paired and do not count.
+ */
+function keptPaddingEdges(markdown: string): number[] {
+  const edges: number[] = [];
+  const spansIn = (node: SpanNode, out: { start: number; end: number }[]) => {
+    for (const child of node.children ?? []) {
+      const start = child.position?.start.offset;
+      const end = child.position?.end.offset;
+      if (child.type === "inlineCode") {
+        if (start !== undefined && end !== undefined) out.push({ start, end });
+      } else spansIn(child, out);
+    }
+  };
+  const visit = (node: SpanNode): void => {
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (
+      PADDING_BLOCK_TYPES.has(node.type) && start !== undefined &&
+      end !== undefined
+    ) {
+      const spans: { start: number; end: number }[] = [];
+      spansIn(node, spans);
+      if (spans.length === 0) return;
+      let unpaired = 0;
+      let next = 0;
+      for (let at = start; at < end; at++) {
+        if (next < spans.length && at === spans[next].start) {
+          at = spans[next++].end - 1;
+          continue;
+        }
+        if (markdown[at] === "\\") {
+          at++; // the escaped character is literal
+          continue;
+        }
+        if (markdown[at] === "`") unpaired++;
+      }
+      if (unpaired % 2 === 0) return;
+      for (const span of spans) {
+        const open = /^`+/.exec(markdown.slice(span.start, span.end))?.[0]
+          .length ?? 0;
+        const from = span.start + open;
+        const to = span.end - open;
+        if (to - from < 2) continue;
+        const content = markdown.slice(from, to);
+        if (content[0] !== " " || content[content.length - 1] !== " ") {
+          continue;
+        }
+        if (content.trim() === "") continue;
+        edges.push(from, to - 1);
+      }
+      return;
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(processor.parse(markdown) as unknown as SpanNode);
+  return edges;
+}
+
+/**
+ * Wrap `format` so that it keeps the content of a code span as written,
+ * padding spaces included, when the code span is in a block that holds an
+ * odd number of unpaired backticks (#1058). The block is a paragraph, a
+ * heading or a table row: the unit that dprint-markdown re-wraps or keeps on
+ * one line, so re-wrapping never changes the count and the result is
+ * idempotent. dprint-markdown removes the one space at each edge of a code
+ * span, which is the canonical form. In a block with an unpaired backtick the
+ * pairing shifts, and those spaces are the spaces between words of the
+ * source, so removing them joins the words.
+ *
+ * A backtick inside a code span, a code-span delimiter, and a backtick
+ * escaped with a backslash do not count. A code span with a space on one
+ * edge only, or with only spaces, is left to `format`; the GFM-semantic gate
+ * then decides whether the result is kept.
+ *
+ * The wrapper replaces each kept edge space with a Unicode private-use
+ * character that does not occur in the input (one column wide, so line
+ * widths stay the same), calls `format`, and puts the spaces back.
+ */
+export function withKeptCodeSpanPadding(
+  format: ProseFormatter,
+): ProseFormatter {
+  return (markdown, options) => {
+    if (!markdown.includes("`")) return format(markdown, options);
+    const edges = keptPaddingEdges(markdown);
+    if (edges.length === 0) return format(markdown, options);
+    let marker = 0xe000;
+    while (marker <= 0xf8ff && markdown.includes(String.fromCharCode(marker))) {
+      marker++;
+    }
+    if (marker > 0xf8ff) return format(markdown, options);
+    const mark = String.fromCharCode(marker);
+    let hidden = markdown;
+    for (const at of edges.sort((a, b) => b - a)) {
+      hidden = hidden.slice(0, at) + mark + hidden.slice(at + 1);
+    }
+    return format(hidden, options).replaceAll(mark, " ");
   };
 }

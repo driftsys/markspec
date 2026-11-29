@@ -346,7 +346,8 @@ formats the entire Markdown document — headings, lists, tables, and prose —
 through an embedded dprint-markdown plugin, with one fixed style: always-wrap
 prose, underscore emphasis, asterisk strong, and dash bullet lists. The line
 width and the line ending come from `.editorconfig`, with the same rules as
-`prim fmt`.
+`prim fmt`. The output agrees with `prim fmt`, except for the code-span padding
+case below.
 
 - **Line width: `max_line_length`, default 80.** `fmt` reads the `.editorconfig`
   files from the file's directory upward, until a file with `root = true`;
@@ -365,6 +366,17 @@ width and the line ending come from `.editorconfig`, with the same rules as
 - **The line width is a soft target, not a hard cap.** Table rows, links and
   reference definitions, and inline code spans are never split to fit — they may
   exceed the line width when they can't be broken.
+- **Code-span padding.** `fmt` removes the one space at each edge of a code span
+  (`` ` padded ` `` becomes `` `padded` ``), which renders the same. A code span
+  keeps its padding spaces when its block (paragraph, heading or table row)
+  holds an odd number of unpaired backticks. A backtick counts when it is
+  outside every code span and is not escaped with a backslash. In such a block
+  the backtick pairing shifts, and the padding spaces are the spaces between
+  words of the source. A code span with a space on one edge only is left to
+  dprint. For a code span with a space on both edges in such a block,
+  `markspec fmt` and `prim fmt` give different output, so a parity check between
+  the two tools fails on it. To avoid this, pair the backtick, or put
+  `<!-- dprint-ignore -->` before the block so that neither tool formats it.
 - **`<!-- dprint-ignore -->` and `<!-- dprint-ignore-start/end -->`** work as a
   per-block opt-out, same as external dprint. An ignore-start/end pair MUST NOT
   span an entry block — entry blocks and surrounding prose format as separate

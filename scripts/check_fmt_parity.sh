@@ -5,6 +5,10 @@
 # neither formatter would rewrite the other's output. Files that only one of
 # the two tools formats are checked by that tool alone. Needs a working tree
 # without changes to tracked files; untracked files are ignored.
+# Known exception (ADR-029, #1058): markspec fmt keeps the padding of a code
+# span in a block with an odd number of unpaired backticks, and prim fmt
+# removes it. Committed files must pair the backtick or use
+# `<!-- dprint-ignore -->` there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PRIM="${PRIM:-prim}"
