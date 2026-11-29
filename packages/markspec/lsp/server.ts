@@ -1161,11 +1161,12 @@ connection.onCompletionResolve((item): CompletionItem => {
       ulid: ulid(),
     });
   }
-  // Mid-typed scaffold items carry the replacement range: rebuild the
-  // textEdit with the freshly rendered snippet (a stale textEdit.newText
-  // would otherwise win over insertText). Range is unchanged — the cursor
-  // hasn't moved between completion and resolve. Bare block-scaffold items
-  // have no range and keep the plain-insertText path.
+  // Every scaffold item with a valid replacement range (bare and mid-typed)
+  // takes this path: rebuild the textEdit with the freshly rendered snippet
+  // (a stale textEdit.newText would otherwise win over insertText). Range is
+  // unchanged — the cursor hasn't moved between completion and resolve. Only
+  // an item without a valid range (none from the scaffold triggers today, or
+  // a malformed payload) falls back to the plain-insertText path below.
   if (isValidReplacementRange(data.replacementRange)) {
     return {
       ...item,
