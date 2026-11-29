@@ -164,11 +164,11 @@ export function resolveScopedPattern(
 
 /**
  * Quote `arg` for a POSIX shell when it holds whitespace or a shell
- * metacharacter: wrap it in single quotes and write an embedded `'` as
- * `'\''`.
+ * metacharacter, or starts with `=` (zsh expands `=word` to a command path):
+ * wrap it in single quotes and write an embedded `'` as `'\''`.
  */
 function shellQuote(arg: string): string {
-  return /^[A-Za-z0-9_./:=@%+,-]+$/.test(arg)
+  return /^[A-Za-z0-9_./:@%+,-][A-Za-z0-9_./:=@%+,-]*$/.test(arg)
     ? arg
     : `'${arg.replaceAll("'", `'\\''`)}'`;
 }

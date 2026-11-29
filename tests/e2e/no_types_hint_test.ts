@@ -164,6 +164,14 @@ Deno.test("insert: suggested command quotes a path with a space (#1086)", async 
   );
 });
 
+Deno.test("insert: suggested command quotes a path that starts with = (#1086)", async () => {
+  await assertSuggestedCommandWorks(
+    ["insert", "Requirement", "=notes.md"],
+    "=notes.md",
+    "markspec insert requirement '=notes.md'",
+  );
+});
+
 Deno.test("create: suggested command works after applying the profile (#1086)", async () => {
   await assertSuggestedCommandWorks(
     ["create", "Requirement", "docs"],
