@@ -9,6 +9,8 @@ import { join } from "@std/path";
 import {
   collectProjectEntriesOrExit,
   denoDiscoveryIO,
+  expandPathArguments,
+  hasUnreadablePath,
   owningProjectEntries,
   syncMappingFolders,
 } from "./helpers.ts";
@@ -154,5 +156,44 @@ Deno.test("owningProjectEntries: no project config above the file gives no entri
     );
   } finally {
     await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("hasUnreadablePath: only an error MSL-E000 counts", () => {
+  assertEquals(hasUnreadablePath([]), false);
+  assertEquals(
+    hasUnreadablePath([{ code: "MSL-L006", severity: "warning" }]),
+    false,
+  );
+  assertEquals(
+    hasUnreadablePath([{ code: "MSL-E000", severity: "error" }]),
+    true,
+  );
+});
+
+Deno.test("expandPathArguments: expands a directory, keeps files and missing paths, drops repeats", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(join(dir, "docs", "sub"), { recursive: true });
+    await Deno.writeTextFile(join(dir, "docs", "a.md"), "# A\n");
+    await Deno.writeTextFile(join(dir, "docs", "sub", "b.md"), "# B\n");
+    await Deno.writeTextFile(join(dir, "docs", "notes.txt"), "text\n");
+    const a = join(dir, "docs", "a.md");
+    const missing = join(dir, "docs", "missing.md");
+    const expanded = await expandPathArguments([
+      join(dir, "docs"),
+      a,
+      missing,
+    ]);
+    assertEquals(
+      expanded.sort(),
+      [
+        a,
+        join(dir, "docs", "sub", "b.md"),
+        missing,
+      ].sort(),
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
   }
 });

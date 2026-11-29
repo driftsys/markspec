@@ -388,7 +388,10 @@ export async function compileProject(
   chain: ProfileChain | null;
   corpusIndex: ReadonlyMap<string, DeliveredDocument>;
   config: ProjectConfig;
+  /** The files that were compiled, after directory arguments expanded. */
+  files: string[];
 }> {
+  const files = await expandPathArguments(paths);
   const configResult = opts.projectRoot === undefined
     ? await requireProjectConfig()
     : await loadProjectConfigAt(opts.projectRoot);
@@ -449,7 +452,7 @@ export async function compileProject(
     .filter((id): id is string => id !== undefined);
 
   const withContributors = opts.withContributors ?? false;
-  const result = await compile(paths, {
+  const result = await compile(files, {
     captionConventions,
     declaredUpstreamIds,
     projectWide: opts.projectWide,
@@ -470,6 +473,11 @@ export async function compileProject(
     );
   }
 
+  // A path that could not be read ends the command: a command that reads
+  // fewer files than it was given, such as `next-id`, would otherwise give
+  // an answer based on partial input.
+  if (hasUnreadablePath(result.diagnostics)) Deno.exit(1);
+
   // Merge the corpus-load and upstream-load diagnostics into the returned
   // result so serialized artifacts (`export`/`compile --format json`)
   // surface them too — otherwise a machine consumer parsing the JSON would
@@ -489,7 +497,59 @@ export async function compileProject(
     ],
   };
 
-  return { result: merged, chain, corpusIndex, config: configResult.config };
+  return {
+    result: merged,
+    chain,
+    corpusIndex,
+    config: configResult.config,
+    files,
+  };
+}
+
+/**
+ * `true` when a diagnostic reports a file that could not be read
+ * (`MSL-E000`).
+ */
+export function hasUnreadablePath(
+  diagnostics: readonly { code: string; severity: string }[],
+): boolean {
+  return diagnostics.some((d) =>
+    d.code === "MSL-E000" && d.severity === "error"
+  );
+}
+
+/**
+ * Replace each directory in `paths` with the files below it, as a directory
+ * argument of `check`, `lint` and `fmt` expands (`resolveScope`): gitignore,
+ * hidden-directory skips and `.markspec.yaml` `exclude:` apply. Other
+ * arguments, including a path that does not exist, stay as they are, so the
+ * compiler reports an unreadable one. The result has no repeated path.
+ */
+export async function expandPathArguments(
+  paths: readonly string[],
+): Promise<string[]> {
+  const out = new Set<string>();
+  for (const arg of paths) {
+    let isDirectory = false;
+    try {
+      isDirectory = (await Deno.stat(arg)).isDirectory;
+    } catch {
+      // A missing path is reported by the compiler.
+    }
+    if (!isDirectory) {
+      out.add(arg);
+      continue;
+    }
+    const scope = await resolveScope([arg], {
+      verb: "reading",
+      quiet: true,
+      silent: true,
+    });
+    for (const group of scope.groups) {
+      for (const file of group.files) out.add(file);
+    }
+  }
+  return [...out];
 }
 
 /**

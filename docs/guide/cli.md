@@ -257,6 +257,16 @@ markspec compile "docs/**/*.md"
 markspec compile docs/requirements.md src/main.rs features/brake.feature
 ```
 
+A directory argument expands to the files a bare `check` of its project finds
+below that directory, so `.gitignore`, the hidden-directory skip, and the
+`.markspec.yaml` `exclude:` list apply:
+
+```sh
+markspec compile docs/
+```
+
+A path that cannot be read ends the command with exit code `1`.
+
 A `.feature` file contributes entries only through its `# [ID]` header comments
 (see [Entries in `.feature` files](feature-files.md)).
 
@@ -688,9 +698,10 @@ With explicit paths that are only part of the project, the pipeline checks only
 those files and reports `MSL-L006` for a target in a file outside them.
 
 Diagnostics never change the exit code of `compile`, `export`, `show`,
-`context`, `dependents`, or `report`. These commands exit `1` for input errors,
-for `--frozen` lockfile drift, and for an error-severity diagnostic from a
-profile-delivered document (for example `PROFILE-DELIVERS-001`).
+`context`, `dependents`, or `report`. These commands exit `1` for input errors
+(including a path argument that cannot be read, `MSL-E000`), for `--frozen`
+lockfile drift, and for an error-severity diagnostic from a profile-delivered
+document (for example `PROFILE-DELIVERS-001`).
 
 The hash that `markspec lock` stores for a `dependencies:` upstream (a git
 repository that markspec compiles itself) covers the entries, links, forward and
