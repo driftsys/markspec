@@ -11,9 +11,12 @@ import {
   buildMidTypedScaffoldItems,
   buildTrailerKeyItems,
   buildTypeAttributeItems,
+  excludeDisplayId,
+  extendOverClosingBracket,
   extractMidTypedPartial,
   extractRelationName,
   extractTracePartial,
+  idReferenceEdit,
   isBlockScaffoldTrigger,
   isMidTypedScaffoldTrigger,
   isTraceAttributeTrigger,
@@ -904,4 +907,59 @@ Deno.test("renderScaffoldSnippet: a scope template with {scope} after the counte
     "R-NNN-${1:SCOPE}] ${2:Title}\n\n  ${3:Body.}\n\n" +
       "      Id: 01HFAKEULID00000000000000\n      ${4:Satisfies: }",
   );
+});
+
+// --- ID reference edit (#1080) ---
+
+Deno.test("idReferenceEdit: adds a space right after the colon", () => {
+  const edit = idReferenceEdit("      Satisfies:", 7);
+  assertEquals(edit.prefix, " ");
+  assertEquals(edit.range, {
+    start: { line: 7, character: 16 },
+    end: { line: 7, character: 16 },
+  });
+});
+
+Deno.test("idReferenceEdit: adds no space after a typed space and replaces the partial", () => {
+  const edit = idReferenceEdit("      Satisfies: STK_", 2);
+  assertEquals(edit.prefix, "");
+  assertEquals(edit.range.start.character, 17);
+  assertEquals(edit.range.end.character, 21);
+});
+
+Deno.test("idReferenceEdit: replaces only the text after the last comma", () => {
+  const edit = idReferenceEdit("      Satisfies: A_1, SY", 0);
+  assertEquals(edit.prefix, "");
+  assertEquals(edit.range.start.character, 22);
+});
+
+Deno.test("buildIdReferenceItems: item text edit carries the prefix", () => {
+  const ids: DisplayIdEntry[] = [
+    { displayId: makeDisplayId("STK_BRK_0001"), title: "T" },
+  ];
+  const edit = idReferenceEdit("      Satisfies:", 1);
+  const [item] = buildIdReferenceItems(ids, edit);
+  assertEquals(item.textEdit?.newText, " STK_BRK_0001");
+  assertEquals(buildIdReferenceItems(ids)[0].textEdit, undefined);
+});
+
+Deno.test("excludeDisplayId: removes the enclosing entry's own ID", () => {
+  const ids = [
+    { displayId: "STK_1", title: "a" },
+    { displayId: "STK_2", title: "b" },
+  ];
+  assertEquals(excludeDisplayId(ids, "STK_1").map((e) => e.displayId), [
+    "STK_2",
+  ]);
+  assertEquals(excludeDisplayId(ids, undefined).length, 2);
+});
+
+Deno.test("extendOverClosingBracket: extends over a `]` after the cursor", () => {
+  const range: ReplacementRange = {
+    start: { line: 0, character: 3 },
+    end: { line: 0, character: 3 },
+  };
+  assertEquals(extendOverClosingBracket(range, "- []").end.character, 4);
+  assertEquals(extendOverClosingBracket(range, "- [ x").end.character, 3);
+  assertEquals(extendOverClosingBracket(range, "- [").end.character, 3);
 });

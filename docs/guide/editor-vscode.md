@@ -10,10 +10,10 @@ use on the command line.
 | Feature                  | Description                                                                                   |
 | ------------------------ | --------------------------------------------------------------------------------------------- |
 | Real-time diagnostics    | Validation errors and warnings inline as you type                                             |
-| Entry block completions  | `- [` → full block scaffold with display ID and attribute skeleton                            |
-| ID reference completions | `Satisfies:` → pick from all display IDs in the workspace                                     |
+| Entry block completions  | `- [` → full block scaffold; replaces a `]` that the editor closed after the cursor           |
+| ID reference completions | `Satisfies:` → pick a display ID of the workspace, except the entry's own; adds the space     |
 | Type completions         | `Type:` → core types + profile-declared types                                                 |
-| Hover                    | Hover any display ID to preview the entry's title, type, and body                             |
+| Hover                    | Hover any display ID to preview the entry's title, type (classified or authored), and body    |
 | Go-to-definition         | `F12` on a display ID jumps to the entry's source location                                    |
 | Find all references      | `Shift+F12` lists every file that references a display ID                                     |
 | Workspace rename         | `F2` renames a display ID across the entire workspace                                         |
