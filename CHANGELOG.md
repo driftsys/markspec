@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.3] (2026-11-29)
+
+### Bug Fixes
+
+- **cli:** hint that type names are case-sensitive when no types exist ([#1087])
+  ([abee1f1]), closes [#1086]
+
+[0.14.3]: https://github.com/driftsys/markspec/compare/v0.14.2...v0.14.3
+[abee1f1]: https://github.com/driftsys/markspec/commit/abee1f1
+[#1087]: https://github.com/driftsys/markspec/issues/1087
+[#1086]: https://github.com/driftsys/markspec/issues/1086
+
 ## [0.14.2] (2026-11-29)
 
 ### Bug Fixes
