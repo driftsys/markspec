@@ -9,6 +9,9 @@ again with the entry's lists kept out. Amended by #1010: an entry-body rewrite
 must also keep the body block kinds. Amended 2026-11-26 by #1003: the profile
 convention `modal-keywords.casing` changes modal keyword casing (see
 [Amendment 2026-11-26](#amendment-2026-11-26--modal-keyword-casing-from-the-profile)).
+Amended by #1058: a code span in a block with an odd number of unpaired
+backticks keeps its padding spaces, and `markspec fmt` then differs from
+`prim fmt` (see [Code-span padding](#code-span-padding-amendment-1058)).
 
 ## Context
 
@@ -68,11 +71,22 @@ width dedented does not exceed it once re-indented — keeping the result in
 agreement with a whole-file dprint view of the same content (e.g. the external
 dprint CLI on this repo's own tree).
 
-One exception to that agreement (#1058): dprint removes the one space at each
-edge of a code span, and `markspec fmt` keeps those spaces for a code span that
-starts or ends on a line with an odd number of backticks. On such a line,
+### Code-span padding (amendment, #1058)
+
+dprint removes the one space at each edge of a code span, which renders the
+same. `markspec fmt` keeps those spaces for a code span in a block that holds an
+odd number of unpaired backticks. A block is a paragraph, a heading or a table
+row: the unit that dprint re-wraps, or keeps on one line, so re-wrapping does
+not change the count and the result is idempotent. A backtick counts when it is
+outside every code span and is not escaped with a backslash; code-span
+delimiters are paired and do not count. In a block with an unpaired backtick,
+the pairing shifts, and the padding spaces are the spaces between words of the
+source. A code span with a space on one edge only is left to dprint, and the
+equivalence gate decides whether the result is kept.
+
+This is an exception to the agreement with dprint above. In such a block,
 `markspec fmt` and `prim fmt` give different output, so a file that holds such a
-line cannot pass the CI parity job (`scripts/check_fmt_parity.sh`). In a
+block cannot pass the CI parity job (`scripts/check_fmt_parity.sh`). In a
 repository that runs a parity check, pair the backtick, or put
 `<!-- dprint-ignore -->` before the block so that neither tool formats it.
 
@@ -80,7 +94,8 @@ repository that runs a parity check, pair the backtick, or put
 
 `markspec fmt` reads the line width and the line ending of each Markdown file
 from its `.editorconfig` files, with the same rules as `prim fmt`, so a file
-formatted by one tool passes the check of the other:
+formatted by one tool passes the check of the other (except for the code-span
+padding exception above):
 
 - `max_line_length` sets the line width. The value is read as prim's `ec4rs`
   reads it, as a Rust `usize`: a non-negative integer, optionally with a leading

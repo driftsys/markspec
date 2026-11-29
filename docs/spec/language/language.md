@@ -214,11 +214,13 @@ fn debounce_input(raw: u16, window_ms: u32) -> u16 {
 
 **Opaque DSL content.** A fenced block whose language identifier is unknown to
 the toolchain is passed through verbatim — never parsed, reformatted, or
-prose-analyzed. `markspec fmt` also leaves inline code spans byte-for-byte
-unchanged, and an unknown reference DSL embedded in a span — for example the
-interaction-reference form `ux:media.home/play` — draws no `markspec check`
-diagnostic. External profiles rely on this to host their own embedded
-vocabularies before those vocabularies land in core.
+prose-analyzed. `markspec fmt` also leaves the content of inline code spans
+unchanged, except that it removes the one space at each edge of a padded span
+when its block holds an even number of unpaired backticks (ADR-029), and an
+unknown reference DSL embedded in a span — for example the interaction-reference
+form `ux:media.home/play` — draws no `markspec check` diagnostic. External
+profiles rely on this to host their own embedded vocabularies before those
+vocabularies land in core.
 
 #### Math
 

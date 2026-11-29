@@ -22,7 +22,6 @@
  */
 
 import { processor } from "../parser/remark.ts";
-import { parseCodeRegions } from "../parser/code_regions.ts";
 import { DEFAULT_MARKDOWN_LINE_WIDTH } from "../config/editorconfig.ts";
 
 /** Per-call options for a {@linkcode ProseFormatter}. */
@@ -200,70 +199,120 @@ export function withHiddenMarkdownFenceTags(
   };
 }
 
+/** A CommonMark AST node, reduced to what the code-span walk reads. */
+interface SpanNode {
+  readonly type: string;
+  readonly position?: {
+    readonly start: { readonly offset?: number };
+    readonly end: { readonly offset?: number };
+  };
+  readonly children?: readonly SpanNode[];
+}
+
+/** Blocks that dprint-markdown re-wraps, or keeps on one line, as a unit. */
+const PADDING_BLOCK_TYPES: ReadonlySet<string> = new Set([
+  "paragraph",
+  "heading",
+  "tableRow",
+]);
+
+/**
+ * Source offsets of the edge spaces to keep: for each block (paragraph,
+ * heading or table row) that holds an odd number of unpaired backticks, the
+ * first and last content character of each of its code spans whose content
+ * starts and ends with a space and is not only spaces. A backtick counts when
+ * it is outside every code span and is not escaped with a backslash; the
+ * delimiters of a code span are paired and do not count.
+ */
+function keptPaddingEdges(markdown: string): number[] {
+  const edges: number[] = [];
+  const spansIn = (node: SpanNode, out: { start: number; end: number }[]) => {
+    for (const child of node.children ?? []) {
+      const start = child.position?.start.offset;
+      const end = child.position?.end.offset;
+      if (child.type === "inlineCode") {
+        if (start !== undefined && end !== undefined) out.push({ start, end });
+      } else spansIn(child, out);
+    }
+  };
+  const visit = (node: SpanNode): void => {
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (
+      PADDING_BLOCK_TYPES.has(node.type) && start !== undefined &&
+      end !== undefined
+    ) {
+      const spans: { start: number; end: number }[] = [];
+      spansIn(node, spans);
+      if (spans.length === 0) return;
+      let unpaired = 0;
+      let next = 0;
+      for (let at = start; at < end; at++) {
+        if (next < spans.length && at === spans[next].start) {
+          at = spans[next++].end - 1;
+          continue;
+        }
+        if (markdown[at] === "\\") {
+          at++; // the escaped character is literal
+          continue;
+        }
+        if (markdown[at] === "`") unpaired++;
+      }
+      if (unpaired % 2 === 0) return;
+      for (const span of spans) {
+        const open = /^`+/.exec(markdown.slice(span.start, span.end))?.[0]
+          .length ?? 0;
+        const from = span.start + open;
+        const to = span.end - open;
+        if (to - from < 2) continue;
+        const content = markdown.slice(from, to);
+        if (content[0] !== " " || content[content.length - 1] !== " ") {
+          continue;
+        }
+        if (content.trim() === "") continue;
+        edges.push(from, to - 1);
+      }
+      return;
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(processor.parse(markdown) as unknown as SpanNode);
+  return edges;
+}
+
 /**
  * Wrap `format` so that it keeps the content of a code span as written,
- * padding spaces included, when the code span starts or ends on a line that
- * holds an odd number of backticks (#1058). dprint-markdown removes the one
- * space at each edge of a code span, which is the canonical form. On a line
- * with an unpaired backtick the pairing shifts, and those spaces are the
- * spaces between words of the source, so removing them joins the words.
+ * padding spaces included, when the code span is in a block that holds an
+ * odd number of unpaired backticks (#1058). The block is a paragraph, a
+ * heading or a table row: the unit that dprint-markdown re-wraps or keeps on
+ * one line, so re-wrapping never changes the count and the result is
+ * idempotent. dprint-markdown removes the one space at each edge of a code
+ * span, which is the canonical form. In a block with an unpaired backtick the
+ * pairing shifts, and those spaces are the spaces between words of the
+ * source, so removing them joins the words.
  *
- * The wrapper replaces each edge space of such a code span with a character
- * that does not occur in the input (a Unicode private-use character, one
- * column wide, so line widths stay the same), calls `format`, and puts the
- * spaces back. A code span whose content does not start and end with a space,
- * or holds only spaces, is left to `format`.
+ * A backtick inside a code span, a code-span delimiter, and a backtick
+ * escaped with a backslash do not count. A code span with a space on one
+ * edge only, or with only spaces, is left to `format`; the GFM-semantic gate
+ * then decides whether the result is kept.
+ *
+ * The wrapper replaces each kept edge space with a Unicode private-use
+ * character that does not occur in the input (one column wide, so line
+ * widths stay the same), calls `format`, and puts the spaces back.
  */
 export function withKeptCodeSpanPadding(
   format: ProseFormatter,
 ): ProseFormatter {
   return (markdown, options) => {
     if (!markdown.includes("`")) return format(markdown, options);
-    const oddLines = new Set<number>();
-    markdown.split("\n").forEach((line, i) => {
-      if ((line.match(/`/g)?.length ?? 0) % 2 === 1) oddLines.add(i);
-    });
-    if (oddLines.size === 0) return format(markdown, options);
+    const edges = keptPaddingEdges(markdown);
+    if (edges.length === 0) return format(markdown, options);
     let marker = 0xe000;
     while (marker <= 0xf8ff && markdown.includes(String.fromCharCode(marker))) {
       marker++;
     }
     if (marker > 0xf8ff) return format(markdown, options);
     const mark = String.fromCharCode(marker);
-    const lineStarts = [0];
-    for (
-      let i = markdown.indexOf("\n");
-      i >= 0;
-      i = markdown.indexOf("\n", i + 1)
-    ) {
-      lineStarts.push(i + 1);
-    }
-    // 0-based line of `offset`: the last line start at or before it.
-    const lineOf = (offset: number): number => {
-      let lo = 0;
-      let hi = lineStarts.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (lineStarts[mid] <= offset) lo = mid;
-        else hi = mid - 1;
-      }
-      return lo;
-    };
-    const edges: number[] = [];
-    for (const { start, end } of parseCodeRegions(markdown).inlineCode) {
-      if (!oddLines.has(lineOf(start)) && !oddLines.has(lineOf(end - 1))) {
-        continue;
-      }
-      const open = /^`+/.exec(markdown.slice(start, end))?.[0].length ?? 0;
-      const from = start + open;
-      const to = end - open;
-      if (to - from < 2) continue;
-      const content = markdown.slice(from, to);
-      if (content[0] !== " " || content[content.length - 1] !== " ") continue;
-      if (content.trim() === "") continue;
-      edges.push(from, to - 1);
-    }
-    if (edges.length === 0) return format(markdown, options);
     let hidden = markdown;
     for (const at of edges.sort((a, b) => b - a)) {
       hidden = hidden.slice(0, at) + mark + hidden.slice(at + 1);

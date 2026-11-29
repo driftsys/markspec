@@ -276,13 +276,15 @@ reads back). Violations → `MSL-S020`.
    derivation (§2.3), inbound entries get the same treatment as Authored
    entries, including the whole-document Markdown pass (ADR-029). `fmt` has one
    canonical form and does not keep the native spelling of imported content,
-   such as code span padding. Round-trip fidelity is a connector concern (§1):
-   to detect an unchanged entry, the connector compares the external value and
-   the body in the canonical form, for example by formatting the converted
-   native value with `fmt` before the comparison. It does not compare against
-   the spelling of the import. A profile can keep modal keyword casing as
-   written with `modal-keywords.casing: preserve`; that is a profile convention
-   for all entries, not a sync exception (#992).
+   such as code span padding. One exception: a code span keeps its padding in a
+   block with an odd number of unpaired backticks (ADR-029, #1058). Round-trip
+   fidelity is a connector concern (§1): to detect an unchanged entry, the
+   connector compares the external value and the body in the canonical form, for
+   example by formatting the converted native value with `fmt` before the
+   comparison. It does not compare against the spelling of the import. A profile
+   can keep modal keyword casing as written with
+   `modal-keywords.casing: preserve`; that is a profile convention for all
+   entries, not a sync exception (#992).
 4. **Log retention: tooling concern.** No `retention:` field in mapping schema;
    rely on logrotate / journald / cron. Revisit post-1.0.
 5. **Multi-system binding: at most one local writer per attribute.** Rejected at

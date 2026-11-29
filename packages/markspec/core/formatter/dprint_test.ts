@@ -187,15 +187,80 @@ Deno.test("withKeptCodeSpanPadding: the inner formatter sees no edge spaces", ()
   assertEquals(seen, "a`\uE000b\uE000`c` d\n");
 });
 
-Deno.test("withKeptCodeSpanPadding: keeps a span that only starts on an odd line", () => {
-  // Line 1 holds one backtick (odd); line 2 holds four (even). The code
-  // span ` x\ny ` starts on the odd line and ends on the even line.
+/** An inner formatter that records its input and returns it unchanged. */
+function recorder(): { seen: () => string; format: (t: string) => string } {
   let seen = "";
-  const wrapped = withKeptCodeSpanPadding((text) => {
-    seen = text;
-    return text;
-  });
-  const input = "a ` x\ny ` w ```\n";
-  assertEquals(wrapped(input), input);
-  assertEquals(seen, "a `\uE000x\ny\uE000` w ```\n");
+  return {
+    seen: () => seen,
+    format: (text: string) => {
+      seen = text;
+      return text;
+    },
+  };
+}
+
+Deno.test("withKeptCodeSpanPadding: counts backticks per paragraph, not per line", () => {
+  // Line 1 holds one backtick and line 2 holds two, but the paragraph holds
+  // one unpaired backtick, so the span on line 2 keeps its padding.
+  const inner = recorder();
+  const input = "a ` x\ny ` z ` w\n";
+  assertEquals(withKeptCodeSpanPadding(inner.format)(input), input);
+  assertEquals(inner.seen(), "a `\uE000x\ny\uE000` z ` w\n");
+});
+
+Deno.test("withKeptCodeSpanPadding: a paragraph with paired backticks is left to the formatter", () => {
+  // Each line holds an odd number of backticks, the paragraph an even one.
+  const inner = recorder();
+  const input = "a ` x\ny ` z\n";
+  withKeptCodeSpanPadding(inner.format)(input);
+  assertEquals(inner.seen(), input);
+});
+
+Deno.test("withKeptCodeSpanPadding: hides only spans with a space on both edges", () => {
+  const inner = recorder();
+  const input = "Odd `ab` and ` cd` here ` x\n";
+  assertEquals(withKeptCodeSpanPadding(inner.format)(input), input);
+  // `ab` and ` cd` (a space on one edge only) stay as written.
+  assertEquals(inner.seen(), input);
+});
+
+Deno.test("withKeptCodeSpanPadding: an author's private-use character survives", () => {
+  const inner = recorder();
+  const input = "Keep \uE000 ` a ` b `\n";
+  assertEquals(withKeptCodeSpanPadding(inner.format)(input), input);
+  assertEquals(inner.seen(), "Keep \uE000 `\uE001a\uE001` b `\n");
+});
+
+Deno.test("withKeptCodeSpanPadding: hides the padding of a double-backtick span", () => {
+  const inner = recorder();
+  const input = "Odd `` a`b `` and ` x\n";
+  assertEquals(withKeptCodeSpanPadding(inner.format)(input), input);
+  assertEquals(inner.seen(), "Odd ``\uE000a`b\uE000`` and ` x\n");
+});
+
+Deno.test("withKeptCodeSpanPadding: a backtick inside a code span does not count", () => {
+  // The only odd count comes from the backtick in the span content.
+  const inner = recorder();
+  const input = "Even `` a`b `` here\n";
+  withKeptCodeSpanPadding(inner.format)(input);
+  assertEquals(inner.seen(), input);
+});
+
+Deno.test("withKeptCodeSpanPadding: an escaped backtick does not count", () => {
+  const inner = recorder();
+  const input = "Even \\` and ` a ` here\n";
+  withKeptCodeSpanPadding(inner.format)(input);
+  assertEquals(inner.seen(), input);
+});
+
+Deno.test("withKeptCodeSpanPadding: fmt is idempotent on a re-wrapped odd paragraph", async () => {
+  const fmt = await loadMarkdownFormatter();
+  const input =
+    "Imported text Info` object sent to each listener containing: `id` (A/B) and `state` (OK / NOK) and more words ` so that the paragraph must wrap ` over several lines of output for sure.\n";
+  const once = fmt(input);
+  assertEquals(fmt(once), once);
+  assertStringIncludes(
+    once.replace(/\n/g, " "),
+    "` so that the paragraph must wrap `",
+  );
 });

@@ -57,3 +57,26 @@ Deno.test("e2e: fmt keeps code-span padding on a line with an odd number of back
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+const LONG =
+  "Imported text Info` object sent to each listener containing: `id` (A/B) and `state` (OK / NOK) and more words ` so that the paragraph must wrap ` over several lines of output for sure.";
+
+Deno.test("e2e: fmt is idempotent on a re-wrapped paragraph with an unpaired backtick (#1058)", async () => {
+  const { dir, code, stderr } = await markspecPersist(["fmt", "doc.md"], {
+    "project.yaml": "name: code-span-wrap-e2e\nversion: 0.1.0\n",
+    "doc.md": `# Example\n\n${LONG}\n`,
+  });
+  try {
+    assertEquals(code, 0, stderr);
+    const once = await Deno.readTextFile(join(dir, "doc.md"));
+    assert(once.split("\n").length > 4, once);
+    const again = await markspecInDir(dir, ["fmt", "--check", "doc.md"]);
+    assertEquals(again.code, 0, again.stderr);
+    await markspecInDir(dir, ["fmt", "doc.md"]);
+    assertEquals(await Deno.readTextFile(join(dir, "doc.md")), once);
+    const check = await markspecInDir(dir, ["check"]);
+    assert(!check.stderr.includes("MSL-F010"), check.stderr);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
