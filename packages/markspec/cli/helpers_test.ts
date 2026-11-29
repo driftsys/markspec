@@ -197,3 +197,22 @@ Deno.test("expandPathArguments: expands a directory, keeps files and missing pat
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("expandPathArguments: one file named two ways is kept once", async () => {
+  const dir = await Deno.makeTempDir();
+  const previous = Deno.cwd();
+  try {
+    await Deno.mkdir(join(dir, "docs"));
+    await Deno.writeTextFile(join(dir, "docs", "a.md"), "# A\n");
+    Deno.chdir(dir);
+    const expanded = await expandPathArguments([
+      "docs/a.md",
+      "./docs/a.md",
+      "docs",
+    ]);
+    assertEquals(expanded, ["docs/a.md"]);
+  } finally {
+    Deno.chdir(previous);
+    await Deno.remove(dir, { recursive: true });
+  }
+});

@@ -391,10 +391,10 @@ export async function compileProject(
   /** The files that were compiled, after directory arguments expanded. */
   files: string[];
 }> {
-  const files = await expandPathArguments(paths);
   const configResult = opts.projectRoot === undefined
     ? await requireProjectConfig()
     : await loadProjectConfigAt(opts.projectRoot);
+  const files = await expandPathArguments(paths, configResult.projectRoot);
   const projectRoot = configResult.projectRoot;
   const chain = projectRoot !== undefined
     ? await loadActiveProfile(projectRoot)
@@ -522,22 +522,36 @@ export function hasUnreadablePath(
  * Replace each directory in `paths` with the files below it, as a directory
  * argument of `check`, `lint` and `fmt` expands (`resolveScope`): gitignore,
  * hidden-directory skips and `.markspec.yaml` `exclude:` apply. Other
- * arguments, including a path that does not exist, stay as they are, so the
- * compiler reports an unreadable one. The result has no repeated path.
+ * arguments, including a path that does not exist or that cannot be read
+ * with `stat`, stay as they are, so the compiler reports an unreadable one.
+ *
+ * Files of a nested project, one with its own `.markspec.yaml` or
+ * `project.yaml`, are skipped: they belong to another profile than the one
+ * the caller compiles with. One warning on standard error names each skipped
+ * nested project. A file is kept once, even when two arguments name it
+ * differently (`docs/a.md` and `./docs/a.md`).
+ *
+ * @param projectRoot - The project root the caller compiles for.
  */
 export async function expandPathArguments(
   paths: readonly string[],
+  projectRoot?: string,
 ): Promise<string[]> {
-  const out = new Set<string>();
+  const out = new Map<string, string>();
+  const add = (file: string) => {
+    const key = resolve(file);
+    if (!out.has(key)) out.set(key, file);
+  };
+  const warned = new Set<string>();
   for (const arg of paths) {
     let isDirectory = false;
     try {
       isDirectory = (await Deno.stat(arg)).isDirectory;
     } catch {
-      // A missing path is reported by the compiler.
+      // A path that cannot be examined is reported by the compiler.
     }
     if (!isDirectory) {
-      out.add(arg);
+      add(arg);
       continue;
     }
     const scope = await resolveScope([arg], {
@@ -546,10 +560,24 @@ export async function expandPathArguments(
       silent: true,
     });
     for (const group of scope.groups) {
-      for (const file of group.files) out.add(file);
+      const root = group.projectRoot;
+      if (
+        projectRoot !== undefined && root !== undefined &&
+        resolve(root) !== resolve(projectRoot)
+      ) {
+        if (!warned.has(root)) {
+          warned.add(root);
+          console.error(
+            `warning: skipped the files of the nested project at ${root}: ` +
+              `they belong to that project, not to ${projectRoot}`,
+          );
+        }
+        continue;
+      }
+      for (const file of group.files) add(file);
     }
   }
-  return [...out];
+  return [...out.values()];
 }
 
 /**

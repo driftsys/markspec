@@ -88,3 +88,22 @@ Deno.test("next-id: a missing path exits non-zero and prints no ID", async () =>
   assertNotEquals(code, 0);
   assertEquals(stdout.trim(), "");
 });
+
+Deno.test("compile: files of a nested project are skipped with a warning", async () => {
+  const { code, stdout, stderr } = await markspec(["compile", "docs/"], {
+    ...FILES,
+    "docs/vendor/sub/project.yaml": "name: nested\nversion: 0.1.0\n",
+    "docs/vendor/sub/other.md": `# Other
+
+- [REQ-0009] Nested requirement
+
+  The nested system shall do another thing.
+
+      Id: 01JBRK00000000000000000009
+`,
+  });
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(stdout, "2 entries");
+  assertStringIncludes(stderr, "nested project");
+  assertStringIncludes(stderr, "vendor/sub");
+});

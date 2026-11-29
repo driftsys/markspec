@@ -265,6 +265,10 @@ below that directory, so `.gitignore`, the hidden-directory skip, and the
 markspec compile docs/
 ```
 
+Files of a nested project, a folder below the directory with its own
+`.markspec.yaml` or `project.yaml`, are skipped with a warning on stderr: they
+belong to the nested project and its profile.
+
 A path that cannot be read ends the command with exit code `1`.
 
 A `.feature` file contributes entries only through its `# [ID]` header comments
