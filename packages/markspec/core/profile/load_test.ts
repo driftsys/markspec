@@ -5,8 +5,8 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { CORE_TYPES } from "../model/mod.ts";
 import { join, resolve } from "@std/path";
+import { CORE_TYPES } from "../model/mod.ts";
 import { loadProfileForCommand } from "./load.ts";
 
 function mockReadFile(map: Record<string, string>) {
@@ -171,21 +171,30 @@ Deno.test("loadProfileForCommand: profile load errors propagate", async () => {
   assertEquals(result.diagnostics[0].code, "PROFILE-LOAD-001");
 });
 
-Deno.test("loadProfileForCommand: MSL-A040 message states the reserved core type count", async () => {
+function a040For(typeName: string) {
   const project = resolve("/project");
-  const result = await loadProfileForCommand(
+  return loadProfileForCommand(
     project,
     mockReadFile({
       [join(project, ".markspec.yaml")]: `profiles:\n  - ./profiles/bad\n`,
       [join(project, "profiles", "bad", "markspec.yaml")]:
-        `id: "@acme/bad"\nversion: 1.0.0\nmarkspec-schema: "1"\nprofile:\n  types:\n    Requirement:\n      extends: Item\n`,
+        `id: "@acme/bad"\nversion: 1.0.0\nmarkspec-schema: "1"\nprofile:\n  types:\n    ${typeName}:\n      extends: Item\n`,
     }),
-  );
-  const a040 = result.diagnostics.find((d) => d.code === "MSL-A040");
+  ).then((r) => r.diagnostics.find((d) => d.code === "MSL-A040"));
+}
+
+Deno.test("loadProfileForCommand: MSL-A040 message states the reserved core type count", async () => {
+  const a040 = await a040For("Requirement");
   assertEquals(CORE_TYPES.size, 16);
   assertEquals(
     a040?.message,
     "profile type 'Requirement' shadows a core type name (spec §4.4); " +
-      "the 16 core type names are reserved",
+      `the ${CORE_TYPES.size} core type names are reserved`,
   );
+});
+
+Deno.test("loadProfileForCommand: an abstract core type name raises MSL-A040", async () => {
+  const a040 = await a040For("Item");
+  assertEquals(a040?.severity, "error");
+  assertEquals(a040?.message.includes("'Item'"), true);
 });

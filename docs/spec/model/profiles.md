@@ -240,11 +240,10 @@ the reporter `--group-by discipline` default on this flag.
 
 Profiles extend core — they cannot weaken or redefine it:
 
-- Cannot redefine `Id`, `Type`, or `Title` — these are reserved core attribute
-  keys.
-- Cannot shadow any of the 12 core concrete type names (`MSL-A040` is raised for
-  reserved-name conflicts). A profile type named `Requirement` is forbidden; use
-  `requirement` (lowercase) as a distinct subtype.
+- Cannot redefine `Id` or `Type` — these are reserved core attribute keys.
+- Cannot shadow any of the 16 core type names, abstract and concrete (`MSL-A040`
+  is raised for reserved-name conflicts). A profile type named `Requirement` is
+  forbidden; use `requirement` (lowercase) as a distinct subtype.
 - Cannot remove core-defined attributes or demote core errors to warnings.
 - Cannot alter shape discrimination — shape is determined by the `Id:` format
   alone; no profile rule can change it.

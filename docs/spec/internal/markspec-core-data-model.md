@@ -1223,8 +1223,8 @@ configuration.
 
 The core taxonomy and universal attribute set are **reserved**:
 
-- Profiles cannot redefine `Id`, `Type`, `Title`, or any of the 12 core concrete
-  type names. Violation: `MSL-A040`.
+- Profiles cannot redefine `Id`, `Type`, or any of the 16 core type names (4
+  abstract and 12 concrete). Violation: `MSL-A040`.
 - Profiles cannot remove core-defined attributes from a type's attribute set.
 - Profiles cannot demote a core-defined `error` severity to `warning` or `info`.
 - Profiles cannot alter shape discrimination (§1.2) — shape is always decided by
