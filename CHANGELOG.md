@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.14.2] (2026-11-29)
+
+### Bug Fixes
+
+- **lsp:** repair ID completion spacing, self-offer, hover type and bracket
+  scaffold ([#1083]) ([5fb9a90]), closes [#1080]
+- **lsp:** offer MarkSpec as the Markdown formatter in VS Code ([#1084])
+  ([923c9e7]), closes [#1081]
+- **cli:** explain how to declare a type when the profile has none ([#1082])
+  ([16c6d56]), closes [#1076]
+- **cli:** expand directory arguments and fail on unreadable paths ([#1078])
+  ([be48a79]), closes [#1073]
+- **cli:** print the entry type once in show ([#1077]) ([28e6deb])
+- **core:** name the reserved core type count in the MSL-A040 message ([#1072])
+  ([195da9c]), closes [#1069]
+
+### Features
+
+- **mcp:** match entry body text in entry_search ([#1079]) ([dd88a63])
+
+[0.14.2]: https://github.com/driftsys/markspec/compare/v0.14.1...v0.14.2
+[5fb9a90]: https://github.com/driftsys/markspec/commit/5fb9a90
+[#1083]: https://github.com/driftsys/markspec/issues/1083
+[#1080]: https://github.com/driftsys/markspec/issues/1080
+[923c9e7]: https://github.com/driftsys/markspec/commit/923c9e7
+[#1084]: https://github.com/driftsys/markspec/issues/1084
+[#1081]: https://github.com/driftsys/markspec/issues/1081
+[16c6d56]: https://github.com/driftsys/markspec/commit/16c6d56
+[#1082]: https://github.com/driftsys/markspec/issues/1082
+[#1076]: https://github.com/driftsys/markspec/issues/1076
+[be48a79]: https://github.com/driftsys/markspec/commit/be48a79
+[#1078]: https://github.com/driftsys/markspec/issues/1078
+[#1073]: https://github.com/driftsys/markspec/issues/1073
+[28e6deb]: https://github.com/driftsys/markspec/commit/28e6deb
+[#1077]: https://github.com/driftsys/markspec/issues/1077
+[195da9c]: https://github.com/driftsys/markspec/commit/195da9c
+[#1072]: https://github.com/driftsys/markspec/issues/1072
+[#1069]: https://github.com/driftsys/markspec/issues/1069
+[dd88a63]: https://github.com/driftsys/markspec/commit/dd88a63
+[#1079]: https://github.com/driftsys/markspec/issues/1079
+
 ## [0.14.1] (2026-11-29)
 
 ### Upgrade notes
