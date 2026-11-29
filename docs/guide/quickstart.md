@@ -65,6 +65,10 @@ profiles: []
 That is enough to start. Both files are picked up automatically when you run any
 MarkSpec command from inside `my-project/`.
 
+The default profile declares no entry types, so `markspec insert`,
+`markspec create` and `markspec next-id` need a local profile that declares one.
+See [Declare a type](profiles.md#declare-a-type-for-insert-create-and-next-id).
+
 ## Step 3 — Author three entries (5 min)
 
 Create `requirements.md` with a stakeholder requirement, a software requirement,

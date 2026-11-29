@@ -163,6 +163,40 @@ export function resolveScopedPattern(
 }
 
 /**
+ * The error for a requested type when the active profile declares no types
+ * at all (the bundled default profile is an RFC 2119 baseline without types).
+ * Names the active profile and shows a minimal local profile and the
+ * `.markspec.yaml` line that activates it.
+ */
+export function noTypesMessage(typeName: string, chain: ProfileChain): string {
+  const leaf = chain.tiers[chain.tiers.length - 1];
+  const name = leaf ? `${leaf.id}@${leaf.version}` : "the default profile";
+  return [
+    `error: type '${typeName}' is not declared by the active profile`,
+    `  The active profile ${name} declares no entry types. The default ` +
+    `profile is an RFC 2119 baseline.`,
+    `  To use this command, declare a type in a local profile. Create ` +
+    `profile/markspec.yaml:`,
+    ``,
+    `    id: "@local/project"`,
+    `    version: 0.1.0`,
+    `    markspec-schema: "1"`,
+    `    profile:`,
+    `      types:`,
+    `        requirement:`,
+    `          extends: Requirement`,
+    `          display-id-pattern: "REQ-{n:04d}"`,
+    ``,
+    `  Then activate it in .markspec.yaml:`,
+    ``,
+    `    profiles:`,
+    `      - ./profile`,
+    ``,
+    `  See docs/guide/profiles.md (Declare a type for insert, create and next-id).`,
+  ].join("\n");
+}
+
+/**
  * Resolve the display-id-pattern for a named type from the active profile chain,
  * exiting with an informative error when the type or pattern is absent.
  */
@@ -174,7 +208,9 @@ export function resolveTypePattern(
   const typeEntry = chain.effective.types.get(typeName);
   if (!typeEntry) {
     console.error(
-      `error: type '${typeName}' is not declared by the active profile`,
+      chain.effective.types.size === 0
+        ? noTypesMessage(typeName, chain)
+        : `error: type '${typeName}' is not declared by the active profile`,
     );
     Deno.exit(1);
   }

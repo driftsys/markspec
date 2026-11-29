@@ -918,6 +918,12 @@ parse does not stop it. Only `<file>` is written.
 Follow with `markspec fmt` to normalize indentation and `markspec check` to
 confirm no broken references.
 
+`insert`, `create` and `next-id` need a type that the active profile declares.
+The bundled default profile is an RFC 2119 baseline and declares no types, so on
+a project made by `markspec init` these commands exit 1 and say so. To use them,
+declare a type in a local profile and activate it. See
+[Profile guide](profiles.md#declare-a-type-for-insert-create-and-next-id).
+
 #### create
 
 Print a scaffolded entry block without writing it to any file.
