@@ -162,6 +162,17 @@ export function resolveScopedPattern(
   return substituteScope(pattern, scope);
 }
 
+/**
+ * Quote `arg` for a POSIX shell when it holds whitespace or a shell
+ * metacharacter: wrap it in single quotes and write an embedded `'` as
+ * `'\''`.
+ */
+function shellQuote(arg: string): string {
+  return /^[A-Za-z0-9_./:=@%+,-]+$/.test(arg)
+    ? arg
+    : `'${arg.replaceAll("'", `'\\''`)}'`;
+}
+
 /** The type name that the example profile in the hint declares. */
 const EXAMPLE_TYPE_NAME = "requirement";
 
@@ -205,7 +216,8 @@ export function noTypesMessage(
     ...(typeName === EXAMPLE_TYPE_NAME ? [] : [
       `  Type names are case-sensitive. After adding this profile, run ` +
       `\`${
-        ["markspec", commandName, EXAMPLE_TYPE_NAME, ...restArgs].join(" ")
+        ["markspec", commandName, EXAMPLE_TYPE_NAME, ...restArgs]
+          .map(shellQuote).join(" ")
       }\`.`,
       ``,
     ]),
