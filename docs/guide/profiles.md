@@ -104,6 +104,34 @@ The normative manifest schema — every block, field, and diagnostic — lives i
 
 ---
 
+## Declare a type for insert, create and next-id
+
+The bundled default profile declares no entry types, so `markspec insert`,
+`markspec create` and `markspec next-id` fail on a project that only has the
+default profile. To use them, add a local profile that declares one type.
+
+Create `profile/markspec.yaml`:
+
+```yaml
+id: "@local/project"
+version: 0.1.0
+markspec-schema: "1"
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      display-id-pattern: "REQ-{n:04d}"
+```
+
+Activate it in `.markspec.yaml`:
+
+```yaml
+profiles:
+  - ./profile
+```
+
+Then `markspec insert requirement docs/requirements.md` appends `REQ-0001`.
+
 ## Delivered documents
 
 A profile can deliver document files to every project that consumes it. Each
