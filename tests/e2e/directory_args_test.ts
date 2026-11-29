@@ -105,5 +105,6 @@ Deno.test("compile: files of a nested project are skipped with a warning", async
   assertEquals(code, 0, stderr);
   assertStringIncludes(stdout, "2 entries");
   assertStringIncludes(stderr, "nested project");
-  assertStringIncludes(stderr, "vendor/sub");
+  // Windows prints the root with backslashes.
+  assertStringIncludes(stderr.replaceAll("\\", "/"), "vendor/sub");
 });
