@@ -110,9 +110,12 @@ import {
   buildMidTypedScaffoldItems,
   buildTrailerKeyItems,
   buildTypeAttributeItems,
+  excludeDisplayId,
+  extendOverClosingBracket,
   extractMidTypedPartial,
   extractRelationName,
   extractTracePartial,
+  idReferenceEdit,
   isBlockScaffoldTrigger,
   isMidTypedScaffoldTrigger,
   isTraceAttributeTrigger,
@@ -855,6 +858,11 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
     end: params.position,
   });
 
+  const fullLine = document.getText({
+    start: { line: params.position.line, character: 0 },
+    end: { line: params.position.line, character: Number.MAX_SAFE_INTEGER },
+  }).replace(/\r?\n$/, "");
+
   // Trigger 0: Mid-typed display-ID scaffold — `- [<partial>`. More
   // specific than the bare-bracket block scaffold below, so it is tried
   // first. Each item carries an explicit textEdit replacing exactly the
@@ -864,13 +872,14 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
     return time("onCompletion/midTypedScaffold", () => {
       const partial = extractMidTypedPartial(line);
       const bracketIndex = line.lastIndexOf("[");
-      const replacementRange: ReplacementRange = {
+      // A `]` that the editor auto-closed after the cursor is replaced too.
+      const replacementRange: ReplacementRange = extendOverClosingBracket({
         start: { line: params.position.line, character: bracketIndex + 1 },
         end: {
           line: params.position.line,
           character: params.position.character,
         },
-      };
+      }, fullLine);
       // The partial selects the scope of a `{scope}` pattern (#1038).
       const items = buildMidTypedScaffoldItems(
         ctx.getEntryTypes(partial),
@@ -908,6 +917,11 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
   if (isBlockScaffoldTrigger(line)) {
     return time("onCompletion/scaffold", () => {
       const items = buildBlockScaffoldItems(ctx.getEntryTypes(), ulid);
+      // Replace a `]` that the editor auto-closed after the cursor.
+      const replacementRange = extendOverClosingBracket({
+        start: params.position,
+        end: params.position,
+      }, fullLine);
       return items.map((item) => {
         // The item's own type: the items are sorted recommended-first, so
         // their order can differ from the type list. A `{scope}` template
@@ -917,6 +931,9 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
           label: item.label,
           detail: item.detail,
           insertText: item.insertText,
+          textEdit: item.insertText === undefined
+            ? undefined
+            : { range: replacementRange, newText: item.insertText },
           insertTextFormat: item.isSnippet
             ? InsertTextFormat.Snippet
             : InsertTextFormat.PlainText,
@@ -931,6 +948,7 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
               width: type.width,
               suffix: type.suffix,
               named: type.named,
+              replacementRange,
               uri: params.textDocument.uri,
               scope: type.scope,
             } satisfies ScaffoldCompletionData
@@ -963,17 +981,15 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
       // enclosing entry's type, the relation name, and a TraceRule
       // for that pair. Any missing piece falls back to the full
       // workspace listing — better to over-suggest than to hide.
-      const enclosing = ctx.profile
-        ? findEnclosingEntry(
-          ctx.index.getEntriesForFile(filePath),
-          params.position.line + 1, // LSP is 0-based; Entry is 1-based.
-        )
-        : undefined;
+      const enclosing = findEnclosingEntry(
+        ctx.index.getEntriesForFile(filePath),
+        params.position.line + 1, // LSP is 0-based; Entry is 1-based.
+      );
       const relationName = ctx.profile ? extractRelationName(line) : undefined;
       const targets = ctx.profile && relationName
         ? targetsForRelation(ctx.profile, enclosing?.type, relationName)
         : undefined;
-      let displayIds = ctx.profile && targets
+      const candidates = ctx.profile && targets
         ? filterEntriesByTraceTargets(
           ctx.index.getAllEntries(),
           targets,
@@ -984,6 +1000,8 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
           origin: isCorpusEntry(e) ? formatEntryOrigin(e.origin) : undefined,
         }))
         : ctx.index.getAllDisplayIds();
+      // An entry cannot trace to itself.
+      let displayIds = excludeDisplayId(candidates, enclosing?.displayId);
       // Server-side prefix filter on the partial the user has typed
       // after the colon. Case-insensitive to match VS Code's
       // client-side filter UX. The CompletionList is marked
@@ -998,10 +1016,14 @@ connection.onCompletion((params): CompletionItem[] | CompletionList => {
           e.displayId.toLowerCase().startsWith(needle)
         );
       }
-      const items = buildIdReferenceItems(displayIds).map((item) => ({
+      // The edit replaces the typed partial and adds the space that the
+      // trailer needs after `Key:`.
+      const edit = idReferenceEdit(line, params.position.line);
+      const items = buildIdReferenceItems(displayIds, edit).map((item) => ({
         label: item.label,
         detail: item.detail,
         kind: CompletionItemKind.Reference,
+        textEdit: item.textEdit,
       }));
       return { isIncomplete: partial.length > 0, items };
     });
@@ -1139,11 +1161,12 @@ connection.onCompletionResolve((item): CompletionItem => {
       ulid: ulid(),
     });
   }
-  // Mid-typed scaffold items carry the replacement range: rebuild the
-  // textEdit with the freshly rendered snippet (a stale textEdit.newText
-  // would otherwise win over insertText). Range is unchanged — the cursor
-  // hasn't moved between completion and resolve. Bare block-scaffold items
-  // have no range and keep the plain-insertText path.
+  // Every scaffold item with a valid replacement range (bare and mid-typed)
+  // takes this path: rebuild the textEdit with the freshly rendered snippet
+  // (a stale textEdit.newText would otherwise win over insertText). Range is
+  // unchanged — the cursor hasn't moved between completion and resolve. Only
+  // an item without a valid range (none from the scaffold triggers today, or
+  // a malformed payload) falls back to the plain-insertText path below.
   if (isValidReplacementRange(data.replacementRange)) {
     return {
       ...item,
@@ -1152,6 +1175,7 @@ connection.onCompletionResolve((item): CompletionItem => {
         range: data.replacementRange,
         newText: rendered.insertText,
       },
+      insertText: rendered.insertText,
       insertTextFormat: InsertTextFormat.Snippet,
     };
   }
@@ -1281,7 +1305,10 @@ connection.onHover((params) => {
   if (!entry) return null;
 
   return {
-    contents: { kind: "markdown", value: formatHoverContent(entry) },
+    contents: {
+      kind: "markdown",
+      value: formatHoverContent(entry, ctx.profile),
+    },
   };
 });
 

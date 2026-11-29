@@ -15,8 +15,10 @@
  */
 
 import {
+  classifyEntry,
   DISPLAY_ID_CHAR_RE,
   DISPLAY_ID_TOKEN_RE,
+  type EffectiveProfile,
   type Entry,
 } from "../core/mod.ts";
 import { isInsideLocator } from "./locators.ts";
@@ -52,12 +54,22 @@ export function displayIdAtPosition(
  * a heading with the display ID + title, a metadata line listing the
  * resolved type (when set) and the `Id:` (ULID/URI), and the first
  * body paragraph as preview prose.
+ *
+ * The workspace index holds unclassified entries, so the type is
+ * `entry.type`, else the type that `classifyEntry` gives under `profile`,
+ * else the value of the authored `Type:` attribute.
  */
-export function formatHoverContent(entry: Entry): string {
+export function formatHoverContent(
+  entry: Entry,
+  profile?: EffectiveProfile,
+): string {
   const lines: string[] = [];
   lines.push(`### ${entry.displayId} — ${entry.title}`);
   const metadata: string[] = [];
-  if (entry.type) metadata.push(`**Type:** ${entry.type}`);
+  const type = entry.type ??
+    (profile ? classifyEntry(entry, profile).type : undefined) ??
+    entry.rawAttributes.find((a) => a.key === "Type")?.value.trim();
+  if (type) metadata.push(`**Type:** ${type}`);
   if (entry.id) metadata.push(`**Id:** \`${entry.id}\``);
   if (metadata.length > 0) {
     lines.push("");

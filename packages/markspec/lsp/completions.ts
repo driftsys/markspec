@@ -166,6 +166,80 @@ export function extractTracePartial(textBefore: string): string {
   return last.trim();
 }
 
+/**
+ * The edit an ID-reference completion item applies: the span of the
+ * partially typed ID and the text to put before the ID.
+ */
+export interface IdReferenceEdit {
+  readonly range: ReplacementRange;
+  /** `" "` when the replaced span directly follows the `:` of the key,
+   * else the empty string. */
+  readonly prefix: string;
+}
+
+/**
+ * Compute the replacement span for an ID-reference completion on a trace
+ * attribute line. The span starts after the last `,` (or after the first
+ * `:` when there is no comma), skips whitespace, and ends at the cursor.
+ * The prefix is a single space when the character directly before the span
+ * is `:`, so that accepting an item right after the colon gives
+ * `Satisfies: ID` instead of `Satisfies:ID`.
+ *
+ * @param textBefore - The line text before the cursor.
+ * @param lspLine - The 0-based line of the cursor.
+ */
+export function idReferenceEdit(
+  textBefore: string,
+  lspLine: number,
+): IdReferenceEdit {
+  const colonIdx = textBefore.indexOf(":");
+  const lastComma = textBefore.lastIndexOf(",");
+  let start = Math.max(colonIdx, lastComma) + 1;
+  while (start < textBefore.length && /\s/.test(textBefore[start])) start++;
+  return {
+    range: {
+      start: { line: lspLine, character: start },
+      end: { line: lspLine, character: textBefore.length },
+    },
+    prefix: start > 0 && textBefore[start - 1] === ":" ? " " : "",
+  };
+}
+
+/**
+ * Remove the entry with display ID `excludedId` from a display-ID list.
+ * An entry cannot trace to itself, so the enclosing entry's own ID is not
+ * offered as a target.
+ */
+export function excludeDisplayId<T extends { readonly displayId: string }>(
+  displayIds: readonly T[],
+  excludedId: string | undefined,
+): T[] {
+  return excludedId === undefined
+    ? [...displayIds]
+    : displayIds.filter((e) => e.displayId !== excludedId);
+}
+
+/**
+ * Extend a replacement range that ends at the cursor over a `]` that
+ * directly follows the cursor, when that `]` is the last non-blank character
+ * of the line. Editors that auto-close the bracket leave that `]` after the
+ * cursor, and the scaffold snippet writes its own `]`. A `]` that is followed
+ * by more text (`- [|] existing`) belongs to that text and is kept.
+ *
+ * @param lineText - The full text of the cursor line.
+ */
+export function extendOverClosingBracket(
+  range: ReplacementRange,
+  lineText: string,
+): ReplacementRange {
+  if (lineText[range.end.character] !== "]") return range;
+  if (lineText.slice(range.end.character + 1).trim() !== "") return range;
+  return {
+    start: range.start,
+    end: { line: range.end.line, character: range.end.character + 1 },
+  };
+}
+
 /** A completion item — protocol-independent for testability. */
 export interface CompletionItemData {
   readonly label: string;
@@ -183,6 +257,11 @@ export interface CompletionItemData {
    * recommended-first sort (#1038). Absent on the generic fallback item.
    */
   readonly type?: EntryTypeInfo;
+  /** Replaces the typed span on accept; set on ID-reference items. */
+  readonly textEdit?: {
+    readonly range: ReplacementRange;
+    readonly newText: string;
+  };
 }
 
 /** CompletionItemKind.Snippet = 15, CompletionItemKind.Reference = 18 */
@@ -254,6 +333,7 @@ export interface ScopeTemplate {
  */
 export function buildIdReferenceItems(
   displayIds: readonly DisplayIdEntry[],
+  edit?: IdReferenceEdit,
 ): CompletionItemData[] {
   return displayIds.map((entry) => ({
     label: entry.displayId,
@@ -262,6 +342,9 @@ export function buildIdReferenceItems(
       : entry.title,
     isSnippet: false,
     kind: KIND_REFERENCE,
+    textEdit: edit
+      ? { range: edit.range, newText: `${edit.prefix}${entry.displayId}` }
+      : undefined,
   }));
 }
 

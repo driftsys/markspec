@@ -6,7 +6,7 @@
  */
 
 import { assertEquals } from "@std/assert";
-import type { Entry } from "../core/model/mod.ts";
+import type { EffectiveProfile, Entry } from "../core/mod.ts";
 import { makeDisplayId } from "../core/model/mod.ts";
 import { displayIdAtPosition, formatHoverContent } from "./hover.ts";
 
@@ -180,4 +180,62 @@ Deno.test("displayIdAtPosition: passes featureFile to the locator gate", () => {
     displayIdAtPosition(line, line.indexOf("REQ_2"), false),
     undefined,
   );
+});
+
+// --- formatHoverContent type resolution (#1080) ---
+
+function profileWithPattern(name: string, pattern: string): EffectiveProfile {
+  const origin = "@test/profile";
+  const none = { value: undefined, origin };
+  return {
+    types: new Map([[name, {
+      value: {
+        name,
+        extends: "Requirement",
+        displayIdPattern: { value: pattern, origin },
+        displayIdPatternEnforcement: { value: "off", origin },
+        color: none,
+        required: { value: [], origin },
+        attributes: new Map(),
+        traceability: new Map(),
+        description: none,
+        attrDescriptions: new Map(),
+        relationDescriptions: new Map(),
+        discipline: none,
+      },
+      origin,
+    }]]),
+    disciplineMode: { value: "none", origin: "inferred" },
+  } as unknown as EffectiveProfile;
+}
+
+Deno.test("formatHoverContent: classifies the type from the profile", () => {
+  const entry = makeEntry({ displayId: "REQ-0001", title: "T" });
+  const md = formatHoverContent(
+    entry,
+    profileWithPattern("requirement", "REQ-{n:04d}"),
+  );
+  assertEquals(md.includes("**Type:** requirement"), true);
+});
+
+Deno.test("formatHoverContent: falls back to the authored Type: attribute", () => {
+  const entry = makeEntry({ displayId: "TST-001", title: "T" });
+  const authored: Entry = {
+    ...entry,
+    rawAttributes: [...entry.rawAttributes, {
+      key: "Type",
+      value: "stakeholder-requirement",
+    }],
+  };
+  const md = formatHoverContent(authored);
+  assertEquals(md.includes("**Type:** stakeholder-requirement"), true);
+});
+
+Deno.test("formatHoverContent: entry.type wins over the authored value", () => {
+  const entry = makeEntry({ displayId: "TST-001", title: "T", type: "Test" });
+  const authored: Entry = {
+    ...entry,
+    rawAttributes: [{ key: "Type", value: "other" }],
+  };
+  assertEquals(formatHoverContent(authored).includes("**Type:** Test"), true);
 });
