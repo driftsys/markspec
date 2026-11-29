@@ -40,7 +40,8 @@ regex = '(?m)^  "version": "([^"]+)"'
 # field and in the root package entry. Dependency entries also have
 # "version" fields. The first pattern avoids them through its exact
 # two-space indent; the second is anchored on the root package entry.
-# tests/e2e/vscode_version_sync_test.ts fails when the two drift.
+# tests/e2e/vscode_version_sync_test.ts fails when either lockfile root version
+# differs from package.json's version, or when a lockfile pattern stops matching.
 
 [[version_files]]
 path = "editors/vscode/package-lock.json"
