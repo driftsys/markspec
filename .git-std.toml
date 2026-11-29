@@ -21,8 +21,8 @@ tag_prefix = "v"
 
 # git-std bump only looks for version files at the project root. The
 # canonical version lives in project.yaml; these entries keep the JSR
-# package manifest, the in-binary VERSION constant, and the VS Code
-# extension manifest in lockstep on every bump.
+# package manifest, the in-binary VERSION constant, the VS Code extension
+# manifest, and the VS Code lockfile in lockstep on every bump.
 
 [[version_files]]
 path = "packages/markspec/deno.json"
@@ -35,3 +35,18 @@ regex = 'export const VERSION = "([^"]+)";'
 [[version_files]]
 path = "editors/vscode/package.json"
 regex = '(?m)^  "version": "([^"]+)"'
+
+# The VS Code lockfile repeats the extension version in its root "version"
+# field and in the root package entry. Dependency entries also have
+# "version" fields. The first pattern avoids them through its exact
+# two-space indent; the second is anchored on the root package entry.
+# tests/e2e/vscode_version_sync_test.ts fails when either lockfile root version
+# differs from package.json's version, or when a lockfile pattern stops matching.
+
+[[version_files]]
+path = "editors/vscode/package-lock.json"
+regex = '(?m)^  "version": "([^"]+)"'
+
+[[version_files]]
+path = "editors/vscode/package-lock.json"
+regex = '"": \{\s*"name": "markspec-ide",\s*"version": "([^"]+)"'
