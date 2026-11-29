@@ -15,11 +15,11 @@ import {
   scoreEntries,
 } from "./search.ts";
 
-function mk(displayId: string, title: string): Entry {
+function mk(displayId: string, title: string, body = ""): Entry {
   return {
     displayId: makeDisplayId(displayId),
     title,
-    body: "",
+    body,
     rawAttributes: [],
     typedAttributes: new Map(),
     shape: "Authored",
@@ -78,6 +78,76 @@ Deno.test("scoreEntries: respects limit", () => {
   assertEquals(hits.length, 5);
 });
 
+Deno.test("scoreEntries: a match found only in the body is returned", () => {
+  const hits = scoreEntries(
+    [mk("STK_BRK_0001", "Stop", "The vehicle shall apply the brake.")],
+    "brake",
+    10,
+  );
+  assertEquals(hits.map((h) => h.entry.displayId), ["STK_BRK_0001"]);
+});
+
+Deno.test("scoreEntries: a title match ranks above a body-only match", () => {
+  const hits = scoreEntries(
+    [
+      mk("AAA_0001", "Stop", "The vehicle shall apply the brake."),
+      mk("ZZZ_0001", "Brake", ""),
+    ],
+    "brake",
+    10,
+  );
+  assertEquals(hits.map((h) => h.entry.displayId), ["ZZZ_0001", "AAA_0001"]);
+});
+
+Deno.test("scoreEntries: the weakest title match ranks above a body-only match", () => {
+  // Only one of the two query tokens matches the title, as a substring.
+  const hits = scoreEntries(
+    [
+      mk("AAA_0001", "Stop", "A brake pedal and a sensor."),
+      mk("ZZZ_0001", "Brakes", ""),
+    ],
+    "brake sensor",
+    10,
+  );
+  assertEquals(hits[0].entry.displayId, "ZZZ_0001");
+});
+
+Deno.test("scoreEntries: body matching is case-insensitive", () => {
+  const hits = scoreEntries(
+    [mk("STK_0001", "Stop", "Apply the BRAKE.")],
+    "Brake",
+    10,
+  );
+  assertEquals(hits.length, 1);
+});
+
+Deno.test("scoreEntries: a query that matches nothing returns no results", () => {
+  const hits = scoreEntries(
+    [mk("STK_0001", "Stop", "Apply the brake.")],
+    "zzzz",
+    10,
+  );
+  assertEquals(hits, []);
+});
+
+Deno.test("scoreEntries: a whitespace-only query returns no results", () => {
+  const hits = scoreEntries(
+    [mk("STK_0001", "Stop", "Two  spaces in the body.")],
+    "  ",
+    10,
+  );
+  assertEquals(hits, []);
+});
+
+Deno.test("scoreEntries: equal body-only scores sort by display ID", () => {
+  const hits = scoreEntries(
+    [mk("B_0001", "x", "brake"), mk("A_0001", "y", "brake")],
+    "brake",
+    10,
+  );
+  assertEquals(hits.map((h) => h.entry.displayId), ["A_0001", "B_0001"]);
+});
+
 Deno.test("renderSearchResults: empty hits message", () => {
   const md = renderSearchResults([], "nope");
   assertStringIncludes(md, "No matches for");
@@ -110,6 +180,13 @@ Deno.test("ENTRY_SEARCH_DESCRIPTOR.description: names user-facing nouns", () => 
   assertStringIncludes(desc, "requirements");
   assertStringIncludes(desc, "specifications");
   assertStringIncludes(desc, "ICD");
+});
+
+Deno.test("ENTRY_SEARCH_DESCRIPTOR.description: says the body is searched", () => {
+  assertStringIncludes(
+    ENTRY_SEARCH_DESCRIPTOR.description,
+    "display IDs, titles and body text",
+  );
 });
 
 Deno.test("ENTRY_SEARCH_DESCRIPTOR.description: names anti-fallback tools", () => {

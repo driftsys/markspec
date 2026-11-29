@@ -1524,8 +1524,8 @@ markspec mcp --root /path/to/your/markspec-project
 
 ##### Tools
 
-- `entry_search { query, limit? }` — rank-search entries by display ID and
-  title.
+- `entry_search { query, limit? }` — rank-search entries by display ID, title
+  and body text. ID and title matches rank above body-only matches.
 - `entry_context { id, depth? }` — walk the `satisfies` chain upward.
 - `validate { files? }` — run the validator, return a Markdown diagnostics
   report. The report holds the same pipeline diagnostics as bare

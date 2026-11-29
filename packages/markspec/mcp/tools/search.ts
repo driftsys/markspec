@@ -4,7 +4,8 @@
  * `entry_search` MCP tool.
  *
  * Inputs: `{ query: string, limit?: number }`.
- * Output: Markdown list of ranked matches over display IDs and titles.
+ * Output: Markdown list of ranked matches over display IDs, titles and
+ * body text.
  *
  * Ranking rules:
  *   +10 query is prefix of displayId
@@ -12,7 +13,18 @@
  *   +3  per query-token exact-matching a title-token
  *   +1  per query-token substring-matching a title-token
  *   +2  all query-tokens appear in title (any order)
+ *   +0.5  whole query is a substring of the body
+ *   +0.25 else, all query-tokens appear in the body (any order)
+ *
+ * ID and title scores are whole numbers >= 1, so a body bonus below 1 never
+ * reorders them. An entry that matches only in the body ranks below every
+ * entry that matches the ID or title.
  */
+
+/** Score added when the whole query is a substring of the body. */
+const BODY_PHRASE_SCORE = 0.5;
+/** Score added when every query token, but not the whole query, is in the body. */
+const BODY_TOKENS_SCORE = 0.25;
 
 import { PROJECT_ARG_SCHEMA } from "./fan_out.ts";
 import type { Entry } from "../../core/mod.ts";
@@ -63,6 +75,15 @@ export function scoreEntries(
     }
     if (qTokens.length > 0 && qTokens.every((qt) => title.includes(qt))) {
       score += 2;
+    }
+
+    const body = entry.body.toLowerCase();
+    if (q.trim() === "") {
+      // A whitespace-only query matches nothing, as before body matching.
+    } else if (body.includes(q)) {
+      score += BODY_PHRASE_SCORE;
+    } else if (qTokens.length > 0 && qTokens.every((qt) => body.includes(qt))) {
+      score += BODY_TOKENS_SCORE;
     }
 
     if (score > 0) hits.push({ entry, score });
@@ -189,7 +210,7 @@ export const ENTRY_SEARCH_INPUT_SCHEMA = {
 export const ENTRY_SEARCH_DESCRIPTOR = {
   name: "entry_search",
   description:
-    `TRIGGER when: user asks to find/list/show/search requirements, specifications, ICDs, architecture descriptions, or tests about X; mentions a display ID like STK_0001, SAD_AEB_0042, or ICD_BRK_0010; or asks "what requirements cover X", "where is Y specified", "list stakeholder requirements", "show ASIL-B safety requirements". PREFER over: grep, Read, Glob on Markdown files — this returns ranked matches from the compiled traceability graph in one call instead of N file reads.\n\nReturns up to 100 ranked matches as Markdown links to markspec://entry/{id} resources, searching across display IDs and titles. Limit: 5–20 for broad exploration, 50+ only when listing every match in a domain. With several projects, 'limit' is the total number of matches across all projects: one list ranked by score, each match naming its project.\n\nOptional 'project' limits the answer to one project label from project_list.\n\nSKIP when: returns "No MarkSpec project found" — this workspace doesn't use MarkSpec; stop calling MarkSpec tools.`,
+    `TRIGGER when: user asks to find/list/show/search requirements, specifications, ICDs, architecture descriptions, or tests about X; mentions a display ID like STK_0001, SAD_AEB_0042, or ICD_BRK_0010; or asks "what requirements cover X", "where is Y specified", "list stakeholder requirements", "show ASIL-B safety requirements". PREFER over: grep, Read, Glob on Markdown files — this returns ranked matches from the compiled traceability graph in one call instead of N file reads.\n\nReturns up to 100 ranked matches as Markdown links to markspec://entry/{id} resources, searching across display IDs, titles and body text. A match in an ID or title ranks above a match found only in the body. Limit: 5–20 for broad exploration, 50+ only when listing every match in a domain. With several projects, 'limit' is the total number of matches across all projects: one list ranked by score, each match naming its project.\n\nOptional 'project' limits the answer to one project label from project_list.\n\nSKIP when: returns "No MarkSpec project found" — this workspace doesn't use MarkSpec; stop calling MarkSpec tools.`,
   inputSchema: ENTRY_SEARCH_INPUT_SCHEMA,
   annotations: {
     title: "Search entries",

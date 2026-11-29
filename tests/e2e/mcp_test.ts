@@ -296,6 +296,22 @@ Deno.test("mcp: tools/call entry_search returns ranked matches", async () => {
   }
 });
 
+Deno.test("mcp: tools/call entry_search matches body text", async () => {
+  const { proc, cwd } = await setup();
+  try {
+    const resp = await proc.request("tools/call", {
+      name: "entry_search",
+      arguments: { query: "body" },
+    });
+    // deno-lint-ignore no-explicit-any
+    const content = (resp.result as any).content as Array<{ text: string }>;
+    assertStringIncludes(content[0].text, "STK_E2E_0001");
+  } finally {
+    await proc.close();
+    await Deno.remove(cwd, { recursive: true });
+  }
+});
+
 Deno.test("mcp: tools/call validate returns clean report", async () => {
   const { proc, cwd } = await setup();
   try {

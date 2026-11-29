@@ -155,7 +155,8 @@ Glob on Markdown files — this returns ranked matches from the compiled
 traceability graph in one call instead of N file reads.
 
 Returns up to 100 ranked matches as Markdown links to markspec://entry/{id}
-resources, searching across display IDs and titles. Limit: 5–20 for broad
+resources, searching across display IDs, titles and body text. A match in an ID
+or title ranks above a match found only in the body. Limit: 5–20 for broad
 exploration, 50+ only when listing every match in a domain.
 
 SKIP when: returns "No MarkSpec project found" — this workspace doesn't use

@@ -67,7 +67,7 @@ following tools:
 
 | Tool                 | Description                                                     |
 | -------------------- | --------------------------------------------------------------- |
-| `entry_search`       | Fuzzy search entries by display ID or title                     |
+| `entry_search`       | Fuzzy search entries by display ID, title or body               |
 | `entry_show`         | Show one entry's full detail (body, outgoing + incoming links)  |
 | `entry_list`         | Spec overview (per-type counts) or paginated listing of entries |
 | `entry_context`      | Walk the `Satisfies` chain upward from an entry                 |
