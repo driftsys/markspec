@@ -271,6 +271,25 @@ markspec lsp install --editor neovim --binary-path /opt/markspec/bin/markspec
   keyword — but this proximity rule doesn't apply to `.md` files, and it doesn't
   gate diagnostics at all.
 
+**Markdown files are not formatted by MarkSpec**
+
+- Another extension may be set in `[markdown]` `editor.defaultFormatter`. That
+  setting takes over and VS Code never asks MarkSpec to format.
+- In a MarkSpec project, the extension shows a notification on activation when
+  MarkSpec is not the Markdown formatter. Choose **Use MarkSpec** to write the
+  setting to the workspace, **Not now** to be asked again next time, or **Don't
+  ask again** to stop the notification in this workspace. The extension never
+  asks in an untrusted workspace.
+- To set it by hand, add this to `.vscode/settings.json`:
+
+  ```json
+  {
+    "[markdown]": {
+      "editor.defaultFormatter": "driftsys.markspec-ide"
+    }
+  }
+  ```
+
 **"markspec: command not found"**
 
 Set `markspec.server.path` to the absolute binary path, e.g.

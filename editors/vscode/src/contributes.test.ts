@@ -57,3 +57,10 @@ test("untrusted workspaces get limited support with restricted settings", () => 
     "markspec.trace.logPath",
   ]);
 });
+
+test("lists the Formatters category", () => {
+  const { categories } = JSON.parse(
+    readFileSync(join(ROOT, "package.json"), "utf8"),
+  ) as { categories: string[] };
+  assert.ok(categories.includes("Formatters"));
+});
