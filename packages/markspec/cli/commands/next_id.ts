@@ -31,7 +31,7 @@ export const nextIdCmd = new Command()
         console.error(`error: next-id requires a profile; none configured`);
         Deno.exit(1);
       }
-      const pattern = resolveTypePattern(typeName, chain, "next-id");
+      const pattern = resolveTypePattern(typeName, chain, "next-id", paths);
       const value = nextDisplayId(
         pattern,
         result.entries.values(),
