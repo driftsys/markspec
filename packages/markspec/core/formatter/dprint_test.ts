@@ -154,7 +154,7 @@ Deno.test("withHiddenMarkdownFenceTags: restores tags after an inner formatter r
   assertStringIncludes(out, "```Markdown n=11\n*  c11\n```");
 });
 
-Deno.test("withKeptCodeSpanPadding: keeps padding on a line with an odd number of backticks", async () => {
+Deno.test("withKeptCodeSpanPadding: keeps padding in a block with an odd number of unpaired backticks", async () => {
   const fmt = await loadMarkdownFormatter();
   const row =
     "| Output | Info` object sent to each listener containing: `id` (A/B) and `state` (OK / NOK). |";
@@ -168,7 +168,7 @@ Deno.test("withKeptCodeSpanPadding: keeps padding on a line with an odd number o
   assertEquals(fmt(para), para);
 });
 
-Deno.test("withKeptCodeSpanPadding: strips padding on a line with paired backticks", async () => {
+Deno.test("withKeptCodeSpanPadding: strips padding in a block with paired backticks", async () => {
   const fmt = await loadMarkdownFormatter();
   assertEquals(
     fmt("A ` padded ` span.\n"),
@@ -200,12 +200,13 @@ function recorder(): { seen: () => string; format: (t: string) => string } {
 }
 
 Deno.test("withKeptCodeSpanPadding: counts backticks per paragraph, not per line", () => {
-  // Line 1 holds one backtick and line 2 holds two, but the paragraph holds
-  // one unpaired backtick, so the span on line 2 keeps its padding.
+  // Line 1 holds an unpaired run of three backticks (odd). The span ` b ` is
+  // wholly on line 2, which holds two backticks (even). The paragraph is odd,
+  // so the span keeps its padding.
   const inner = recorder();
-  const input = "a ` x\ny ` z ` w\n";
+  const input = "a ``` x\ny ` b ` z\n";
   assertEquals(withKeptCodeSpanPadding(inner.format)(input), input);
-  assertEquals(inner.seen(), "a `\uE000x\ny\uE000` z ` w\n");
+  assertEquals(inner.seen(), "a ``` x\ny `\uE000b\uE000` z\n");
 });
 
 Deno.test("withKeptCodeSpanPadding: a paragraph with paired backticks is left to the formatter", () => {
@@ -263,4 +264,58 @@ Deno.test("withKeptCodeSpanPadding: fmt is idempotent on a re-wrapped odd paragr
     once.replace(/\n/g, " "),
     "` so that the paragraph must wrap `",
   );
+});
+
+/** Run the wrapper over `input` with a recorder; return what the inner
+ * formatter saw. Asserts that the wrapper restores the input. */
+function hiddenText(input: string): string {
+  const inner = recorder();
+  assertEquals(withKeptCodeSpanPadding(inner.format)(input), input);
+  return inner.seen();
+}
+
+Deno.test("withKeptCodeSpanPadding: a heading is a block", () => {
+  assertEquals(
+    hiddenText("# Head Info` obj: ` a ` b\n"),
+    "# Head Info`\uE000obj:\uE000` a ` b\n",
+  );
+});
+
+Deno.test("withKeptCodeSpanPadding: a table row is the block, not a cell", () => {
+  // The unpaired backtick is in cell 1, the padded span in cell 2.
+  const input = "| K | V |\n| --- | --- |\n| a ` x | ` b ` |\n";
+  assertEquals(
+    hiddenText(input),
+    "| K | V |\n| --- | --- |\n| a ` x | `\uE000b\uE000` |\n",
+  );
+});
+
+Deno.test("withKeptCodeSpanPadding: a table row is the block, not the table", () => {
+  // The header row is odd; the data row with the padded span is even.
+  const input = "| K` | V |\n| --- | --- |\n| ` a ` | x |\n";
+  assertEquals(hiddenText(input), input);
+});
+
+Deno.test("withKeptCodeSpanPadding: a nonzero even count is paired", () => {
+  // An unpaired run of two backticks counts 2: even, so padding is stripped.
+  const input = "x `` y ` a ` z\n";
+  assertEquals(hiddenText(input), input);
+});
+
+Deno.test("withKeptCodeSpanPadding: each paragraph of a list item is its own block", () => {
+  // Paragraph 1 is odd and has no span; paragraph 2 is even.
+  const input = "- a ` x\n\n  b ` c ` d\n";
+  assertEquals(hiddenText(input), input);
+});
+
+Deno.test("withKeptCodeSpanPadding: a backtick after an escaped backslash counts", () => {
+  // `\\` is a literal backslash, so the backtick after it is a delimiter.
+  assertEquals(
+    hiddenText("a \\\\` b ` c `\n"),
+    "a \\\\`\uE000b\uE000` c `\n",
+  );
+});
+
+Deno.test("withKeptCodeSpanPadding: a paragraph in a blockquote is a block", () => {
+  assertEquals(hiddenText("> a ` x ` b ` c\n"), "> a `\uE000x\uE000` b ` c\n");
 });

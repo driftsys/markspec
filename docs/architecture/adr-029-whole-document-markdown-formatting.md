@@ -84,11 +84,12 @@ the pairing shifts, and the padding spaces are the spaces between words of the
 source. A code span with a space on one edge only is left to dprint, and the
 equivalence gate decides whether the result is kept.
 
-This is an exception to the agreement with dprint above. In such a block,
-`markspec fmt` and `prim fmt` give different output, so a file that holds such a
-block cannot pass the CI parity job (`scripts/check_fmt_parity.sh`). In a
-repository that runs a parity check, pair the backtick, or put
-`<!-- dprint-ignore -->` before the block so that neither tool formats it.
+This is an exception to the agreement with dprint above. When such a block holds
+a code span with a space on both edges, `markspec fmt` and `prim fmt` give
+different output, so a file that holds such a code span cannot pass the CI
+parity job (`scripts/check_fmt_parity.sh`). In a repository that runs a parity
+check, pair the backtick, or put `<!-- dprint-ignore -->` before the block so
+that neither tool formats it.
 
 ### Style source: `.editorconfig` (amendment, #984)
 

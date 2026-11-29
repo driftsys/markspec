@@ -373,10 +373,10 @@ case below.
   outside every code span and is not escaped with a backslash. In such a block
   the backtick pairing shifts, and the padding spaces are the spaces between
   words of the source. A code span with a space on one edge only is left to
-  dprint. For such a block, `markspec fmt` and `prim fmt` give different output,
-  so a parity check between the two tools fails on it. To avoid this, pair the
-  backtick, or put `<!-- dprint-ignore -->` before the block so that neither
-  tool formats it.
+  dprint. For a code span with a space on both edges in such a block,
+  `markspec fmt` and `prim fmt` give different output, so a parity check between
+  the two tools fails on it. To avoid this, pair the backtick, or put
+  `<!-- dprint-ignore -->` before the block so that neither tool formats it.
 - **`<!-- dprint-ignore -->` and `<!-- dprint-ignore-start/end -->`** work as a
   per-block opt-out, same as external dprint. An ignore-start/end pair MUST NOT
   span an entry block — entry blocks and surrounding prose format as separate
