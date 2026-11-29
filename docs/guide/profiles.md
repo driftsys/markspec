@@ -130,7 +130,10 @@ profiles:
   - ./profile
 ```
 
-Then `markspec insert requirement docs/requirements.md` appends `REQ-0001`.
+Then `markspec insert requirement docs/requirements.md` appends `REQ-0001`. Type
+names are case-sensitive: `markspec insert Requirement
+docs/requirements.md`
+does not match the type `requirement`.
 
 ## Delivered documents
 

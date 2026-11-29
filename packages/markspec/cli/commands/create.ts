@@ -32,7 +32,7 @@ export const createCmd = new Command()
     // before nextDisplayId so it fires even if the pattern is malformed.
     emitModeHintIfOffMode(typeName, chain.effective);
 
-    const pattern = resolveTypePattern(typeName, chain, "create");
+    const pattern = resolveTypePattern(typeName, chain, "create", paths);
     const displayId = nextDisplayId(
       pattern,
       result.entries.values(),

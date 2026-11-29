@@ -47,7 +47,7 @@ export const insertCmd = new Command()
       // Delivered corpus/docs files are read-only (ADR-030) — never append to
       // a profile package's file (#700).
       assertNotDeliveredTarget([filePath], [chain]);
-      const pattern = resolveTypePattern(typeName, chain, "insert");
+      const pattern = resolveTypePattern(typeName, chain, "insert", [filePath]);
       // The compile result holds the target file and the delivered-corpus
       // and locked-upstream entries. The other files of the target file's
       // project count too, so the minted ID is not one of theirs (#1047).

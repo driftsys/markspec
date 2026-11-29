@@ -162,13 +162,21 @@ export function resolveScopedPattern(
   return substituteScope(pattern, scope);
 }
 
+/** The type name that the example profile in the hint declares. */
+const EXAMPLE_TYPE_NAME = "requirement";
+
 /**
  * The error for a requested type when the active profile declares no types
  * at all (the bundled default profile is an RFC 2119 baseline without types).
  * Names the active profile and shows a minimal local profile and the
  * `.markspec.yaml` line that activates it.
  */
-export function noTypesMessage(typeName: string, chain: ProfileChain): string {
+export function noTypesMessage(
+  typeName: string,
+  chain: ProfileChain,
+  commandName = "<command>",
+  restArgs: readonly string[] = [],
+): string {
   const leaf = chain.tiers[chain.tiers.length - 1];
   const name = leaf ? `${leaf.id}@${leaf.version}` : "the default profile";
   return [
@@ -194,6 +202,13 @@ export function noTypesMessage(typeName: string, chain: ProfileChain): string {
     `    profiles:`,
     `      - ./profile`,
     ``,
+    ...(typeName === EXAMPLE_TYPE_NAME ? [] : [
+      `  Type names are case-sensitive. After adding this profile, run ` +
+      `\`${
+        ["markspec", commandName, EXAMPLE_TYPE_NAME, ...restArgs].join(" ")
+      }\`.`,
+      ``,
+    ]),
     `  See https://driftsys.github.io/markspec/guide/profiles.html` +
     `#declare-a-type-for-insert-create-and-next-id`,
   ].join("\n");
@@ -206,13 +221,14 @@ export function noTypesMessage(typeName: string, chain: ProfileChain): string {
 export function resolveTypePattern(
   typeName: string,
   chain: ProfileChain,
-  _commandName: string,
+  commandName: string,
+  restArgs: readonly string[] = [],
 ): string {
   const typeEntry = chain.effective.types.get(typeName);
   if (!typeEntry) {
     console.error(
       chain.effective.types.size === 0
-        ? noTypesMessage(typeName, chain)
+        ? noTypesMessage(typeName, chain, commandName, restArgs)
         : `error: type '${typeName}' is not declared by the active profile`,
     );
     Deno.exit(1);

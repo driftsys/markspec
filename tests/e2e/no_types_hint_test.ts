@@ -79,3 +79,69 @@ profile:
   assertStringIncludes(stderr, "@local/empty@0.1.0 declares no entry types");
   assertEquals(stderr.includes("RFC 2119"), false);
 });
+
+const EXAMPLE_PROFILE = `id: "@local/project"
+version: 0.1.0
+markspec-schema: "1"
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      display-id-pattern: "REQ-{n:04d}"
+`;
+
+Deno.test("insert: wrong-case type name suggests the working command (#1086)", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(`${dir}/docs`);
+    await Deno.writeTextFile(
+      `${dir}/project.yaml`,
+      "name: b\nversion: 0.1.0\n",
+    );
+    await Deno.writeTextFile(`${dir}/.markspec.yaml`, "profiles: []\n");
+    await Deno.writeTextFile(`${dir}/docs/reqs.md`, "# Empty\n");
+    const run = async (args: string[]) => {
+      const out = await new Deno.Command("deno", {
+        args: [
+          "run",
+          "-A",
+          new URL("../../packages/markspec/main.ts", import.meta.url).pathname,
+          ...args,
+        ],
+        cwd: dir,
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      return {
+        code: out.code,
+        stderr: new TextDecoder().decode(out.stderr),
+      };
+    };
+    const first = await run(["insert", "Requirement", "docs/reqs.md"]);
+    assertEquals(first.code, 1);
+    assertStringIncludes(first.stderr, "Type names are case-sensitive");
+    assertStringIncludes(
+      first.stderr,
+      "`markspec insert requirement docs/reqs.md`",
+    );
+
+    await Deno.mkdir(`${dir}/profile`);
+    await Deno.writeTextFile(`${dir}/profile/markspec.yaml`, EXAMPLE_PROFILE);
+    await Deno.writeTextFile(
+      `${dir}/.markspec.yaml`,
+      "profiles:\n  - ./profile\n",
+    );
+    const second = await run(["insert", "requirement", "docs/reqs.md"]);
+    assertEquals(second.code, 0);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("insert: lower-case type name gets no case hint (#1086)", async () => {
+  const { stderr } = await markspec(
+    ["insert", "requirement", "docs/req.md"],
+    BARE_FILES,
+  );
+  assertEquals(stderr.includes("case-sensitive"), false);
+});
