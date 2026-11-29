@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { format } from "./mod.ts";
 import { loadMarkdownFormatter } from "./dprint.ts";
-import { wrapEntryTitles } from "./title_wrap.ts";
+import { maxDisplayWidth, wrapEntryTitles } from "./title_wrap.ts";
 import { parse } from "../parser/mod.ts";
 
 const ID = "01HGW2Q8MNP3RSTVWXYZABCDEF";
@@ -185,4 +185,127 @@ Deno.test("title wrap: a rejected wrap reports MSL-F012", () => {
       text.startsWith("- [") ? "- [SAD_DESK_0012] other\n  words\n" : text,
   });
   assert(result.diagnostics.some((d) => d.code === "MSL-F012"));
+});
+
+Deno.test("title wrap: a CJK title is measured in display columns, as prim does (#1054)", async () => {
+  // The title line has 64 code points and 100 display columns: wide
+  // characters count 2 columns.
+  const title =
+    "文書の 読み取り 端点と 描画済みの 項目と 原文の 本文を 提供する 機能の 定義と 説明";
+  const result = await fmt(entry(title));
+  assertEquals(
+    result.output,
+    "- [SAD_DESK_0012] 文書の 読み取り 端点と 描画済みの 項目と 原文の 本文を\n" +
+      "  提供する 機能の 定義と 説明\n\n" +
+      "  The backend shall answer HTTP status 404.\n\n" +
+      `      Id: ${ID}\n`,
+  );
+});
+
+Deno.test("title wrap: a line width below 80 moves the break earlier (#1054)", async () => {
+  const result = await fmt(entry(LONG_TITLE), 60);
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] Read endpoints for documents, rendered\n" +
+        "  entries, and source text\n\n",
+    ),
+    result.output,
+  );
+});
+
+Deno.test("title wrap: a title in a CRLF file wraps with CRLF line endings (#1054)", async () => {
+  const crlf = entry(LONG_TITLE).replaceAll("\n", "\r\n");
+  const result = await fmt(crlf);
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] Read endpoints for documents, rendered entries, and source\r\n" +
+        "  text\r\n\r\n",
+    ),
+    JSON.stringify(result.output),
+  );
+});
+
+Deno.test("title wrap: maxDisplayWidth is an upper bound of the display width (#1054)", () => {
+  // Each sample with the width that dprint (unicode-width 0.2) measures.
+  const samples: [string, number][] = [
+    ["abc", 3],
+    ["café", 4],
+    ["文書", 4],
+    ["🚀⌚", 4],
+    ["e\u0301", 1],
+    ["\u00a9\ufe0f", 2], // ©️
+    ["1\ufe0f\u20e3", 2], // 1️⃣
+    ["a\u0600", 2],
+    ["\u1100", 2], // ᄀ
+    ["\u17d8", 3], // KHMER SIGN BEYYAL
+  ];
+  for (const [text, dprintWidth] of samples) {
+    assert(maxDisplayWidth(text) >= dprintWidth, JSON.stringify(text));
+  }
+  assertEquals(maxDisplayWidth("abc"), 3); // ASCII is exact
+});
+
+Deno.test("title wrap: a title of U+17D8 (3 columns) wraps as prim does (#1054)", async () => {
+  const result = await fmt(
+    entry("abcd efgh ijkl mnop qrst uvwx " + "\u17d8".repeat(10) + " tail"),
+  );
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] abcd efgh ijkl mnop qrst uvwx " +
+        "\u17d8".repeat(10) + "\n  tail\n\n",
+    ),
+    result.output,
+  );
+});
+
+Deno.test("title wrap: a fitting non-ASCII title sent to dprint stays as it is (#1054)", async () => {
+  const input = entry(
+    "Résumé café naïve façade déjà vu entrée crème brûlée señor",
+  );
+  const result = await fmt(input);
+  assertEquals(result.output, input);
+  assertEquals(result.changed, false);
+  assertEquals(
+    result.diagnostics.filter((d) => d.code === "MSL-F012"),
+    [],
+  );
+});
+
+for (const ch of ["🚀", "⌚"]) {
+  Deno.test(`title wrap: a title with wide emoji ${ch} wraps as prim does (#1054)`, async () => {
+    const result = await fmt(entry(ch.repeat(29) + " aa bb cc dd"));
+    assert(
+      result.output.startsWith(
+        `- [SAD_DESK_0012] ${ch.repeat(29)} aa\n  bb cc dd\n\n`,
+      ),
+      result.output,
+    );
+  });
+}
+
+for (const unit of ["\u00a9\ufe0f", "a\u0600"]) {
+  Deno.test(`title wrap: a title of ${JSON.stringify(unit)} wraps as prim does (#1054)`, async () => {
+    const result = await fmt(entry(unit.repeat(28) + " bb cc dd ee ff"));
+    assert(
+      result.output.startsWith(
+        `- [SAD_DESK_0012] ${unit.repeat(28)} bb cc\n  dd ee ff\n\n`,
+      ),
+      result.output,
+    );
+  });
+}
+
+Deno.test("title wrap: a title of 61 to 79 columns wraps at width 60 (#1054)", async () => {
+  // 67 columns: below the default 80, above 60.
+  const result = await fmt(
+    entry("Read endpoints for documents and rendered entries"),
+    60,
+  );
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] Read endpoints for documents and rendered\n" +
+        "  entries\n\n",
+    ),
+    result.output,
+  );
 });
