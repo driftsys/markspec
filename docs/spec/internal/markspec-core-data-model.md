@@ -943,14 +943,14 @@ invariants).
 
 ### 4.4 Attributes (A)
 
-| Code       | Severity | Meaning                                                                                                                                                          |
-| ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-A011` | error    | `citation`-typed attribute (`References:`) used CSV form. Always rejected per §2.3.2.                                                                            |
-| `MSL-A012` | error    | Repeatable attribute value list is empty.                                                                                                                        |
-| `MSL-A013` | error    | Single-cardinality attribute appears more than once.                                                                                                             |
-| `MSL-A030` | error    | Generated-origin attribute present in source (`Superseded-by`, `Derives`, every inverse from ADR-003 §Part 3).                                                   |
-| `MSL-A040` | error    | `Id:`, `Type:`, or any core-defined key has been redefined / shadowed by a profile. (ADR-009 §6 reserves `Id:`; this spec also reserves the 16 core type names.) |
-| `MSL-A050` | error    | Value does not parse against the declared value type (§1.8) — e.g., a `date` field whose value is not ISO-8601.                                                  |
+| Code       | Severity | Meaning                                                                                                                                                            |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MSL-A011` | error    | `citation`-typed attribute (`References:`) used CSV form. Always rejected per §2.3.2.                                                                              |
+| `MSL-A012` | error    | Repeatable attribute value list is empty.                                                                                                                          |
+| `MSL-A013` | error    | Single-cardinality attribute appears more than once.                                                                                                               |
+| `MSL-A030` | error    | Generated-origin attribute present in source (`Superseded-by`, `Derives`, every inverse from ADR-003 §Part 3).                                                     |
+| `MSL-A040` | error    | The reserved attribute key `Id` or `Type` has been redefined / shadowed by a profile. (ADR-009 §6 reserves `Id:`; this spec also reserves the 16 core type names.) |
+| `MSL-A050` | error    | Value does not parse against the declared value type (§1.8) — e.g., a `date` field whose value is not ISO-8601.                                                    |
 
 ### 4.5 Body (B)
 
@@ -1192,7 +1192,7 @@ declare:
   extending `Risk`). Profile types participate in the type-resolution chain at
   step 2 (§1.3.1) — before all core inference steps.
 - **Attributes** — new trailer keys scoped to a specific type or to all entries.
-  Must not shadow any core-reserved key (§1.4–§1.6); violations are `MSL-A040`.
+  Must not use the reserved keys `Id` or `Type`; violations are `MSL-A040`.
 - **Relations** — additional trace-attribute names and their allowed target-type
   constraints.
 - **Label concerns** — label values with defined semantics (e.g., `ASIL-B`,
@@ -1221,7 +1221,7 @@ configuration.
 
 ### 6.3 What profiles cannot do
 
-The core taxonomy and universal attribute set are **reserved**:
+The 16 core type names and the attribute keys `Id` and `Type` are **reserved**:
 
 - Profiles cannot redefine `Id`, `Type`, or any of the 16 core type names (4
   abstract and 12 concrete). Violation: `MSL-A040`.

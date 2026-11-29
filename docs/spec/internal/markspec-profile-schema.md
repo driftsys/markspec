@@ -403,9 +403,8 @@ here: the trailer-key namespace is flat and global.**
   re-declaration merges (constraints take the tightest). An **incompatible**
   re-declaration is a profile-load error `PROFILE-MERGE-011` (new): _"attribute
   `X` redeclared with incompatible {type|cardinality-family|inverse}"_.
-- A profile attribute name equal to a **core-reserved** name (`Id`, the
-  per-core- type attribute set of core-data-model §1.4–1.6, the 16 type names)
-  is `MSL-A040` (core-data-model §4.4) — reserved, unshadowable, regardless of
+- A profile attribute named `Id` or `Type`, the reserved attribute keys, is
+  `MSL-A040` (core-data-model §4.4) — reserved, unshadowable, regardless of
   compatibility.
 
 **Options analysis — collision policy.**
