@@ -40,10 +40,11 @@ Deno.test("e2e: fmt wraps a long entry title at the line width (#984)", async ()
 });
 
 Deno.test("e2e: check reports no fmt drift on a wrapped entry title (#984)", async () => {
-  const { stderr } = await markspec(["check"], {
+  const { code, stderr } = await markspec(["check"], {
     ...PROJECT,
     "adr.md": WRAPPED,
   });
+  assertEquals(code, 0, stderr);
   assertEquals(stderr.includes("MSL-F010"), false, stderr);
 });
 
@@ -142,6 +143,7 @@ Deno.test("e2e: fmt keeps a wrapped entry title in a CRLF file unchanged (#1054)
 });
 
 Deno.test("e2e: check reports no fmt drift on a wrapped title in a CRLF file (#1054)", async () => {
-  const { stderr } = await markspec(["check"], CRLF_CONFIG);
+  const { code, stderr } = await markspec(["check"], CRLF_CONFIG);
+  assertEquals(code, 0, stderr);
   assertEquals(stderr.includes("MSL-F010"), false, stderr);
 });

@@ -226,15 +226,49 @@ Deno.test("title wrap: a title in a CRLF file wraps with CRLF line endings (#105
 });
 
 Deno.test("title wrap: maxDisplayWidth is an upper bound of the display width (#1054)", () => {
-  assertEquals(maxDisplayWidth("abc"), 3);
-  assertEquals(maxDisplayWidth("café"), 5);
-  assertEquals(maxDisplayWidth("文書"), 4);
-  assertEquals(maxDisplayWidth("🚀⌚"), 4);
-  assertEquals(maxDisplayWidth("e\u0301"), 3);
-  assertEquals(maxDisplayWidth("\u00a9\ufe0f"), 4); // ©️, dprint: 2
-  assertEquals(maxDisplayWidth("1\ufe0f\u20e3"), 5); // 1️⃣, dprint: 2
-  assertEquals(maxDisplayWidth("a\u0600"), 3); // dprint: 2
-  assertEquals(maxDisplayWidth("\u1100"), 2); // ᄀ, dprint: 2
+  // Each sample with the width that dprint (unicode-width 0.2) measures.
+  const samples: [string, number][] = [
+    ["abc", 3],
+    ["café", 4],
+    ["文書", 4],
+    ["🚀⌚", 4],
+    ["e\u0301", 1],
+    ["\u00a9\ufe0f", 2], // ©️
+    ["1\ufe0f\u20e3", 2], // 1️⃣
+    ["a\u0600", 2],
+    ["\u1100", 2], // ᄀ
+    ["\u17d8", 3], // KHMER SIGN BEYYAL
+  ];
+  for (const [text, dprintWidth] of samples) {
+    assert(maxDisplayWidth(text) >= dprintWidth, JSON.stringify(text));
+  }
+  assertEquals(maxDisplayWidth("abc"), 3); // ASCII is exact
+});
+
+Deno.test("title wrap: a title of U+17D8 (3 columns) wraps as prim does (#1054)", async () => {
+  const result = await fmt(
+    entry("abcd efgh ijkl mnop qrst uvwx " + "\u17d8".repeat(10) + " tail"),
+  );
+  assert(
+    result.output.startsWith(
+      "- [SAD_DESK_0012] abcd efgh ijkl mnop qrst uvwx " +
+        "\u17d8".repeat(10) + "\n  tail\n\n",
+    ),
+    result.output,
+  );
+});
+
+Deno.test("title wrap: a fitting non-ASCII title sent to dprint stays as it is (#1054)", async () => {
+  const input = entry(
+    "Résumé café naïve façade déjà vu entrée crème brûlée señor",
+  );
+  const result = await fmt(input);
+  assertEquals(result.output, input);
+  assertEquals(result.changed, false);
+  assertEquals(
+    result.diagnostics.filter((d) => d.code === "MSL-F012"),
+    [],
+  );
 });
 
 for (const ch of ["🚀", "⌚"]) {

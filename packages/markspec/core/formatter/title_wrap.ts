@@ -32,15 +32,17 @@ const IGNORE_NEXT = /^\s*<!--\s*dprint-ignore\s*-->\s*$/;
 
 /**
  * An upper bound of the display width that dprint measures for `text`:
- * every ASCII code point counts 1 and every other code point counts 2.
- * `unicode-width`, which dprint uses, never gives a code point more than 2
- * columns, so the bound holds for every text (#1054). Over-counting only
+ * every ASCII code point counts 1 and every other code point counts 3.
+ * `unicode-width` 0.2, which dprint-markdown uses, gives no code point more
+ * than 3 columns (only U+17D8 KHMER SIGN BEYYAL has 3), and a multi-code
+ * point sequence never more than the sum of its code points, so the bound
+ * holds for every text (#1054). Over-counting only
  * costs a dprint call, since dprint decides where the title breaks;
  * under-counting would leave a title on one line that prim wraps.
  */
 export function maxDisplayWidth(text: string): number {
   let width = 0;
-  for (const ch of text) width += ch.codePointAt(0)! < 0x80 ? 1 : 2;
+  for (const ch of text) width += ch.codePointAt(0)! < 0x80 ? 1 : 3;
   return width;
 }
 
@@ -48,8 +50,8 @@ export function maxDisplayWidth(text: string): number {
  * {@linkcode maxDisplayWidth}. The cheap pre-check in `format` uses the same
  * test. */
 export function exceedsWidth(text: string, width: number): boolean {
-  // A UTF-16 unit is never counted wider than 2 columns.
-  if (text.length * 2 <= width) return false;
+  // A UTF-16 unit is never counted wider than 3 columns.
+  if (text.length * 3 <= width) return false;
   return maxDisplayWidth(text) > width;
 }
 
