@@ -130,6 +130,15 @@ Deno.test("scoreEntries: a query that matches nothing returns no results", () =>
   assertEquals(hits, []);
 });
 
+Deno.test("scoreEntries: a whitespace-only query returns no results", () => {
+  const hits = scoreEntries(
+    [mk("STK_0001", "Stop", "Two  spaces in the body.")],
+    "  ",
+    10,
+  );
+  assertEquals(hits, []);
+});
+
 Deno.test("scoreEntries: equal body-only scores sort by display ID", () => {
   const hits = scoreEntries(
     [mk("B_0001", "x", "brake"), mk("A_0001", "y", "brake")],

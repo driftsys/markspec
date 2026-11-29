@@ -16,10 +16,9 @@
  *   +0.5  whole query is a substring of the body
  *   +0.25 else, all query-tokens appear in the body (any order)
  *
- * Every ID or title match scores at least 1, so a body match, which adds at
- * most 0.5, never lifts an entry above an entry with a stronger ID or title
- * match, and an entry that matches only in the body ranks below every entry
- * that matches the ID or title.
+ * ID and title scores are whole numbers >= 1, so a body bonus below 1 never
+ * reorders them. An entry that matches only in the body ranks below every
+ * entry that matches the ID or title.
  */
 
 /** Score added when the whole query is a substring of the body. */
@@ -79,7 +78,9 @@ export function scoreEntries(
     }
 
     const body = entry.body.toLowerCase();
-    if (body.includes(q)) {
+    if (q.trim() === "") {
+      // A whitespace-only query matches nothing, as before body matching.
+    } else if (body.includes(q)) {
       score += BODY_PHRASE_SCORE;
     } else if (qTokens.length > 0 && qTokens.every((qt) => body.includes(qt))) {
       score += BODY_TOKENS_SCORE;
