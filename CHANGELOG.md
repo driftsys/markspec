@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.14.1] (2026-11-29)
+
+### Upgrade notes
+
+- An entry title that is longer than the line width in display columns, but not in code points, used to stay on one line and now wraps ([#1066]). This affects titles with CJK characters, emoji or other wide characters. Until you run `markspec fmt` once, `markspec check` reports `MSL-F010` on such files.
+- `markspec fmt` now keeps the space at each edge of a code span that has a space on both edges, when the code span is in a paragraph, heading or table row with an odd number of unpaired backticks ([#1065]). `prim fmt` removes those spaces, so the two formatters disagree on such a block. Pair the backtick, or put `<!-- dprint-ignore -->` before the whole paragraph, heading or table.
+- `markspec book build` now exits 2, after it writes the site, when a local image is missing, cannot be read, is not a file or is outside the project ([#1063]). It exits 1, before it writes the site, when copying an image would overwrite an image source. Version 0.14.0 exited 0 in these cases.
+- New `fmt` warning `MSL-F014`: a line shaped like `Id:` is in an entry's title continuation or body, outside the trailer ([#1063]). `fmt` then leaves that entry unformatted and stamps no `Id:`. When the entry has no `Id:` in its trailer, `markspec check` reports `MSL-I003`. Move the intended `Id:` into the trailer.
+
+### Bug Fixes
+
+- **core:** measure entry-title width in display columns, so wide-character titles wrap ([#1066]) ([1f198ae]), closes [#1054]
+- **core:** keep code-span padding in a block with an unpaired backtick ([#1065]) ([8178fe0]), closes [#1058]
+- **cli:** keep entry identity lines and entry bodies when `fmt` reformats Markdown, and render images in `markspec book build` ([#1063]) ([b4f1bd7]), closes [#1056], [#1062], [#761]
+- **core:** keep entry nesting when the prose pass formats a plain list item next to an entry ([#1060]) ([2aea700]), closes [#904]
+
+### Documentation
+
+- **spec:** align the specification and guide with the implementation, and name `markspec lock --update=<id>` in the `MSL-L212` cache-drift message ([#1064]) ([7f3a7fc]), closes [#977], [#972], [#924], [#770], [#678], [#813]
+
+[0.14.1]: https://github.com/driftsys/markspec/compare/v0.14.0...v0.14.1
+[2aea700]: https://github.com/driftsys/markspec/commit/2aea700
+[b4f1bd7]: https://github.com/driftsys/markspec/commit/b4f1bd7
+[8178fe0]: https://github.com/driftsys/markspec/commit/8178fe0
+[1f198ae]: https://github.com/driftsys/markspec/commit/1f198ae
+[7f3a7fc]: https://github.com/driftsys/markspec/commit/7f3a7fc
+[#1060]: https://github.com/driftsys/markspec/issues/1060
+[#1063]: https://github.com/driftsys/markspec/issues/1063
+[#1064]: https://github.com/driftsys/markspec/issues/1064
+[#1065]: https://github.com/driftsys/markspec/issues/1065
+[#1066]: https://github.com/driftsys/markspec/issues/1066
+[#904]: https://github.com/driftsys/markspec/issues/904
+[#1056]: https://github.com/driftsys/markspec/issues/1056
+[#1062]: https://github.com/driftsys/markspec/issues/1062
+[#761]: https://github.com/driftsys/markspec/issues/761
+[#1058]: https://github.com/driftsys/markspec/issues/1058
+[#1054]: https://github.com/driftsys/markspec/issues/1054
+[#977]: https://github.com/driftsys/markspec/issues/977
+[#972]: https://github.com/driftsys/markspec/issues/972
+[#924]: https://github.com/driftsys/markspec/issues/924
+[#770]: https://github.com/driftsys/markspec/issues/770
+[#678]: https://github.com/driftsys/markspec/issues/678
+[#813]: https://github.com/driftsys/markspec/issues/813
+
 ## [0.14.0] (2026-11-28)
 
 ### Upgrade notes
