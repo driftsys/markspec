@@ -129,7 +129,7 @@ export const compileCmd = new Command()
         // No drift — fall through to the existing compile path.
       }
 
-      const { result, chain } = await compileProject(paths, {
+      const { result, chain, files } = await compileProject(paths, {
         withContributors: _options.withContributors,
       });
 
@@ -188,7 +188,7 @@ export const compileCmd = new Command()
         console.log(JSON.stringify(output, null, 2));
       } else {
         console.log(
-          `${result.entries.size} entries, ${result.links.length} links from ${paths.length} files`,
+          `${result.entries.size} entries, ${result.links.length} links from ${files.length} files`,
         );
       }
     },
