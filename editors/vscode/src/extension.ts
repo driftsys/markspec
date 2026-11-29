@@ -11,6 +11,7 @@
 
 import {
   commands,
+  ConfigurationTarget,
   env,
   EventEmitter,
   type ExtensionContext,
@@ -54,6 +55,15 @@ import { resolveServerOptions } from "./serverOptions";
 import { createOnceReporter, resolveMcpDefinition } from "./mcpDefinition";
 import { createStatusBar } from "./statusBar";
 import { DecorationManager } from "./decorations";
+import {
+  ACTION_LATER,
+  ACTION_NEVER,
+  ACTION_USE,
+  EXTENSION_ID,
+  formatterPromptMessage,
+  shouldOfferFormatter,
+  SUPPRESS_STATE_KEY,
+} from "./formatterPrompt";
 import { activateWith } from "./activation";
 import {
   MARKSPEC_DOCUMENT_SELECTOR,
@@ -140,9 +150,56 @@ export async function activate(context: ExtensionContext): Promise<void> {
       createWatcher: (glob) => workspace.createFileSystemWatcher(glob),
       start: () => {
         if (!client) startMarkspec(context);
+        void offerMarkdownFormatter(context);
       },
     },
   });
+}
+
+/**
+ * Offer to make MarkSpec the Markdown formatter of this workspace when
+ * another formatter (or none) is configured. Writes only the workspace
+ * `[markdown]` `editor.defaultFormatter`, and only after the user accepts.
+ */
+async function offerMarkdownFormatter(
+  context: ExtensionContext,
+): Promise<void> {
+  try {
+    const editorConfig = workspace.getConfiguration("editor", {
+      languageId: "markdown",
+    });
+    const current = editorConfig.get<string | null>("defaultFormatter");
+    if (
+      !shouldOfferFormatter({
+        trusted: workspace.isTrusted,
+        suppressed: context.workspaceState.get<boolean>(
+          SUPPRESS_STATE_KEY,
+          false,
+        ),
+        currentFormatter: current,
+      })
+    ) return;
+    const pick = await window.showInformationMessage(
+      formatterPromptMessage(current),
+      ACTION_USE,
+      ACTION_LATER,
+      ACTION_NEVER,
+    );
+    if (pick === ACTION_USE) {
+      await editorConfig.update(
+        "defaultFormatter",
+        EXTENSION_ID,
+        ConfigurationTarget.Workspace,
+        true,
+      );
+    } else if (pick === ACTION_NEVER) {
+      await context.workspaceState.update(SUPPRESS_STATE_KEY, true);
+    }
+  } catch (err) {
+    outputChannel?.appendLine(
+      `Formatter prompt failed: ${err instanceof Error ? err.message : err}`,
+    );
+  }
 }
 
 /** Copy the bundled CLI to a folder on the user's PATH. */
