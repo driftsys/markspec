@@ -41,6 +41,31 @@ Deno.test("show: displays entry details by ID", async () => {
   assertStringIncludes(stdout, "SYS_BRK_0042");
 });
 
+Deno.test("show: prints Type and Id once each", async () => {
+  // The fixture profile classifies the entry, so the header shows the type.
+  // The authored `Type:` trailer must not print a second time.
+  const fixture = new URL("../fixtures/desk-project/", import.meta.url);
+  const read = (path: string) => Deno.readTextFile(new URL(path, fixture));
+  const system = (await read("docs/system.md")).replace(
+    "      Satisfies: STK_BRK_0001\n",
+    "      Type: system-requirement\n      Satisfies: STK_BRK_0001\n",
+  );
+  const { code, stdout } = await markspec(
+    ["show", "SYS_BRK_0001", "docs/system.md"],
+    {
+      "project.yaml": await read("project.yaml"),
+      ".markspec.yaml": await read(".markspec.yaml"),
+      "profiles/brk/markspec.yaml": await read("profiles/brk/markspec.yaml"),
+      "docs/system.md": system,
+    },
+  );
+
+  assertEquals(code, 0);
+  const lines = stdout.split("\n").map((l) => l.trim());
+  assertEquals(lines.filter((l) => l.startsWith("Type:")).length, 1);
+  assertEquals(lines.filter((l) => l.startsWith("Id:")).length, 1);
+});
+
 Deno.test("show: exits 1 for nonexistent entry", async () => {
   const { code, stderr } = await markspec(
     ["show", "NONEXISTENT", "reqs.md"],
