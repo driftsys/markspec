@@ -73,7 +73,9 @@ book: tokens
 book-dev book="spec/language":
     mdbook serve docs/{{book}} --open
 
-# Bump version, update changelog, commit, and tag
+# Bump version, update changelog, commit, and tag. git-std 0.12 refuses to
+# bump when the checkout has uncommitted changes or untracked files that are
+# not ignored; `git std bump --dry-run` still works in such a checkout.
 bump:
     git std bump
 

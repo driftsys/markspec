@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Minimum git-std version required by this project.
-MIN_VERSION="0.9.0"
+MIN_VERSION="0.12.1"
 REPO="driftsys/git-std"
 INSTALL_DIR="${GIT_STD_INSTALL_DIR:-$HOME/.local/bin}"
 

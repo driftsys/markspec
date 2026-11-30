@@ -1,3 +1,5 @@
+#:schema https://driftsys.github.io/git-std/schemas/v1/git-std.schema.json
+
 scheme = "semver"
 strict = true
 scopes = [
