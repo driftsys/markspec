@@ -39,7 +39,7 @@ files, run, re-stage), `!` check (block on failure), `?` advisory (never block)
 !markspec lock --check
 ```
 
-Then run `git std hook install`.
+Then run `git std bootstrap` to configure Git to use the hooks.
 
 ## With the pre-commit framework
 
