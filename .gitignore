@@ -37,8 +37,9 @@ Thumbs.db
 !.claude/settings.json
 !.claude/hooks/
 
-# Local skill installs for clients that read the shared .agents/ folder
-# (upskill writes them there). The sources live in skills/.
+# Per-developer skill installs in .agents/. Ignored because git-std 0.12
+# refuses to bump a checkout that has untracked files that are not ignored.
+# The skill sources live in skills/.
 .agents/
 
 # Superpowers handoff documents (per-developer, regenerated)
