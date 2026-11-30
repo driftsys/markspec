@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MarkDesk layout v6</title>
+<h2>MarkDesk — agreed layout + open proposals</h2>
+<p class="subtitle">Three panes as agreed. Numbered badges ① – ⑥ mark the open proposals.</p>
+
+<style>
+body{font-family:system-ui,sans-serif;margin:24px}
+.md{display:flex;height:520px;border:1px solid #8884;border-radius:8px;overflow:hidden;font-size:12px}
+.md .l{width:210px;border-right:1px solid #8884;display:flex;flex-direction:column;padding:8px;gap:6px}
+.md .m{flex:1;border-right:1px solid #8884;display:flex;flex-direction:column;padding:10px;gap:8px;min-width:0}
+.md .r{width:330px;padding:10px;overflow:hidden;position:relative}
+.tabs span{padding:2px 6px;border-radius:4px;border:1px solid #8884;margin-right:3px}
+.tabs .on{background:#4477AA33}
+.tree div{padding:2px 0 2px 8px}
+.msg{padding:6px 8px;border-radius:6px;background:#8881;max-width:90%}
+.me{align-self:flex-end;background:#4477AA22}
+.card{border:1px solid #8886;border-left:4px solid #0077BB;border-radius:6px;padding:6px 8px}
+.chip{display:inline-block;font-size:10px;padding:1px 6px;border-radius:9px;border:1px solid #8886;margin:2px 2px 0 0}
+.warn{border-color:#EE7733;color:#EE7733}
+.del{background:#EE667722;text-decoration:line-through}
+.add{background:#22883322}
+.btn{display:inline-block;padding:2px 8px;border-radius:4px;border:1px solid #8886;margin-right:4px;font-size:11px}
+.prompt{margin-top:auto;border:1px solid #8886;border-radius:10px;padding:6px 8px}
+.badge{display:inline-block;background:#EE7733;color:#fff;border-radius:50%;width:16px;height:16px;text-align:center;line-height:16px;font-size:10px;margin-right:3px}
+.float{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);border:1px solid #8886;border-radius:18px;padding:5px 14px;white-space:nowrap}
+</style>
+
+<div class="md">
+  <div class="l">
+    <input placeholder="🔍 Search entries, docs…">
+    <div class="tabs"><span class="on">Trace</span><span>Docs</span><span>Files</span></div>
+    <div class="tree">
+      <div>▾ STK_0001 Traceable docs</div>
+      <div style="padding-left:18px">▸ SAD_0003 Parser</div>
+      <div style="padding-left:18px;background:#4477AA22">▸ SAD_0007 Formatter</div>
+      <div>▸ STK_0002 Single binary</div>
+    </div>
+    <div style="margin-top:auto;border-top:1px solid #8884;padding-top:6px">👤 Account · ⚙ Settings</div>
+  </div>
+
+  <div class="m">
+    <div class="msg me">Tighten SAD_0007 — the body says "fast".</div>
+    <div class="card"><b>SAD_0007</b> Formatter
+      <div><span class="badge">④</span><span class="chip">↑ satisfies STK_0001</span><span class="chip">↓ verified by 2</span><span class="chip warn">⚠ MSL-Q101 vague</span></div>
+    </div>
+    <div class="card" style="border-left-color:#EE7733"><span class="badge">③</span><b>Proposal</b> · SAD_0007 body
+      <div class="del">The formatter shall be fast.</div>
+      <div class="add">The formatter shall format a 1 000-line file within 200 ms.</div>
+      <div style="margin-top:4px"><span class="btn">✓ Accept</span><span class="btn">✗ Reject</span><span class="btn">✎ Edit</span></div>
+    </div>
+    <div class="prompt">
+      <span class="badge">②</span><span class="chip">📎 SAD_0007</span>
+      <div style="opacity:.6;margin-top:4px">Ask about this entry…</div>
+    </div>
+  </div>
+
+  <div class="r">
+    <div style="display:flex;justify-content:space-between"><b>software-architecture.md</b><span><span class="badge">⑤</span><span class="btn">Rendered</span><span class="btn">Source</span><span class="btn">⇥ hide</span></span></div>
+    <hr>
+    <p><b>[SAD_0007] Formatter</b></p>
+    <p style="background:#EE773322"><span class="badge">⑥</span>The formatter shall be fast.</p>
+    <p style="opacity:.6;font-family:monospace">Satisfies: STK_0001</p>
+    <p><b>[SAD_0008] Validator</b></p>
+    <p style="opacity:.6">…</p>
+    <div class="float"><span class="badge">①</span>⌘J  Ask…  (shown only when the middle is hidden)</div>
+  </div>
+</div>
