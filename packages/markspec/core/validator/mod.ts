@@ -17,22 +17,17 @@
 import type { Attribute, Diagnostic, Entry } from "../model/mod.ts";
 import {
   attributeSpec,
-  CORE_RELATION_KEYS,
-  CORE_TYPE_SCOPED_ATTRS,
   CSV_SPLITTABLE_TYPES,
   emittableEntries,
   IDENTITY_KEY,
   ULID_RE,
-  UNIVERSAL_ATTRIBUTE_KEYS,
   URI_SCHEME_RE,
 } from "../model/mod.ts";
+import { CORE_TRAILER_ATTRIBUTE_NAMES } from "../model/attribute_names.ts";
 import { HTTP_URL_RE } from "./value_types.ts";
 import { splitTraceValues } from "../refs/split.ts";
 import { findIdLikeLine } from "../parser/attributes.ts";
 import { validateTypl } from "../typl/mod.ts";
-
-/** Universal attribute keys the core recognizes. */
-const UNIVERSAL_KEYS = new Set(UNIVERSAL_ATTRIBUTE_KEYS);
 
 /**
  * Value-type set that's repeatable per spec §1.8 — these attributes
@@ -464,12 +459,7 @@ function checkStructural(
       // core relation keys is unrecognized. Core-typed attributes (per
       // ADR-003 §Part 2) are suppressed here — the per-type validator emits
       // a more specific MSL-T022 when they appear on the "wrong" type.
-      if (
-        !UNIVERSAL_KEYS.has(attr.key) &&
-        !CORE_RELATION_KEYS.has(attr.key) &&
-        attr.key !== "Type" &&
-        !CORE_TYPE_SCOPED_ATTRS.has(attr.key)
-      ) {
+      if (!CORE_TRAILER_ATTRIBUTE_NAMES.has(attr.key)) {
         diagnostics.push({
           code: "MSL-R010",
           severity: "warning",

@@ -213,6 +213,21 @@ export interface DeliveredDocument {
   readonly description?: string;
 }
 
+/** A `profile.sync:` declaration for a path relative to the profile package. */
+export interface SyncMappingDecl {
+  readonly path: string;
+  readonly description?: string;
+}
+
+/** A profile sync mapping with its declaring tier and resolved file path. */
+export interface DeliveredSyncMapping extends SyncMappingDecl {
+  readonly profileId: string;
+  readonly profileVersion: string;
+  readonly absPath: string;
+  /** Profile package directory used to resolve and contain `absPath`. */
+  readonly baseDir: string;
+}
+
 // ---------------------------------------------------------------------------
 // Profile manifest
 // ---------------------------------------------------------------------------
@@ -268,6 +283,8 @@ export interface ProfileManifest {
   /** Files this profile delivers to consumers (ADR-030). Empty when the
    * manifest declares no `profile.delivers:`. */
   readonly delivers: readonly DeliversDecl[];
+  /** Sync mapping files declared by this manifest, in declaration order. */
+  readonly sync: readonly SyncMappingDecl[];
 
   /**
    * Profile-declared discipline kinds (ADR-017 Invariant 2). Maps kind
@@ -407,6 +424,8 @@ export interface EffectiveProfile {
    * `(profileId, path)`.
    */
   readonly delivers: readonly DeliveredDocument[];
+  /** Sync mappings in parent-first and manifest order, unique by `(profileId, path)`. */
+  readonly sync: readonly DeliveredSyncMapping[];
   /** Discipline kinds declared across the profile chain (ADR-017). */
   readonly kinds: ProvenancedMap<KindDecl>;
   /**

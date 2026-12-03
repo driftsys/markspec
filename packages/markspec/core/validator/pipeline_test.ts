@@ -62,6 +62,7 @@ function makeProfile(
     types: map,
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -127,6 +128,7 @@ function buildProfileWithRequirement(): EffectiveProfile {
     types: new Map([["requirement", reqType]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -236,6 +238,7 @@ Deno.test("runPipeline: Stage 3 checks attributes of classified entries", () => 
     types: new Map([["requirement", reqType]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -290,6 +293,7 @@ Deno.test("runPipeline: MSL-R010 suppressed for profile-declared attributes", ()
     types: new Map(),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -328,6 +332,24 @@ Deno.test("runPipeline: MSL-R010 suppressed for profile-declared attributes", ()
   }
 });
 
+Deno.test("runPipeline: Title trailer still warns with MSL-R010 when a profile is loaded", () => {
+  const entries = entriesOf({
+    "t.md": `- [X-001] Heading
+
+  Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+  Title: Trailer value
+`,
+  });
+  const { diagnostics } = runPipeline(entries, makeProfile({}));
+  assertEquals(
+    diagnostics.filter((d) => d.code === "MSL-R010").map((d) => [
+      d.severity,
+      d.message.includes("attribute 'Title'"),
+    ]),
+    [["warning", true]],
+  );
+});
+
 Deno.test("runPipeline: profile with zero types runs Stage 2 permissively", () => {
   const profile: EffectiveProfile = {
     attributes: new Map(),
@@ -337,6 +359,7 @@ Deno.test("runPipeline: profile with zero types runs Stage 2 permissively", () =
     types: new Map(),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -389,6 +412,7 @@ Deno.test("runPipeline: Stage 4 catches required link missing", () => {
     types: new Map([["test", reqType]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -492,6 +516,7 @@ Deno.test("runPipeline: Stage 3 — upstream entry missing a required attribute 
     types: new Map([["requirement", reqType]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -563,6 +588,7 @@ Deno.test("runPipeline: Stage 3 — kind:profile corpus entry missing a required
     types: new Map([["requirement", reqType]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -638,6 +664,7 @@ Deno.test("runPipeline: Stage 4 — upstream entry's own missing required link e
     types: new Map([["test", testType]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -722,6 +749,7 @@ Deno.test("runPipeline: Stage 4 — PROJECT entry's required link resolves to an
     types: new Map([["requirement", reqType], ["test", testType]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -922,6 +950,7 @@ Deno.test("runPipeline: Stage 2.5 normalization splits comma-separated id-list v
     types: new Map(),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {

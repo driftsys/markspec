@@ -336,6 +336,7 @@ Deno.test("WorkspaceIndex: validateAll suppresses MSL-R010 for profile-declared 
     types: new Map(),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -493,6 +494,7 @@ Deno.test("WorkspaceIndex: validateAll runs the uxil family when designated (#72
     types: new Map([["ux-contract", uxContract]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -564,6 +566,7 @@ Deno.test("getUxRegistry: builds the registry when a declaring type is designate
     types: new Map([["ux-contract", uxContract]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -622,6 +625,7 @@ Deno.test("getUxRegistry: excludes upstream entries", async () => {
     types: new Map([["ux-contract", uxContract]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -670,6 +674,7 @@ Deno.test("WorkspaceIndex: validateAll reports an unresolved scenario locator on
     types: new Map([["requirement", typeDef("requirement", "Requirement")]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -740,6 +745,7 @@ function testProfile(): EffectiveProfile {
     types: new Map([["test", typeDef("test", "Test", "TST_BRK_{n:04d}")]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {

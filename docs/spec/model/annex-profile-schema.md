@@ -78,6 +78,7 @@ error:
 | `discipline-mode` | §B.10   | `flat` / `tiered` / `none`                       |
 | `documents`       | §B.12   | Document types + front-matter attributes         |
 | `delivers`        | §B.15   | Delivered documents (corpus + docs-only files)   |
+| `sync`            |         | Sync mappings for consuming projects             |
 
 ## B.3 Types (`profile.types`)
 

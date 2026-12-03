@@ -432,6 +432,7 @@ function rfc8174Profile(): EffectiveProfile {
     types,
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {

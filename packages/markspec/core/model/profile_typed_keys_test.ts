@@ -72,6 +72,7 @@ function profile(
     types: provMap(types.map((t) => [t.name, t] as const)),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {

@@ -6,6 +6,7 @@
  * schema violations.
  */
 
+import { normalize } from "@std/path/posix";
 import { parse as parseYaml } from "@std/yaml";
 import type { Diagnostic, ProfileManifest } from "../model/mod.ts";
 import {
@@ -27,6 +28,7 @@ import {
   PALETTE_HUES,
   type ProfileConvention,
   type ProfileSpecifier,
+  type SyncMappingDecl,
   type TargetMatcher,
   type TraceRule,
   type TypeDef,
@@ -57,6 +59,7 @@ export const ALLOWED_PROFILE_KEYS = new Set([
   "types",
   "documents",
   "delivers",
+  "sync",
   "kinds",
   "prose",
   "discipline-mode",
@@ -78,6 +81,8 @@ export const ALLOWED_TYPE_KEYS = new Set([
 export const ALLOWED_DOC_TYPE_KEYS = new Set(["id", "contains", "description"]);
 export const ALLOWED_DOCUMENTS_KEYS = new Set(["types", "frontMatter"]);
 export const ALLOWED_DELIVERS_KEYS = new Set(["path", "corpus", "description"]);
+/** Keys accepted in a `profile.sync:` item. */
+export const ALLOWED_SYNC_KEYS = new Set(["path", "description"]);
 
 export const ALLOWED_ATTR_KEYS = new Set([
   "name",
@@ -1368,6 +1373,62 @@ function parseDocumentsSection(
   return { types, frontMatter };
 }
 
+function parseSyncSection(
+  raw: unknown,
+  sourcePath: string,
+  diagnostics: Diagnostic[],
+): SyncMappingDecl[] {
+  if (raw === undefined) return [];
+  const report = (message: string, code = "PROFILE-LOAD-003") => {
+    diagnostics.push({
+      code,
+      severity: "error",
+      message: `profile.sync: ${message}`,
+      location: { file: sourcePath, line: 1, column: 1 },
+    });
+  };
+  if (!Array.isArray(raw)) {
+    report("must be a list");
+    return [];
+  }
+  const declarations: SyncMappingDecl[] = [];
+  const seenPaths = new Set<string>();
+  for (const item of raw) {
+    if (item == null || typeof item !== "object" || Array.isArray(item)) {
+      report("each item must be a mapping");
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+      if (!ALLOWED_SYNC_KEYS.has(key)) report(`unknown key '${key}'`);
+    }
+    const { path, description } = record;
+    if (typeof path !== "string" || path.trim().length === 0) {
+      report("item missing required 'path' (string)");
+      continue;
+    }
+    if (isUnsafeRelPath(path)) {
+      report(
+        `path '${path}' escapes the profile directory (absolute paths and '..' segments are not allowed)`,
+        "PROFILE-SYNC-003",
+      );
+      continue;
+    }
+    if (description !== undefined && typeof description !== "string") {
+      report("'description' must be a string");
+      continue;
+    }
+    const normalized = normalize(path.replaceAll("\\", "/"));
+    if (seenPaths.has(normalized)) {
+      report(`duplicate path '${path}'`);
+      continue;
+    }
+    seenPaths.add(normalized);
+    declarations.push({ path: normalized, description });
+  }
+  return declarations;
+}
+
 function parseDeliversSection(
   raw: unknown,
   sourcePath: string,
@@ -1642,6 +1703,11 @@ export function parseManifest(
     return { manifest: null, diagnostics };
   }
 
+  const sync = parseSyncSection(profileSection.sync, sourcePath, diagnostics);
+  if (diagnostics.some((d) => d.severity === "error")) {
+    return { manifest: null, diagnostics };
+  }
+
   const prose = parseProse(profileSection.prose, sourcePath, diagnostics);
   if (diagnostics.some((d) => d.severity === "error")) {
     return { manifest: null, diagnostics };
@@ -1675,6 +1741,7 @@ export function parseManifest(
     types: types,
     documents: documents,
     delivers,
+    sync,
     kinds,
     prose,
     disciplineMode,

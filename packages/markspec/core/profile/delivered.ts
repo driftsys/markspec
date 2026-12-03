@@ -7,7 +7,6 @@
  * I/O via the injected {@linkcode ReadFile}.
  */
 
-import { SEPARATOR } from "@std/path";
 import type { ReadFile } from "../config/mod.ts";
 import type {
   DeliveredDocument,
@@ -16,19 +15,15 @@ import type {
   EntryOrigin,
 } from "../model/mod.ts";
 import { parseFile } from "../parser/mod.ts";
+import { type RealPath, realPathIsContained } from "../util/paths.ts";
+
+export type { RealPath } from "../util/paths.ts";
 
 /** Result of {@linkcode loadDeliveredCorpus}. */
 export interface LoadDeliveredCorpusResult {
   readonly entries: readonly Entry[];
   readonly diagnostics: readonly Diagnostic[];
 }
-
-/**
- * Canonicalises a path, resolving symlinks (e.g. `Deno.realPath`). Injected so
- * core stays runtime-agnostic. Supplied by callers to the delivered-path
- * containment guard (#699); omitting it disables the guard.
- */
-export type RealPath = (path: string) => Promise<string>;
 
 /** Human-facing label of a delivered document's providing tier. */
 export function corpusOriginLabel(doc: DeliveredDocument): string {
@@ -100,7 +95,7 @@ export async function loadDeliveredCorpus(
 }
 
 /**
- * True when `doc`'s real (symlink-resolved) path stays within its profile's
+ * True when the delivered file's real path stays within its profile's
  * `baseDir` — the delivered-path containment guard (#699). A malicious profile
  * (pulled via `extends: git+…`, which preserves symlinks) can deliver a `.md`
  * that is actually a symlink to an arbitrary local file (`~/.ssh/id_rsa`); the
@@ -108,25 +103,16 @@ export async function loadDeliveredCorpus(
  * path, not the symlink target, so a real-path containment check is the only
  * thing that stops the read.
  *
- * Degrades to `true` (allow) when the doc carries no `baseDir` or when the
+ * Returns `true` when the file carries no `baseDir` or when the
  * paths cannot be canonicalised (e.g. the file is missing) — a missing file is
  * left to the existing PROFILE-DELIVERS-001/002 checks. Shared by the MCP
  * `readDeliveredDocument` read path, which faces the same vector.
  */
-export async function deliveredPathIsContained(
+export function deliveredPathIsContained(
   doc: DeliveredDocument,
   realPath: RealPath,
 ): Promise<boolean> {
-  if (doc.baseDir === undefined) return true;
-  let realBase: string;
-  let realTarget: string;
-  try {
-    realBase = await realPath(doc.baseDir);
-    realTarget = await realPath(doc.absPath);
-  } catch {
-    return true; // unresolvable (e.g. missing) — handled by 001/002 downstream
-  }
-  if (realTarget === realBase) return true;
-  const prefix = realBase.endsWith(SEPARATOR) ? realBase : realBase + SEPARATOR;
-  return realTarget.startsWith(prefix);
+  return doc.baseDir === undefined
+    ? Promise.resolve(true)
+    : realPathIsContained(doc.baseDir, doc.absPath, realPath);
 }

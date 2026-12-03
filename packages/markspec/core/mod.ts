@@ -46,6 +46,7 @@ export type {
   ConfigFieldError,
   Criterion,
   DeliveredDocument,
+  DeliveredSyncMapping,
   Diagnostic,
   Directive,
   Discipline,
@@ -80,6 +81,7 @@ export type {
   RelationDef,
   Severity,
   SourceLocation,
+  SyncMappingDecl,
   Ulid,
 } from "./model/mod.ts";
 
@@ -508,6 +510,8 @@ export type { ProseLineCallback } from "./util/fence.ts";
 export { isUnsafeRelPath } from "./util/paths.ts";
 
 // ── External sync model (ADR-022) ────────────────────────────────────────
+export { loadProfileSyncMappings } from "./profile/sync_mappings.ts";
+export type { LoadProfileSyncMappingsResult } from "./profile/sync_mappings.ts";
 export {
   aggregateStatusByState,
   encodeLogLine,

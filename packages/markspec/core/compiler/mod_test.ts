@@ -535,6 +535,7 @@ function profileWithFoo(): EffectiveProfile {
     types: new Map(),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -733,6 +734,7 @@ function syntheticProfile(): EffectiveProfile {
     types,
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -957,6 +959,7 @@ function makeUxilProfile(
     types: map,
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -1070,6 +1073,7 @@ function locatorProfile(): EffectiveProfile {
     types,
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
@@ -1508,6 +1512,7 @@ function traceProfile(): EffectiveProfile {
     ]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
