@@ -311,9 +311,12 @@ export function parseMappingLayer(
  * Merge groups of mapping layers in order of increasing priority. Each group
  * contains files from one source, such as a profile tier or project folder.
  * A system with an error is omitted from the effective mappings.
+ * With `deferIncomplete`, also omit systems whose lowest layer lacks a
+ * direction or identity, until a lower-priority source can be loaded.
  */
 export function mergeMappingLayers(
   groups: readonly (readonly MappingLayer[])[],
+  { deferIncomplete = false }: { readonly deferIncomplete?: boolean } = {},
 ): MergeMappingLayersResult {
   const layersBySystem = new Map<string, MappingLayer[]>();
   const failedSystems = new Set<string>();
@@ -342,6 +345,10 @@ export function mergeMappingLayers(
   for (const [system, layers] of layersBySystem) {
     if (failedSystems.has(system)) continue;
     const lowest = layers[0];
+    if (
+      deferIncomplete &&
+      (lowest.direction === undefined || lowest.identity === undefined)
+    ) continue;
     const mostSpecific = layers[layers.length - 1];
     let { direction, identity } = lowest;
     let conflictDefault: ConflictPolicy | undefined;
@@ -475,29 +482,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Cross-system validation: at most one system writes locally per attribute.
  * "Writes locally" = direction is `inbound` or `bidirectional`. Multiple
  * outbound writers on the same attribute are allowed (all push the same
- * local value).
+ * local value). Multiple rows in one system count as one local writer.
  */
 export function validateMappings(mappings: readonly Mapping[]): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const writersByAttr = new Map<string, string[]>();
+  const writersByAttr = new Map<string, Set<string>>();
   for (const m of mappings) {
     for (const a of m.attributes) {
       const writesLocally = a.direction === "inbound" ||
         a.direction === "bidirectional";
       if (!writesLocally) continue;
-      const list = writersByAttr.get(a.markspec) ?? [];
-      list.push(m.system);
-      writersByAttr.set(a.markspec, list);
+      const systems = writersByAttr.get(a.markspec) ?? new Set<string>();
+      systems.add(m.system);
+      writersByAttr.set(a.markspec, systems);
     }
   }
   for (const [attr, systems] of writersByAttr) {
-    if (systems.length > 1) {
+    if (systems.size > 1) {
       diagnostics.push({
         code: "MSL-S020",
         severity: "error",
         message:
           `Multi-system local-write conflict on attribute '${attr}': systems ${
-            systems.join(", ")
+            [...systems].join(", ")
           } all write locally. At most one system may write any attribute locally.`,
         location: undefined,
       });

@@ -16,6 +16,7 @@ export interface LoadProfileSyncMappingsResult {
  * verify that the resolved mapping is inside the resolved profile package
  * before reading it. Check all rows against the effective profile. Successful
  * parses contribute layers even when a row has an undeclared attribute.
+ * A missing target and other resolution failures report distinct messages.
  */
 export async function loadProfileSyncMappings(
   profile: EffectiveProfile,
@@ -37,7 +38,6 @@ export async function loadProfileSyncMappings(
     const origin = `${profileId}@${profileVersion}`;
     const location = { file: absPath, line: 1, column: 1 };
     const label = `sync mapping '${path}' declared by ${origin}`;
-    let canRead = true;
     if (realPath) {
       const realBase = await realPath(baseDir).catch(() => undefined);
       if (realBase === undefined) {
@@ -50,11 +50,24 @@ export async function loadProfileSyncMappings(
         });
         continue;
       }
-      const realTarget = await realPath(absPath).catch(() => undefined);
-      if (
-        realTarget !== undefined &&
-        !resolvedPathIsContained(realBase, realTarget)
-      ) {
+      let realTarget: string;
+      try {
+        realTarget = await realPath(absPath);
+      } catch (error) {
+        const missing = error instanceof Error &&
+          (error.name === "NotFound" ||
+            ("code" in error && error.code === "ENOENT"));
+        diagnostics.push({
+          code: "PROFILE-SYNC-001",
+          severity: "error",
+          message: missing
+            ? `${label} is missing from the profile package`
+            : `${label} could not be resolved: ${error}`,
+          location,
+        });
+        continue;
+      }
+      if (!resolvedPathIsContained(realBase, realTarget)) {
         diagnostics.push({
           code: "PROFILE-SYNC-005",
           severity: "error",
@@ -64,9 +77,8 @@ export async function loadProfileSyncMappings(
         });
         continue;
       }
-      canRead = realTarget !== undefined;
     }
-    const content = canRead ? await readFile(absPath) : undefined;
+    const content = await readFile(absPath);
     if (content === undefined) {
       diagnostics.push({
         code: "PROFILE-SYNC-001",

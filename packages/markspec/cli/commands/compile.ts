@@ -102,7 +102,13 @@ export const compileCmd = new Command()
           denoDiscoveryIO(),
           await projectCollectOptions(root),
         );
-        const { mappings } = await loadAllMappings(root);
+        // Frozen compile reports invalid mappings and continues with the
+        // mappings that loaded successfully.
+        const { mappings } = await loadAllMappings(
+          root,
+          undefined,
+          profileResult.chain?.effective,
+        );
 
         const resolved = await resolveUpstreams({
           entries,
@@ -112,6 +118,11 @@ export const compileCmd = new Command()
           fetchUrl: defaultFetchUrl,
           readFile: defaultReadFile,
         });
+        for (const { diagnostics } of resolved.boundEntries) {
+          for (const d of diagnostics) {
+            console.error(`${d.severity}: ${d.code}: ${d.message}`);
+          }
+        }
         const declaredReferenceIds = configResult.config.references
           .map((ref) => deriveUpstreamId(ref))
           .filter((id): id is string => id !== undefined);

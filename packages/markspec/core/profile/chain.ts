@@ -55,6 +55,8 @@ const MAX_CHAIN_DEPTH = 20;
 export interface LoadChainResult {
   readonly chain: ProfileChain | null;
   readonly diagnostics: readonly Diagnostic[];
+  /** Cache-only loading stopped because a remote tier was unavailable. */
+  readonly cacheMiss?: true;
 }
 
 /** Options accepted by {@linkcode loadChain}. */
@@ -65,6 +67,8 @@ export interface LoadChainOptions {
   readonly runNpm?: RunNpm;
   /** Global cache root for npm specifiers — defaults to `cacheDir()`. */
   readonly npmCacheRoot?: string;
+  /** Resolve local and cached profiles without acquiring remote profiles. */
+  readonly cacheOnly?: boolean;
   /**
    * When true, the bundled default profile is spliced as the implicit
    * root of the chain (the ultimate `extends:` parent of any tier that
@@ -87,7 +91,7 @@ export interface LoadChainOptions {
  * @param projectRoot - Absolute path of the project root (used to locate
  *                     the `.markspec/cache/` directory for git specifiers)
  * @param readFile - File reader abstraction
- * @param opts - Injectable runners for git-cache operations (optional)
+ * @param opts - Profile resolution options (optional)
  */
 export async function loadChain(
   specifier: ProfileSpecifier,
@@ -142,7 +146,11 @@ export async function loadChain(
         projectRoot,
         readFile,
         diagnostics,
-        { runGit: opts.runGit, appendFile: opts.appendFile },
+        {
+          runGit: opts.runGit,
+          appendFile: opts.appendFile,
+          cacheOnly: opts.cacheOnly,
+        },
       );
     } else if (cursorSpec.kind === "npm") {
       const { resolveNpmSpecifier } = await import("./npm.ts");
@@ -154,6 +162,7 @@ export async function loadChain(
           cacheRoot: opts.npmCacheRoot ?? cacheDirFn(),
           readFile,
           runNpm: opts.runNpm,
+          cacheOnly: opts.cacheOnly,
         },
       );
     } else if (cursorSpec.kind === "builtin") {
@@ -171,6 +180,12 @@ export async function loadChain(
       );
     }
     if (!resolved) {
+      if (
+        opts.cacheOnly &&
+        (cursorSpec.kind === "git" || cursorSpec.kind === "npm")
+      ) {
+        return { chain: null, diagnostics, cacheMiss: true };
+      }
       return { chain: null, diagnostics };
     }
 

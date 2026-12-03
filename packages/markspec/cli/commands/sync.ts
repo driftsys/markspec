@@ -16,12 +16,17 @@ import { join } from "@std/path";
 import {
   aggregateStatusByState,
   type BoundEntryStatus,
+  loadProfileForCommand,
   parseLockfile,
   parseLogLine,
   type RemoteState,
   type SyncLogEntry,
 } from "../../core/mod.ts";
-import { requireCwdProjectRoot, syncMappingFolders } from "../helpers.ts";
+import {
+  reportProfileDiagnosticsOrExit,
+  requireCwdProjectRoot,
+  syncMappingFolders,
+} from "../helpers.ts";
 
 async function readFileOrUndefined(path: string): Promise<string | undefined> {
   try {
@@ -67,12 +72,16 @@ export const syncCmd = new Command()
     await runShow(displayId, options.format);
   });
 
+/** List the effective systems and the selected lockfile bindings. */
 async function runStatus(
   system: string | undefined,
   state: string | undefined,
   format: string | undefined,
 ): Promise<void> {
   const root = await requireCwdProjectRoot();
+  const systems = (await listEffectiveSyncSystems(root)).filter((name) =>
+    system === undefined || name === system
+  );
   const entries = await collectBoundStatuses(root, system);
   const filtered = state
     ? entries.filter((e) => e.remoteState === state)
@@ -80,10 +89,12 @@ async function runStatus(
   if (format === "json") {
     console.log(JSON.stringify({
       command: "sync-status",
+      ...(systems.length > 0 ? { systems } : {}),
       entries: filtered.map((e) => ({ ...e })),
     }));
     return;
   }
+  if (systems.length > 0) console.log(`Systems: ${systems.join(", ")}`);
   const grouped = aggregateStatusByState(filtered);
   const order: RemoteState[] = [
     "conflict",
@@ -222,4 +233,34 @@ async function listSyncSystems(root: string): Promise<string[]> {
     } catch { /* no sync dir */ }
   }
   return [...systems];
+}
+
+/** Return the declared systems using only locally available profiles. */
+async function listEffectiveSyncSystems(root: string): Promise<string[]> {
+  const { loadAllMappings, loadFolderMappingLayers } = await import(
+    "./lock.ts"
+  );
+  const profile = await loadProfileForCommand(root, readFileOrUndefined, {
+    cacheOnly: true,
+  });
+  reportProfileDiagnosticsOrExit(profile.diagnostics);
+  if (profile.cacheMiss) {
+    console.error("note: profile mappings were not read (profile cache miss)");
+    const folders = await loadFolderMappingLayers(root);
+    if (folders.invalid) Deno.exit(1);
+    // A folder layer can name a system even when it needs a profile base.
+    return [
+      ...new Set(
+        folders.groups.flatMap((group) => group.map((layer) => layer.system)),
+      ),
+    ];
+  }
+
+  const { mappings, invalid } = await loadAllMappings(
+    root,
+    undefined,
+    profile.chain?.effective,
+  );
+  if (invalid) Deno.exit(1);
+  return mappings.map((mapping) => mapping.system);
 }

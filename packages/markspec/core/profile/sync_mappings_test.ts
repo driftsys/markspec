@@ -61,6 +61,25 @@ Deno.test("loadProfileSyncMappings: missing file during path resolution is PROFI
     ["PROFILE-SYNC-001", "error", CHILD_JIRA],
   ]);
   assertStringIncludes(diagnostics[0].message, "child@2.0.0");
+  assertStringIncludes(diagnostics[0].message, "is missing");
+});
+
+Deno.test("loadProfileSyncMappings: permission error resolving a mapping identifies the resolution failure", async () => {
+  const profile = await loadProfile();
+  const { groups, diagnostics } = await loadProfileSyncMappings(
+    profile,
+    () => Promise.reject(new Error("Unresolved mapping must not be read")),
+    (path) =>
+      path === CHILD_JIRA
+        ? Promise.reject(new Deno.errors.PermissionDenied("Access denied"))
+        : Promise.resolve(path),
+  );
+  assertEquals(groups.flat(), []);
+  assertEquals(diagnostics.map((d) => [d.code, d.severity, d.location?.file]), [
+    ["PROFILE-SYNC-001", "error", CHILD_JIRA],
+  ]);
+  assertStringIncludes(diagnostics[0].message, "could not be resolved");
+  assertStringIncludes(diagnostics[0].message, "Access denied");
 });
 
 Deno.test("loadProfileSyncMappings: unresolved root is PROFILE-SYNC-005 before any read", async () => {

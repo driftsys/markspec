@@ -163,15 +163,22 @@ export async function loadProjectConfigAt(
 
 /**
  * Load the active profile chain (or null) for the current project and
- * surface any diagnostics. Called by every profile-aware subcommand so
+ * surface any diagnostics. Shared by profile-aware subcommands so
  * `.markspec.yaml` errors are caught uniformly.
  */
 export async function loadActiveProfile(projectRoot: string) {
   const { loadProfileForCommand } = await import("../core/mod.ts");
   const result = await loadProfileForCommand(projectRoot, readFile);
+  reportProfileDiagnosticsOrExit(result.diagnostics);
+  return result.chain;
+}
 
+/** Print profile diagnostics and exit on a profile error. */
+export function reportProfileDiagnosticsOrExit(
+  diagnostics: readonly Diagnostic[],
+): void {
   let sawError = false;
-  for (const diag of result.diagnostics) {
+  for (const diag of diagnostics) {
     const loc = diag.location
       ? `${diag.location.file}:${diag.location.line}`
       : "";
@@ -181,7 +188,6 @@ export async function loadActiveProfile(projectRoot: string) {
   if (sawError) {
     Deno.exit(1);
   }
-  return result.chain;
 }
 
 /**

@@ -1373,6 +1373,7 @@ function parseDocumentsSection(
   return { types, frontMatter };
 }
 
+/** Parse profile sync declarations and detect duplicate normalized paths. */
 function parseSyncSection(
   raw: unknown,
   sourcePath: string,
@@ -1418,7 +1419,10 @@ function parseSyncSection(
       report("'description' must be a string");
       continue;
     }
-    const normalized = normalize(path.replaceAll("\\", "/"));
+    const normalized = normalize(path.replaceAll("\\", "/")).replace(
+      /\/$/,
+      "",
+    );
     if (seenPaths.has(normalized)) {
       report(`duplicate path '${path}'`);
       continue;

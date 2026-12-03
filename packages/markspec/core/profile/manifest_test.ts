@@ -1567,6 +1567,12 @@ for (
       "duplicate path",
     ],
     [
+      "duplicate path with a trailing slash",
+      "[{path: sync/jira.yaml}, {path: sync/jira.yaml/}]",
+      "PROFILE-LOAD-003",
+      "duplicate path",
+    ],
+    [
       "absolute POSIX path",
       "[{path: /outside.yaml}]",
       "PROFILE-SYNC-003",

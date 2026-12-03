@@ -48,3 +48,14 @@ on effective mappings), new codes S006/S007 and PROFILE-SYNC-001/003/005 where
 the sync and profile codes are catalogued, profile schema spec
 (`docs/spec/internal/markspec-profile-schema.md`), `docs/guide/profiles.md`,
 `docs/guide/cli.md` (lock, sync status, doctor). Then garden this folder.
+
+## Resume ledger
+
+- Task 1 committed `ead2a8cc` (reviewed by Codex + Sonnet, fixes verified).
+- Task 2 committed `1d6c2f69` (reviewed, fixes verified).
+- Task 3: implemented and fixed once, staged (not committed); second
+  verification found the pre-acquisition gate misses S002 (explicit outbound +
+  locked row) and S004 (explicit identity mismatch) on incomplete overlays.
+  Next: fix round, full `just check`, commit, then Task 4 (brief in the session
+  scratchpad: doctor listing), Task 5 docs, garden, PR, /review passes 1+2, file
+  debt (list kept in the session scratchpad `debt.md`).
