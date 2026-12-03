@@ -430,6 +430,68 @@ Deno.test("mergeMappingLayers validates locked rows only after overlays", () => 
   assertEquals(result.mappings[0].attributes[0].locked, true);
 });
 
+for (
+  const [yaml, code] of [
+    [
+      JIRA_LAYER +
+      "attributes: [{markspec: Title, external: summary, locked: true, direction: outbound}]\n",
+      "MSL-S002",
+    ],
+    [
+      JIRA_LAYER + "identity: {external-id-scheme: other}\n",
+      "MSL-S004",
+    ],
+  ]
+) {
+  Deno.test(`mergeMappingLayers reports explicit ${code} in an incomplete overlay`, () => {
+    const result = mergeMappingLayers([[layer(yaml, "project.yaml")]], {
+      deferIncomplete: true,
+    });
+    assertEquals(result.mappings, []);
+    assertEquals(result.failedSystems, ["jira"]);
+    assertEquals(
+      result.diagnostics.map(({ code, severity, location }) => [
+        code,
+        severity,
+        location?.file,
+      ]),
+      [[code, "error", "project.yaml"]],
+    );
+  });
+}
+
+Deno.test("mergeMappingLayers defers implicit row directions in incomplete mappings", () => {
+  const overlay = layer(
+    JIRA_LAYER + "direction: outbound\n" +
+      "attributes: [{markspec: Title, external: summary, locked: true}]\n",
+    "project.yaml",
+  );
+  const deferred = mergeMappingLayers([[overlay]], { deferIncomplete: true });
+  assertEquals(deferred, { mappings: [], diagnostics: [], failedSystems: [] });
+
+  const merged = mergeMappingLayers([[layer(JIRA_BASE, "base.yaml")], [
+    overlay,
+  ]]);
+  assertEquals(merged.diagnostics.map(({ code }) => code), ["MSL-S002"]);
+});
+
+Deno.test("mergeMappingLayers checks only surviving explicit fields of an incomplete system", () => {
+  const inherited = layer(
+    JIRA_LAYER + "identity: {external-id-scheme: other}\n" +
+      "attributes: [{markspec: Title, external: summary, locked: true, direction: outbound}]\n",
+    "parent.yaml",
+  );
+  const overlay = layer(
+    JIRA_LAYER + "identity: {external-id-scheme: jira}\n" +
+      "attributes: [{markspec: Title, drop: true}]\n",
+    "project.yaml",
+  );
+  const result = mergeMappingLayers([[inherited], [overlay]], {
+    deferIncomplete: true,
+  });
+  assertEquals(result, { mappings: [], diagnostics: [], failedSystems: [] });
+});
+
 Deno.test("mergeMappingLayers rejects a duplicate system within a group and keeps other systems", () => {
   const result = mergeMappingLayers([
     [

@@ -236,10 +236,8 @@ async function runLock(options: LockOptions): Promise<void> {
   const { config } = await loadProjectConfigAt(projectRoot);
 
   // Reject project errors before profile acquisition can write its cache or
-  // .gitignore (#873). Lower-priority profile layers can complete an
-  // incomplete project mapping, but cannot remove a project row or change
-  // the directions of a complete project mapping. Every other project error
-  // therefore persists after the full merge.
+  // .gitignore (#873). Check contradictions in explicit project fields even
+  // when a lower-priority profile layer must complete the mapping.
   const folders = await loadFolderMappingLayers(projectRoot, resolver);
   if (folders.invalid) Deno.exit(1);
   const projectMappings = mergeMappingLayers(folders.groups, {
@@ -659,4 +657,5 @@ export {
   loadAllMappings,
   loadFolderMappingLayers,
   readFileOrUndefined,
+  reportMappingDiagnostics,
 };

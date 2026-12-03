@@ -311,8 +311,9 @@ export function parseMappingLayer(
  * Merge groups of mapping layers in order of increasing priority. Each group
  * contains files from one source, such as a profile tier or project folder.
  * A system with an error is omitted from the effective mappings.
- * With `deferIncomplete`, also omit systems whose lowest layer lacks a
- * direction or identity, until a lower-priority source can be loaded.
+ * With `deferIncomplete`, check only the explicit row directions and
+ * identity of systems whose lowest layer lacks a direction or identity.
+ * Omit their mappings until a lower-priority source can be loaded.
  */
 export function mergeMappingLayers(
   groups: readonly (readonly MappingLayer[])[],
@@ -345,10 +346,8 @@ export function mergeMappingLayers(
   for (const [system, layers] of layersBySystem) {
     if (failedSystems.has(system)) continue;
     const lowest = layers[0];
-    if (
-      deferIncomplete &&
-      (lowest.direction === undefined || lowest.identity === undefined)
-    ) continue;
+    const deferred = deferIncomplete &&
+      (lowest.direction === undefined || lowest.identity === undefined);
     const mostSpecific = layers[layers.length - 1];
     let { direction, identity } = lowest;
     let conflictDefault: ConflictPolicy | undefined;
@@ -364,7 +363,7 @@ export function mergeMappingLayers(
       const layerRows = new Map<string, AttributeMappingRow[]>();
       for (const row of layer.attributes) {
         if (row.drop) {
-          if (!rowsByName.delete(row.markspec)) {
+          if (!rowsByName.delete(row.markspec) && !deferred) {
             diagnostics.push(unmatchedDrop(row.markspec, layer.sourcePath));
           }
           continue;
@@ -379,6 +378,20 @@ export function mergeMappingLayers(
       }
     }
 
+    const rows = [...rowsByName.values()].flat();
+    if (deferred) {
+      const { sourcePath } = mostSpecific;
+      const diagnosticCount = diagnostics.length;
+      const mismatch = identityMismatch(system, identity, sourcePath);
+      if (mismatch) diagnostics.push(mismatch);
+      for (const row of rows) {
+        const contradiction = lockedOutbound(row, row.direction, sourcePath);
+        if (contradiction) diagnostics.push(contradiction);
+      }
+      if (diagnostics.length > diagnosticCount) failedSystems.add(system);
+      continue;
+    }
+
     const result = finalizeMapping(
       {
         ...mostSpecific,
@@ -387,7 +400,7 @@ export function mergeMappingLayers(
         conflict: { default: conflictDefault },
         cache: { ttlMs },
       },
-      [...rowsByName.values()].flat(),
+      rows,
       layers.map((layer) => layer.sourcePath),
       lowest,
     );
@@ -419,24 +432,16 @@ function finalizeMapping(
       sourcePath,
     );
   }
-  if (identity.externalIdScheme !== system) {
-    return fail(
-      "MSL-S004",
-      `system '${system}' does not match identity.external-id-scheme '${identity.externalIdScheme}'`,
-      sourcePath,
-    );
-  }
+  const mismatch = identityMismatch(system, identity, sourcePath);
+  if (mismatch) return { diagnostics: [mismatch] };
 
   const attributes: AttributeMapping[] = [];
   const diagnostics: Diagnostic[] = [];
   for (const row of rows) {
     const rowDirection = row.direction ?? direction;
-    if (row.locked && rowDirection === "outbound") {
-      diagnostics.push(mappingDiagnostic(
-        "MSL-S002",
-        `Attribute '${row.markspec}': locked: true contradicts direction: outbound`,
-        sourcePath,
-      ));
+    const contradiction = lockedOutbound(row, rowDirection, sourcePath);
+    if (contradiction) {
+      diagnostics.push(contradiction);
       continue;
     }
     attributes.push({
@@ -460,6 +465,32 @@ function finalizeMapping(
     sources,
   };
   return { mapping, diagnostics };
+}
+
+function identityMismatch(
+  system: string,
+  identity: MappingLayer["identity"],
+  sourcePath: string,
+): Diagnostic | undefined {
+  if (identity === undefined || identity.externalIdScheme === system) return;
+  return mappingDiagnostic(
+    "MSL-S004",
+    `system '${system}' does not match identity.external-id-scheme '${identity.externalIdScheme}'`,
+    sourcePath,
+  );
+}
+
+function lockedOutbound(
+  row: AttributeMappingRow,
+  direction: Direction | undefined,
+  sourcePath: string,
+): Diagnostic | undefined {
+  if (!row.locked || direction !== "outbound") return;
+  return mappingDiagnostic(
+    "MSL-S002",
+    `Attribute '${row.markspec}': locked: true contradicts direction: outbound`,
+    sourcePath,
+  );
 }
 
 function readDirection(value: unknown): Direction | undefined {

@@ -403,6 +403,19 @@ for (
       "MSL-S004",
       "",
     ],
+    [
+      "incomplete overlay with a locked outbound attribute",
+      "schema: 1\nsystem: doors\nattributes:\n" +
+      "  - {markspec: Title, external: summary, locked: true, direction: outbound}\n",
+      "MSL-S002",
+      "doors.yaml: Attribute 'Title'",
+    ],
+    [
+      "incomplete overlay with a mismatched identity",
+      "schema: 1\nsystem: doors\nidentity: {external-id-scheme: jira}\n",
+      "MSL-S004",
+      "doors.yaml: system 'doors'",
+    ],
   ]
 ) {
   Deno.test(`lock: ${failure} error leaves the whole project unchanged with a cold Git profile (#873)`, async () => {
@@ -413,7 +426,9 @@ for (
         name: "profile",
         files: {
           "markspec.yaml":
-            'id: "@test/lock-profile"\nversion: 1.0.0\nprofile:\n  types: {}\n',
+            'id: "@test/lock-profile"\nversion: 1.0.0\nprofile:\n  sync:\n    - path: doors.yaml\n',
+          "doors.yaml":
+            "schema: 1\nsystem: doors\ndirection: inbound\nidentity: {external-id-scheme: doors}\n",
         },
         tag: "v1.0.0",
       });

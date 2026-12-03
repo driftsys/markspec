@@ -17,6 +17,7 @@ import {
   aggregateStatusByState,
   type BoundEntryStatus,
   loadProfileForCommand,
+  mergeMappingLayers,
   parseLockfile,
   parseLogLine,
   type RemoteState,
@@ -237,9 +238,8 @@ async function listSyncSystems(root: string): Promise<string[]> {
 
 /** Return the declared systems using only locally available profiles. */
 async function listEffectiveSyncSystems(root: string): Promise<string[]> {
-  const { loadAllMappings, loadFolderMappingLayers } = await import(
-    "./lock.ts"
-  );
+  const { loadAllMappings, loadFolderMappingLayers, reportMappingDiagnostics } =
+    await import("./lock.ts");
   const profile = await loadProfileForCommand(root, readFileOrUndefined, {
     cacheOnly: true,
   });
@@ -247,7 +247,13 @@ async function listEffectiveSyncSystems(root: string): Promise<string[]> {
   if (profile.cacheMiss) {
     console.error("note: profile mappings were not read (profile cache miss)");
     const folders = await loadFolderMappingLayers(root);
-    if (folders.invalid) Deno.exit(1);
+    const { diagnostics } = mergeMappingLayers(folders.groups, {
+      deferIncomplete: true,
+    });
+    const invalid = reportMappingDiagnostics(
+      diagnostics.filter((d) => d.severity === "error"),
+    );
+    if (folders.invalid || invalid) Deno.exit(1);
     // A folder layer can name a system even when it needs a profile base.
     return [
       ...new Set(

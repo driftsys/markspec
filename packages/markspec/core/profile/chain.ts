@@ -154,12 +154,19 @@ export async function loadChain(
       );
     } else if (cursorSpec.kind === "npm") {
       const { resolveNpmSpecifier } = await import("./npm.ts");
-      const { cacheDir: cacheDirFn } = await import("./cache.ts");
+      const { cacheDir } = await import("./cache.ts");
+      let cacheRoot: string;
+      try {
+        cacheRoot = opts.npmCacheRoot ?? cacheDir();
+      } catch (error) {
+        if (!opts.cacheOnly) throw error;
+        return { chain: null, diagnostics, cacheMiss: true };
+      }
       resolved = await resolveNpmSpecifier(
         cursorSpec,
         diagnostics,
         {
-          cacheRoot: opts.npmCacheRoot ?? cacheDirFn(),
+          cacheRoot,
           readFile,
           runNpm: opts.runNpm,
           cacheOnly: opts.cacheOnly,

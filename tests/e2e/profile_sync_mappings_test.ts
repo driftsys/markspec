@@ -195,6 +195,49 @@ Deno.test("sync status: lists a profile-only system by its declared name without
   assertEquals(JSON.parse(json.stdout).systems, ["jira"]);
 });
 
+Deno.test("sync status: exits 1 and reports an invalid effective mapping", async () => {
+  const result = await markspec(["sync", "status"], {
+    ...PROJECT_FILES,
+    [PROJECT_MAPPING_PATH]: PROJECT_LAYER + "direction: outbound\n",
+  });
+  assertEquals(result.code, 1, result.stderr);
+  assertStringIncludes(result.stderr, "error: MSL-S002:");
+  assertStringIncludes(result.stderr, "project-issues.yaml: Attribute 'Title'");
+  assertEquals(result.stdout, "");
+});
+
+Deno.test("sync status: falls back to folder systems when npm cache lookup cannot read the environment", async () => {
+  const result = await markspec(["sync", "status", "--format", "json"], {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml": 'profiles:\n  - "npm:@test/sync-base@1.0.0"\n',
+    [PROJECT_MAPPING_PATH]: PROJECT_LAYER,
+  });
+  assertEquals(result.code, 0, result.stderr);
+  assertEquals(JSON.parse(result.stdout).systems, ["jira"]);
+  assertEquals(
+    result.stderr.trim(),
+    "note: profile mappings were not read (profile cache miss)",
+  );
+});
+
+Deno.test("sync status: rejects duplicate folder systems while a Git profile cache is cold", async () => {
+  const result = await markspec(["sync", "status"], {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml":
+      'profiles:\n  - "git+https://example.invalid/sync-profile.git#v1.0.0"\n',
+    [PROJECT_MAPPING_PATH]: PROJECT_LAYER,
+    ".markspec/sync/duplicate.yaml": PROJECT_LAYER,
+  });
+  assertEquals(result.code, 1, result.stderr);
+  assertStringIncludes(result.stderr, "profile mappings were not read");
+  assertEquals(result.stderr.match(/error: MSL-S001:/g)?.length, 1);
+  assertStringIncludes(
+    result.stderr,
+    "project-issues.yaml: System 'jira' has more than one mapping",
+  );
+  assertEquals(result.stdout, "");
+});
+
 Deno.test("sync status: reads only folder systems while a Git profile cache is cold", async () => {
   const permissions = ["--allow-run=git", "--allow-env"];
   const fixtureDir = await Deno.makeTempDir();
