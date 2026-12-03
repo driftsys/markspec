@@ -7,12 +7,21 @@
  * §Out-of-scope.
  */
 
-export { parseMapping, validateMappings } from "./mapping.ts";
+export {
+  mergeMappingLayers,
+  parseMapping,
+  parseMappingLayer,
+  validateMappings,
+} from "./mapping.ts";
 export type {
   AttributeMapping,
+  AttributeMappingLayer,
   ConflictPolicy,
   Direction,
   Mapping,
+  MappingLayer,
+  MergeMappingLayersResult,
+  ParseMappingLayerResult,
   ParseMappingResult,
 } from "./mapping.ts";
 

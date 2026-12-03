@@ -30,6 +30,7 @@ const M: Mapping = {
   conflict: { default: "manual" },
   cache: { ttlMs: 15 * 60 * 1000 },
   sourcePath: "jira.yaml",
+  sources: ["jira.yaml"],
 };
 
 Deno.test("inferLockedAttributes: inbound + locked:true attrs are locked", () => {

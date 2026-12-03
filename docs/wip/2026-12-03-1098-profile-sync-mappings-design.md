@@ -44,15 +44,21 @@ The effective mapping of a `system` is the merge of these layers, lowest first:
 
 ### D4 — Merge rule: extend (the issue's proposal)
 
-- Top-level `direction`, `identity`, `conflict`, `cache`: the later layer's
-  value wins when the later layer sets it.
-- Attribute rows are keyed by `markspec`. A later row with the same name
-  replaces the inherited row in its position. A new name is appended in file
-  order. A row with `drop: true` removes the inherited row.
+- The most specific value set for `direction`, `identity`, `conflict.default`,
+  or `cache.ttl` wins. Empty `conflict` and `cache` objects inherit lower-layer
+  values. After all layers are merged, unset keys default to `manual` and `15m`,
+  respectively.
+- Rows with the same `markspec` name in a layer form a group. A later group
+  replaces all inherited rows of that name at the position of the first
+  inherited row. New groups are appended in order of their first row in the
+  file. Each group keeps its rows in file order. A row with `drop: true` removes
+  the inherited group. If the same layer also supplies rows for that name, they
+  form a new group at the end, in file order with other new groups.
 - A row with `drop: true` needs only `markspec`; any other key on it is
   `MSL-S001`. A `drop: true` row that matches no inherited row is warning
   `MSL-S007` (catches a stale drop after a profile release renames a row).
-- A replacing or new row must be complete (`markspec`, `external`), as today.
+- A replacing or new row requires `markspec` and `external`. The merged mapping
+  validates every retained row, including rows that share a `markspec` name.
 - A row with no `direction` takes the **merged** top-level `direction` (resolved
   after the merge, not per layer).
 

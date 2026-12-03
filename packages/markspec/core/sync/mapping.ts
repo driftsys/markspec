@@ -1,17 +1,20 @@
 /**
  * @module core/sync/mapping
  *
- * mapping.yaml schema + parser + cross-system validation. Defines how an
+ * Mapping schema, layer composition, and cross-system validation. Defines how an
  * external system (Jira, DOORS, Polarion, …) binds onto MarkSpec entries:
  * which attributes flow which direction, conflict-resolution policy,
  * cache TTL.
  *
  * Diagnostic family is `MSL-S###`:
- *   - MSL-S001 — malformed YAML / invalid structure / unsupported schema
+ *   - MSL-S001 — malformed YAML, invalid structure (including drop rows),
+ *     unsupported schema, duplicate system in one source, or incomplete lowest
+ *     layer
  *   - MSL-S002 — locked + outbound contradiction
  *   - MSL-S003 — unknown conflict policy (newest-wins removed pre-1.0)
  *   - MSL-S004 — system ≠ identity.external-id-scheme
  *   - MSL-S005 — unparseable cache.ttl
+ *   - MSL-S007 — warning for a drop with no matching inherited row
  *   - MSL-S020 — multi-system local-write conflict on same attribute
  */
 
@@ -33,7 +36,7 @@ export interface AttributeMapping {
   readonly locked: boolean;
 }
 
-/** A fully validated mapping.yaml. */
+/** A fully validated mapping for one external system. */
 export interface Mapping {
   readonly schema: number;
   readonly system: string;
@@ -42,8 +45,42 @@ export interface Mapping {
   readonly attributes: readonly AttributeMapping[];
   readonly conflict: { readonly default: ConflictPolicy };
   readonly cache: { readonly ttlMs: number };
-  /** Filesystem path the mapping was loaded from, for diagnostic locations. */
+  /**
+   * Path of the most specific mapping file. Per-layer diagnostics such as
+   * MSL-S007 point at the file that declares the affected layer.
+   */
   readonly sourcePath: string;
+  /** Paths of contributing files in order of increasing priority. */
+  readonly sources: readonly string[];
+}
+
+type AttributeMappingRow = Omit<AttributeMapping, "direction"> & {
+  readonly direction?: Direction;
+  readonly drop?: false;
+};
+
+/** An attribute mapping with an optional direction, or a request to drop inherited rows. */
+export type AttributeMappingLayer =
+  | AttributeMappingRow
+  | { readonly markspec: string; readonly drop: true };
+
+/** One parsed mapping file with optional top-level overrides. */
+export interface MappingLayer {
+  readonly schema: number;
+  readonly system: string;
+  readonly direction?: Mapping["direction"];
+  readonly identity?: Mapping["identity"];
+  readonly attributes: readonly AttributeMappingLayer[];
+  readonly conflict?: Partial<Mapping["conflict"]>;
+  readonly cache?: Partial<Mapping["cache"]>;
+  /** Path of the file that declares this layer. */
+  readonly sourcePath: string;
+}
+
+/** Outcome of {@linkcode parseMappingLayer}. */
+export interface ParseMappingLayerResult {
+  readonly layer?: MappingLayer;
+  readonly diagnostics: readonly Diagnostic[];
 }
 
 /** Outcome of {@linkcode parseMapping}. */
@@ -52,23 +89,43 @@ export interface ParseMappingResult {
   readonly diagnostics: readonly Diagnostic[];
 }
 
+/** Outcome of {@linkcode mergeMappingLayers}. */
+export interface MergeMappingLayersResult {
+  readonly mappings: Mapping[];
+  readonly diagnostics: readonly Diagnostic[];
+  /** Systems omitted from mappings because of errors. */
+  readonly failedSystems: readonly string[];
+}
+
 const SUPPORTED_SCHEMA = 1;
+const DEFAULT_TTL_MS = 15 * 60 * 1000;
 const ALLOWED_POLICIES: ReadonlySet<string> = new Set([
   "manual",
   "local-wins",
   "remote-wins",
 ]);
 
-/**
- * Parse and validate one mapping.yaml. Returns the model when valid, or
- * an MSL-S### diagnostic when not. Never throws on invalid YAML or invalid
- * field shapes. Single-shot — stops at the first integrity failure to keep
- * the repair signal clear.
- */
+/** Parse and merge one standalone mapping file as its own layer. */
 export function parseMapping(
   yaml: string,
   sourcePath: string,
 ): ParseMappingResult {
+  const parsed = parseMappingLayer(yaml, sourcePath);
+  if (!parsed.layer) return { diagnostics: parsed.diagnostics };
+  const { mappings: [mapping], diagnostics } = mergeMappingLayers([
+    [parsed.layer],
+  ]);
+  return mapping ? { mapping, diagnostics } : { diagnostics };
+}
+
+/**
+ * Parse one mapping file and validate its field shapes. Required effective
+ * fields and checks that depend on the merged values are handled after parsing.
+ */
+export function parseMappingLayer(
+  yaml: string,
+  sourcePath: string,
+): ParseMappingLayerResult {
   let raw: unknown;
   try {
     raw = parseYaml(yaml);
@@ -113,46 +170,35 @@ export function parseMapping(
     );
   }
 
-  const direction = raw.direction;
-  if (typeof direction !== "string") {
+  const direction = readDirection(raw.direction);
+  if (raw.direction !== undefined && typeof raw.direction !== "string") {
     return fail(
       "MSL-S001",
-      "Missing or non-string `direction` field",
+      "Non-string `direction` field",
       sourcePath,
     );
   }
-  if (
-    direction !== "outbound" && direction !== "inbound" &&
-    direction !== "bidirectional"
-  ) {
+  if (typeof raw.direction === "string" && direction === undefined) {
     return fail(
       "MSL-S001",
-      `Invalid top-level direction '${direction}' (expected outbound/inbound/bidirectional)`,
+      `Invalid top-level direction '${raw.direction}' (expected outbound/inbound/bidirectional)`,
       sourcePath,
     );
   }
 
   const identity = raw.identity;
-  if (!isRecord(identity)) {
+  if (identity !== undefined && !isRecord(identity)) {
     return fail(
       "MSL-S001",
-      "Missing or non-object `identity` field",
+      "Non-object `identity` field",
       sourcePath,
     );
   }
-  const scheme = identity["external-id-scheme"];
-  if (typeof scheme !== "string") {
+  const scheme = identity?.["external-id-scheme"];
+  if (identity !== undefined && typeof scheme !== "string") {
     return fail(
       "MSL-S001",
       "Missing identity.external-id-scheme",
-      sourcePath,
-    );
-  }
-
-  if (scheme !== system) {
-    return fail(
-      "MSL-S004",
-      `system '${system}' does not match identity.external-id-scheme '${scheme}'`,
       sourcePath,
     );
   }
@@ -177,11 +223,11 @@ export function parseMapping(
   if (cacheRaw !== undefined && !isRecord(cacheRaw)) {
     return fail("MSL-S001", "Non-object `cache` field", sourcePath);
   }
-  const ttlStr = cacheRaw?.ttl === undefined ? "15m" : cacheRaw.ttl;
-  if (typeof ttlStr !== "string") {
+  const ttlStr = cacheRaw?.ttl;
+  if (ttlStr !== undefined && typeof ttlStr !== "string") {
     return fail("MSL-S001", "Non-string cache.ttl", sourcePath);
   }
-  const ttlMs = parseDurationMs(ttlStr);
+  const ttlMs = ttlStr === undefined ? undefined : parseDurationMs(ttlStr);
   if (ttlMs === null) {
     return fail(
       "MSL-S005",
@@ -194,15 +240,33 @@ export function parseMapping(
   if (!Array.isArray(attrsRaw)) {
     return fail("MSL-S001", "Non-array `attributes` field", sourcePath);
   }
-  const attributes: AttributeMapping[] = [];
+  const attributes: AttributeMappingLayer[] = [];
   for (const a of attrsRaw) {
     if (
       !isRecord(a) || typeof a.markspec !== "string" ||
-      typeof a.external !== "string"
+      (a.drop !== undefined && typeof a.drop !== "boolean")
     ) {
       return fail(
         "MSL-S001",
-        "Each attribute mapping requires an object with string 'markspec' and 'external' fields",
+        "Each attribute row requires an object with a string 'markspec' and a boolean 'drop' when present",
+        sourcePath,
+      );
+    }
+    if (a.drop === true) {
+      if (Object.keys(a).some((key) => key !== "markspec" && key !== "drop")) {
+        return fail(
+          "MSL-S001",
+          `Drop row for '${a.markspec}' can contain only 'markspec' and 'drop'`,
+          sourcePath,
+        );
+      }
+      attributes.push({ markspec: a.markspec, drop: true });
+      continue;
+    }
+    if (typeof a.external !== "string") {
+      return fail(
+        "MSL-S001",
+        "Each attribute mapping requires a string 'external' field",
         sourcePath,
       );
     }
@@ -216,38 +280,188 @@ export function parseMapping(
         sourcePath,
       );
     }
-    const attrDir: Direction =
-      (a.direction === "outbound" || a.direction === "inbound" ||
-          a.direction === "bidirectional")
-        ? a.direction
-        : direction;
-    const locked = a.locked === true;
-    if (locked && attrDir === "outbound") {
-      return fail(
-        "MSL-S002",
-        `Attribute '${a.markspec}': locked: true contradicts direction: outbound`,
-        sourcePath,
-      );
-    }
     attributes.push({
       markspec: a.markspec,
       external: a.external,
-      direction: attrDir,
-      locked,
+      direction: readDirection(a.direction),
+      locked: a.locked === true,
     });
   }
+
+  return {
+    layer: {
+      schema,
+      system,
+      direction,
+      identity: typeof scheme === "string"
+        ? { externalIdScheme: scheme }
+        : undefined,
+      attributes,
+      conflict: conflict === undefined
+        ? undefined
+        : { default: policy as ConflictPolicy | undefined },
+      cache: cacheRaw === undefined ? undefined : { ttlMs },
+      sourcePath,
+    },
+    diagnostics: [],
+  };
+}
+
+/**
+ * Merge groups of mapping layers in order of increasing priority. Each group
+ * contains files from one source, such as a profile tier or project folder.
+ * A system with an error is omitted from the effective mappings.
+ */
+export function mergeMappingLayers(
+  groups: readonly (readonly MappingLayer[])[],
+): MergeMappingLayersResult {
+  const layersBySystem = new Map<string, MappingLayer[]>();
+  const failedSystems = new Set<string>();
+  const diagnostics: Diagnostic[] = [];
+  for (const group of groups) {
+    const seen = new Set<string>();
+    for (const layer of group) {
+      const { system, sourcePath } = layer;
+      if (seen.has(system)) {
+        diagnostics.push(mappingDiagnostic(
+          "MSL-S001",
+          `System '${system}' has more than one mapping in this source`,
+          sourcePath,
+        ));
+        failedSystems.add(system);
+        continue;
+      }
+      seen.add(system);
+      const layers = layersBySystem.get(system);
+      if (layers) layers.push(layer);
+      else layersBySystem.set(system, [layer]);
+    }
+  }
+
+  const mappings: Mapping[] = [];
+  for (const [system, layers] of layersBySystem) {
+    if (failedSystems.has(system)) continue;
+    const lowest = layers[0];
+    const mostSpecific = layers[layers.length - 1];
+    let { direction, identity } = lowest;
+    let conflictDefault: ConflictPolicy | undefined;
+    let ttlMs: number | undefined;
+    const rowsByName = new Map<string, AttributeMappingRow[]>();
+    for (const layer of layers) {
+      direction = layer.direction ?? direction;
+      identity = layer.identity ?? identity;
+      conflictDefault = layer.conflict?.default ?? conflictDefault;
+      ttlMs = layer.cache?.ttlMs ?? ttlMs;
+
+      // Apply drops to inherited groups before adding this layer's groups.
+      const layerRows = new Map<string, AttributeMappingRow[]>();
+      for (const row of layer.attributes) {
+        if (row.drop) {
+          if (!rowsByName.delete(row.markspec)) {
+            diagnostics.push(unmatchedDrop(row.markspec, layer.sourcePath));
+          }
+          continue;
+        }
+        const rows = layerRows.get(row.markspec);
+        if (rows) rows.push(row);
+        else layerRows.set(row.markspec, [row]);
+      }
+      // Setting an existing name preserves its position. New names append.
+      for (const [name, rows] of layerRows) {
+        rowsByName.set(name, rows);
+      }
+    }
+
+    const result = finalizeMapping(
+      {
+        ...mostSpecific,
+        direction,
+        identity,
+        conflict: { default: conflictDefault },
+        cache: { ttlMs },
+      },
+      [...rowsByName.values()].flat(),
+      layers.map((layer) => layer.sourcePath),
+      lowest,
+    );
+    diagnostics.push(...result.diagnostics);
+    if (result.mapping) mappings.push(result.mapping);
+    else failedSystems.add(system);
+  }
+  return { mappings, diagnostics, failedSystems: [...failedSystems] };
+}
+
+function finalizeMapping(
+  effective: Omit<MappingLayer, "attributes">,
+  rows: readonly AttributeMappingRow[],
+  sources: readonly string[],
+  lowest: MappingLayer,
+): ParseMappingResult {
+  const { schema, system, sourcePath, direction, identity } = effective;
+  if (direction === undefined || lowest.direction === undefined) {
+    return fail(
+      "MSL-S001",
+      "The lowest mapping layer requires a 'direction' field",
+      sourcePath,
+    );
+  }
+  if (identity === undefined || lowest.identity === undefined) {
+    return fail(
+      "MSL-S001",
+      "The lowest mapping layer requires an 'identity' field",
+      sourcePath,
+    );
+  }
+  if (identity.externalIdScheme !== system) {
+    return fail(
+      "MSL-S004",
+      `system '${system}' does not match identity.external-id-scheme '${identity.externalIdScheme}'`,
+      sourcePath,
+    );
+  }
+
+  const attributes: AttributeMapping[] = [];
+  const diagnostics: Diagnostic[] = [];
+  for (const row of rows) {
+    const rowDirection = row.direction ?? direction;
+    if (row.locked && rowDirection === "outbound") {
+      diagnostics.push(mappingDiagnostic(
+        "MSL-S002",
+        `Attribute '${row.markspec}': locked: true contradicts direction: outbound`,
+        sourcePath,
+      ));
+      continue;
+    }
+    attributes.push({
+      markspec: row.markspec,
+      external: row.external,
+      direction: rowDirection,
+      locked: row.locked,
+    });
+  }
+  if (diagnostics.length > 0) return { diagnostics };
 
   const mapping: Mapping = {
     schema,
     system,
     direction,
-    identity: { externalIdScheme: scheme },
+    identity,
     attributes,
-    conflict: { default: (policy as ConflictPolicy | undefined) ?? "manual" },
-    cache: { ttlMs },
+    conflict: { default: effective.conflict?.default ?? "manual" },
+    cache: { ttlMs: effective.cache?.ttlMs ?? DEFAULT_TTL_MS },
     sourcePath,
+    sources,
   };
-  return { mapping, diagnostics: [] };
+  return { mapping, diagnostics };
+}
+
+function readDirection(value: unknown): Direction | undefined {
+  if (
+    value === "outbound" || value === "inbound" || value === "bidirectional"
+  ) {
+    return value;
+  }
+  return undefined;
 }
 
 /** Whether a YAML value is a plain mapping rather than a scalar or sequence. */
@@ -297,14 +511,32 @@ function fail(
   code: string,
   message: string,
   sourcePath: string,
-): ParseMappingResult {
+): { diagnostics: readonly Diagnostic[] } {
   return {
-    diagnostics: [{
-      code,
-      severity: "error",
-      message,
-      location: { file: sourcePath, line: 1, column: 1 },
-    }],
+    diagnostics: [mappingDiagnostic(code, message, sourcePath)],
+  };
+}
+
+function unmatchedDrop(markspec: string, sourcePath: string): Diagnostic {
+  return mappingDiagnostic(
+    "MSL-S007",
+    `No inherited mapping row for '${markspec}' to drop`,
+    sourcePath,
+    "warning",
+  );
+}
+
+function mappingDiagnostic(
+  code: string,
+  message: string,
+  sourcePath: string,
+  severity: "error" | "warning" = "error",
+): Diagnostic {
+  return {
+    code,
+    severity,
+    message,
+    location: { file: sourcePath, line: 1, column: 1 },
   };
 }
 
