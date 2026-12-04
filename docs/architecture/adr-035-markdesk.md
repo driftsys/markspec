@@ -385,8 +385,9 @@ traceability. Edges may form cycles; the lowest display ID of each link cycle
 that has no parent outside the cycle is added as an extra root, so every entry
 is reachable from a root. The change was breaking, so `DESK_API_VERSION`
 became 2. The read-path endpoints of SAD_DESK_0012, project-relative file paths,
-and the `root` handshake field were again breaking, so it is now 3. The contract
-is `schemas/desk-api.json`.
+and the `root` handshake field were again breaking, so it became 3. The
+`inherited` source on entry attribute items (#1100) changes what an attribute
+item can hold, so it is now 4. The contract is `schemas/desk-api.json`.
 
 ### As built: the shell and the read path
 
