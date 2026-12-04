@@ -79,6 +79,19 @@ Deno.test("validateMappings: two systems writing locally to same attr → MSL-S0
   assertEquals(diags.some((d) => d.code === "MSL-S020"), true);
 });
 
+Deno.test("validateMappings: two rows for one attribute in one system have one local writer", () => {
+  const yaml = VALID_JIRA.replace(
+    "conflict:",
+    "  - {markspec: Title, external: title}\nconflict:",
+  );
+  const { mapping } = parseMapping(yaml, "jira.yaml");
+  assertEquals(
+    mapping?.attributes.filter((row) => row.markspec === "Title").length,
+    2,
+  );
+  assertEquals(validateMappings([mapping!]), []);
+});
+
 Deno.test("validateMappings: outbound + bidirectional is allowed (one local writer)", () => {
   const a = parseMapping(VALID_JIRA, "jira.yaml").mapping!; // bidirectional
   // System B is fully outbound (top-level + per-attribute), so it doesn't

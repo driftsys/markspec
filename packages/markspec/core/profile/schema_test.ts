@@ -3,6 +3,7 @@ import {
   ALLOWED_ATTR_KEYS,
   ALLOWED_PROFILE_KEYS,
   ALLOWED_ROOT_KEYS,
+  ALLOWED_SYNC_KEYS,
   ALLOWED_TRACE_RULE_KEYS,
   ALLOWED_TYPE_KEYS,
 } from "./manifest.ts";
@@ -82,5 +83,14 @@ Deno.test("profile schema: trace-rule keys match parser", async () => {
   assertEquals(
     [...propKeys(defs.traceRule)].sort(),
     [...ALLOWED_TRACE_RULE_KEYS].sort(),
+  );
+});
+
+Deno.test("profile schema: sync-item keys match parser", async () => {
+  const schema = await loadProfileSchema();
+  const defs = (schema.$defs ?? {}) as Record<string, unknown>;
+  assertEquals(
+    [...propKeys(defs.syncItem)].sort(),
+    [...ALLOWED_SYNC_KEYS].sort(),
   );
 });

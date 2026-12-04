@@ -296,6 +296,7 @@ Deno.test("resolvedCoreType: profile type resolves to its core parent via extend
     types: new Map([["system-requirement", sysReq]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {

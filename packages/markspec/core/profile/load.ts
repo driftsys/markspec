@@ -16,16 +16,15 @@ import {
 import type { ReadFile } from "../config/mod.ts";
 import type { Diagnostic, ProfileChain } from "../model/mod.ts";
 import { CORE_TYPES } from "../model/mod.ts";
-import { loadChain } from "./chain.ts";
+import {
+  loadChain,
+  type LoadChainOptions,
+  type LoadChainResult,
+} from "./chain.ts";
 import { BUILTIN_DEFAULT_SPECIFIER } from "./default_profile.ts";
 
 /** Result of `loadProfileForCommand`. */
-export interface LoadProfileForCommandResult {
-  /** The active profile chain, or `null` when no profile is declared / resolvable. */
-  readonly chain: ProfileChain | null;
-  /** All diagnostics gathered during loading. */
-  readonly diagnostics: readonly Diagnostic[];
-}
+export type LoadProfileForCommandResult = LoadChainResult;
 
 /**
  * Load the active profile chain for the project at `projectRoot`.
@@ -37,10 +36,13 @@ export interface LoadProfileForCommandResult {
  *
  * v1 constraint: at most **one** content-bearing profile per project. Two or
  * more entries in `profiles:` produces `PROFILE-LOAD-006` and no chain.
+ * With `cacheOnly`, a remote tier that requires acquisition yields
+ * `cacheMiss: true` and no chain.
  */
 export async function loadProfileForCommand(
   projectRoot: string,
   readFile: ReadFile,
+  options: Pick<LoadChainOptions, "cacheOnly"> = {},
 ): Promise<LoadProfileForCommandResult> {
   const diagnostics: Diagnostic[] = [];
 
@@ -81,7 +83,7 @@ export async function loadProfileForCommand(
     projectRoot,
     projectRoot,
     readFile,
-    { bundledDefault },
+    { bundledDefault, cacheOnly: options.cacheOnly },
   );
   diagnostics.push(...chainResult.diagnostics);
 
@@ -89,7 +91,7 @@ export async function loadProfileForCommand(
   if (chainResult.chain) {
     diagnostics.push(...checkReservedRedefinitions(chainResult.chain));
   }
-  return { chain: chainResult.chain, diagnostics };
+  return { ...chainResult, diagnostics };
 }
 
 /**

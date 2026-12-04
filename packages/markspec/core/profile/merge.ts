@@ -13,6 +13,7 @@ import { CORE_KINDS } from "../model/mod.ts";
 import type {
   AttrDecl,
   DeliveredDocument,
+  DeliveredSyncMapping,
   Diagnostic,
   DisciplineMode,
   DocTypeDef,
@@ -218,15 +219,8 @@ function foldTier(
     diagnostics,
   );
 
-  // Delivered documents — additive union keyed by (profileId, path).
-  const delivers = [...base.delivers];
-  for (const d of deliveredFromTier(tier)) {
-    if (
-      !delivers.some((e) => e.profileId === d.profileId && e.path === d.path)
-    ) {
-      delivers.push(d);
-    }
-  }
+  const delivers = unionProfileFiles(base.delivers, deliveredFromTier(tier));
+  const sync = unionProfileFiles(base.sync, syncFromTier(tier));
 
   // Prose lexicons: list-additive across tiers (profile-schema §5.1).
   const capAllow = unionList(
@@ -251,6 +245,7 @@ function foldTier(
       frontMatter,
     },
     delivers,
+    sync,
     kinds,
     prose: {
       lexicons: {
@@ -803,6 +798,31 @@ function stringifyMatcher(m: TargetMatcher): string {
 // Helpers: construct an EffectiveProfile from a single tier's manifest.
 // ---------------------------------------------------------------------------
 
+function unionProfileFiles<T extends { profileId: string; path: string }>(
+  base: readonly T[],
+  incoming: readonly T[],
+): T[] {
+  const files = [...base];
+  for (const file of incoming) {
+    if (
+      !files.some((f) => f.profileId === file.profileId && f.path === file.path)
+    ) {
+      files.push(file);
+    }
+  }
+  return files;
+}
+
+function syncFromTier(tier: LoadedProfile): DeliveredSyncMapping[] {
+  return tier.manifest.sync.map((mapping) => ({
+    ...mapping,
+    profileId: tier.id,
+    profileVersion: tier.version,
+    absPath: join(tier.baseDir, mapping.path),
+    baseDir: tier.baseDir,
+  }));
+}
+
 /** Resolve a tier's `delivers:` declarations against its baseDir (ADR-030). */
 function deliveredFromTier(tier: LoadedProfile): DeliveredDocument[] {
   return tier.manifest.delivers.map((d) => ({
@@ -831,6 +851,7 @@ function seedFromTier(tier: LoadedProfile): EffectiveProfile {
       frontMatter: mapFromAttrList(m.documents.frontMatter, origin),
     },
     delivers: deliveredFromTier(tier),
+    sync: syncFromTier(tier),
     kinds: mapFromKinds(m.kinds, origin),
     prose: {
       lexicons: {

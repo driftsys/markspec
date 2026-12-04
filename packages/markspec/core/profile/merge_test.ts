@@ -40,6 +40,7 @@ function singleTierChain(yaml: string): ProfileChain {
       types: new Map(),
       documents: { types: new Map(), frontMatter: new Map() },
       delivers: [],
+      sync: [],
       kinds: new Map(),
       prose: {
         lexicons: {
@@ -147,6 +148,7 @@ function multiTierChain(yamls: readonly string[]): ProfileChain {
       types: new Map(),
       documents: { types: new Map(), frontMatter: new Map() },
       delivers: [],
+      sync: [],
       kinds: new Map(),
       prose: {
         lexicons: {
@@ -1592,4 +1594,73 @@ profile:
     result.effective!.types.get("ux-contract")?.value.declares?.value,
     "ux-surface",
   );
+});
+
+Deno.test("mergeChain: sync declarations keep parent and manifest order across profiles", () => {
+  const { effective, diagnostics } = mergeChain(multiTierChain([
+    `id: base
+version: 1.0.0
+profile:
+  sync:
+    - path: sync/z.yaml
+      description: Base binding
+    - path: sync/a.yaml
+`,
+    `id: child
+version: 2.0.0
+profile:
+  sync:
+    - path: sync/z.yaml
+`,
+  ]));
+  assertEquals(diagnostics, []);
+  assertEquals(effective?.sync, [
+    {
+      profileId: "base",
+      profileVersion: "1.0.0",
+      path: "sync/z.yaml",
+      absPath: join("/fixture/t0", "sync/z.yaml"),
+      baseDir: "/fixture/t0",
+      description: "Base binding",
+    },
+    {
+      profileId: "base",
+      profileVersion: "1.0.0",
+      path: "sync/a.yaml",
+      absPath: join("/fixture/t0", "sync/a.yaml"),
+      baseDir: "/fixture/t0",
+      description: undefined,
+    },
+    {
+      profileId: "child",
+      profileVersion: "2.0.0",
+      path: "sync/z.yaml",
+      absPath: join("/fixture/t1", "sync/z.yaml"),
+      baseDir: "/fixture/t1",
+      description: undefined,
+    },
+  ]);
+});
+
+Deno.test("mergeChain: sync keeps the first declaration of a repeated profile ID and path", () => {
+  const { effective, diagnostics } = mergeChain(multiTierChain([
+    `id: same
+version: 1.0.0
+profile:
+  sync:
+    - path: sync/shared.yaml
+`,
+    `id: same
+version: 2.0.0
+profile:
+  sync:
+    - path: sync/shared.yaml
+    - path: sync/child.yaml
+`,
+  ]));
+  assertEquals(diagnostics, []);
+  assertEquals(effective?.sync.map((m) => [m.profileVersion, m.path]), [
+    ["1.0.0", "sync/shared.yaml"],
+    ["2.0.0", "sync/child.yaml"],
+  ]);
 });

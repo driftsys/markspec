@@ -1496,3 +1496,114 @@ profile:
     true,
   );
 });
+
+const SYNC_MANIFEST_HEADER = `id: p\nversion: 1.0.0\nmarkspec-schema: "1"\n`;
+
+Deno.test("parseManifest: normalized sync paths and optional descriptions are retained in order", () => {
+  const { manifest, diagnostics } = parseManifest(
+    SYNC_MANIFEST_HEADER + String.raw`profile:
+  sync:
+    - path: 'sync\.\jira.yaml'
+      description: Jira field binding
+    - path: sync//doors.yaml
+`,
+  );
+  assertEquals(diagnostics, []);
+  assertEquals(manifest?.sync, [
+    { path: "sync/jira.yaml", description: "Jira field binding" },
+    { path: "sync/doors.yaml", description: undefined },
+  ]);
+});
+
+Deno.test("parseManifest: missing sync section defaults to an empty list", () => {
+  assertEquals(parseManifest(SYNC_MANIFEST_HEADER).manifest?.sync, []);
+});
+
+for (
+  const [name, sync, code, message] of [
+    ["non-list", "{}", "PROFILE-LOAD-003", "must be a list"],
+    [
+      "non-mapping item",
+      "[jira.yaml]",
+      "PROFILE-LOAD-003",
+      "must be a mapping",
+    ],
+    [
+      "unknown key",
+      "[{path: jira.yaml, corpus: true}]",
+      "PROFILE-LOAD-003",
+      "unknown key 'corpus'",
+    ],
+    [
+      "missing path",
+      "[{description: Jira}]",
+      "PROFILE-LOAD-003",
+      "required 'path'",
+    ],
+    ["non-string path", "[{path: 123}]", "PROFILE-LOAD-003", "required 'path'"],
+    ["blank path", "[{path: ' '}]", "PROFILE-LOAD-003", "required 'path'"],
+    [
+      "non-string description",
+      "[{path: jira.yaml, description: true}]",
+      "PROFILE-LOAD-003",
+      "'description' must be a string",
+    ],
+    [
+      "duplicate path with backslashes",
+      "[{path: sync/jira.yaml}, {path: 'sync\\jira.yaml'}]",
+      "PROFILE-LOAD-003",
+      "duplicate path",
+    ],
+    [
+      "duplicate path with a dot segment",
+      "[{path: sync/jira.yaml}, {path: sync/./jira.yaml}]",
+      "PROFILE-LOAD-003",
+      "duplicate path",
+    ],
+    [
+      "duplicate path with repeated slashes",
+      "[{path: sync//jira.yaml}, {path: sync/jira.yaml}]",
+      "PROFILE-LOAD-003",
+      "duplicate path",
+    ],
+    [
+      "duplicate path with a trailing slash",
+      "[{path: sync/jira.yaml}, {path: sync/jira.yaml/}]",
+      "PROFILE-LOAD-003",
+      "duplicate path",
+    ],
+    [
+      "absolute POSIX path",
+      "[{path: /outside.yaml}]",
+      "PROFILE-SYNC-003",
+      "escapes the profile",
+    ],
+    [
+      "Windows drive path",
+      "[{path: 'C:\\outside.yaml'}]",
+      "PROFILE-SYNC-003",
+      "escapes the profile",
+    ],
+    [
+      "parent segment",
+      "[{path: sync/../jira.yaml}]",
+      "PROFILE-SYNC-003",
+      "escapes the profile",
+    ],
+  ]
+) {
+  Deno.test(`parseManifest: sync rejects ${name}`, () => {
+    const { manifest, diagnostics } = parseManifest(
+      SYNC_MANIFEST_HEADER + `profile:\n  sync: ${sync}\n`,
+      "profile/markspec.yaml",
+    );
+    assertEquals(manifest, null);
+    assertEquals(
+      diagnostics.map((d) => [d.code, d.severity, d.location?.file]),
+      [
+        [code, "error", "profile/markspec.yaml"],
+      ],
+    );
+    assertStringIncludes(diagnostics[0].message, message);
+  });
+}

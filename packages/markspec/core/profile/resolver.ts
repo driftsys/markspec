@@ -69,14 +69,16 @@ export interface ResolveGitOptions {
   readonly runGit?: RunGit;
   /** Injectable file appender — defaults to {@linkcode defaultAppendFile}. */
   readonly appendFile?: AppendFile;
+  /** Return null on a cache miss without invoking git or writing files. */
+  readonly cacheOnly?: boolean;
 }
 
 /**
- * Resolve a git specifier via a per-project shallow+sparse clone cache.
+ * Resolve a git specifier via a per-project shallow clone cache (sparse when
+ * the specifier has a subpath).
  *
  * On cache hit: reads `markspec.yaml` from the cached location.
- * On cache miss: Task 4.4 implements the clone; for now emits
- * `PROFILE-LOAD-001`.
+ * On cache miss: acquire the profile unless cache-only mode is requested.
  *
  * @param specifier - The git-kind specifier
  * @param projectRoot - Absolute path of the project root (holds `.markspec/cache/`)
@@ -104,14 +106,15 @@ export async function resolveGitSpecifier(
   if (cached !== undefined) {
     return buildResolvedSource(cached, location, specifier);
   }
+  if (opts.cacheOnly) return null;
 
-  // Cache miss — clone shallow + sparse, then checkout the tag.
+  // A root profile can deliver files from any directory in the repository.
   const cloneResult = await runGit([
     "clone",
     "--depth=1",
     `--branch=${specifier.tag}`,
     "--filter=blob:none",
-    "--sparse",
+    ...(specifier.subpath === undefined ? [] : ["--sparse"]),
     "--no-checkout",
     specifier.repo,
     location.dir,

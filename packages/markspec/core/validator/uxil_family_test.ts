@@ -50,6 +50,7 @@ function makeProfile(
     types: map,
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {

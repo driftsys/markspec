@@ -16,12 +16,17 @@ import { join } from "@std/path";
 import {
   aggregateStatusByState,
   type BoundEntryStatus,
+  loadProfileForCommand,
+  mergeMappingLayers,
   parseLockfile,
   parseLogLine,
   type RemoteState,
   type SyncLogEntry,
 } from "../../core/mod.ts";
-import { requireCwdProjectRoot, syncMappingFolders } from "../helpers.ts";
+import {
+  reportProfileDiagnosticsOrExit,
+  requireCwdProjectRoot,
+} from "../helpers.ts";
 
 async function readFileOrUndefined(path: string): Promise<string | undefined> {
   try {
@@ -67,12 +72,16 @@ export const syncCmd = new Command()
     await runShow(displayId, options.format);
   });
 
+/** List the effective systems and the selected lockfile bindings. */
 async function runStatus(
   system: string | undefined,
   state: string | undefined,
   format: string | undefined,
 ): Promise<void> {
   const root = await requireCwdProjectRoot();
+  const systems = (await listEffectiveSyncSystems(root)).filter((name) =>
+    system === undefined || name === system
+  );
   const entries = await collectBoundStatuses(root, system);
   const filtered = state
     ? entries.filter((e) => e.remoteState === state)
@@ -80,10 +89,12 @@ async function runStatus(
   if (format === "json") {
     console.log(JSON.stringify({
       command: "sync-status",
+      ...(systems.length > 0 ? { systems } : {}),
       entries: filtered.map((e) => ({ ...e })),
     }));
     return;
   }
+  if (systems.length > 0) console.log(`Systems: ${systems.join(", ")}`);
   const grouped = aggregateStatusByState(filtered);
   const order: RemoteState[] = [
     "conflict",
@@ -113,7 +124,7 @@ async function runLog(
   format: string | undefined,
 ): Promise<void> {
   const root = await requireCwdProjectRoot();
-  const systems = system ? [system] : await listSyncSystems(root);
+  const systems = system ? [system] : await listSyncLogDirectories(root);
   const all: SyncLogEntry[] = [];
   for (const sys of systems) {
     const path = join(root, ".markspec", "sync", sys, "log.ndjson");
@@ -208,18 +219,49 @@ async function collectBoundStatuses(
   return out;
 }
 
-/** Enumerate unique sync systems from mapping filenames in every inherited folder. */
-async function listSyncSystems(root: string): Promise<string[]> {
-  const systems = new Set<string>();
-  for (const folder of await syncMappingFolders(root)) {
-    const dir = join(folder, ".markspec", "sync");
-    try {
-      for await (const e of Deno.readDir(dir)) {
-        if (e.isFile && e.name.endsWith(".yaml")) {
-          systems.add(e.name.replace(/\.yaml$/, ""));
-        }
-      }
-    } catch { /* no sync dir */ }
+/** List candidate log directories in the current project. */
+async function listSyncLogDirectories(root: string): Promise<string[]> {
+  const systems: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(join(root, ".markspec", "sync"))) {
+      if (entry.isDirectory) systems.push(entry.name);
+    }
+  } catch { /* no sync dir */ }
+  return systems.sort();
+}
+
+/** Return the declared systems using only locally available profiles. */
+async function listEffectiveSyncSystems(root: string): Promise<string[]> {
+  const { loadAllMappings, loadFolderMappingLayers, reportMappingDiagnostics } =
+    await import("./lock.ts");
+  const profile = await loadProfileForCommand(root, readFileOrUndefined, {
+    cacheOnly: true,
+  });
+  reportProfileDiagnosticsOrExit(profile.diagnostics);
+  if (profile.cacheMiss) {
+    console.error("note: profile mappings were not read (profile cache miss)");
+    const folders = await loadFolderMappingLayers(root);
+    const invalidFolders = reportMappingDiagnostics(folders.diagnostics);
+    const { diagnostics } = mergeMappingLayers(folders.groups, {
+      deferIncomplete: true,
+    });
+    const invalid = reportMappingDiagnostics(
+      diagnostics.filter((d) => d.severity === "error"),
+    );
+    if (invalidFolders || invalid) Deno.exit(1);
+    // A folder layer can name a system even when it needs a profile base.
+    return [
+      ...new Set(
+        folders.groups.flatMap((group) => group.map((layer) => layer.system)),
+      ),
+    ];
   }
-  return [...systems];
+
+  const { mappings, diagnostics } = await loadAllMappings(
+    root,
+    undefined,
+    profile.chain?.effective,
+  );
+  if (reportMappingDiagnostics(diagnostics)) Deno.exit(1);
+  return mappings.map((mapping) => mapping.system);
 }

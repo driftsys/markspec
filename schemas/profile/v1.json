@@ -46,6 +46,10 @@
           "type": "array",
           "items": { "$ref": "#/$defs/deliversItem" }
         },
+        "sync": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/syncItem" }
+        },
         "kinds": {},
         "prose": {},
         "discipline-mode": { "enum": ["flat", "tiered", "none"] }
@@ -142,6 +146,15 @@
       "properties": {
         "types": {},
         "frontMatter": {}
+      }
+    },
+    "syncItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" },
+        "description": { "type": "string" }
       }
     },
     "deliversItem": {

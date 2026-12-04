@@ -1,4 +1,5 @@
 import { assertEquals, assertExists } from "@std/assert";
+import { join } from "@std/path";
 import { resolveNpmSpecifier } from "./npm.ts";
 import type { Diagnostic, ProfileSpecifier } from "../model/mod.ts";
 
@@ -89,4 +90,40 @@ Deno.test("resolveNpmSpecifier: cache hit skips npm pack", async () => {
   assertExists(result);
   assertEquals(result.rawYaml, manifestContent);
   assertEquals(diagnostics.length, 0);
+});
+
+Deno.test("resolveNpmSpecifier: cache-only reads an exact pin and skips acquisition on misses", async () => {
+  const cacheRoot = "/tmp/test-cache";
+  const cachedManifest = join(
+    cacheRoot,
+    "npm",
+    "@markspec",
+    "profile-default",
+    "1.0.0",
+    "markspec.yaml",
+  );
+  const rawYaml = 'id: "@markspec/profile-default"\nversion: 1.0.0\n';
+  const diagnostics: Diagnostic[] = [];
+  const options = {
+    cacheOnly: true,
+    cacheRoot,
+    readFile: (path: string) =>
+      Promise.resolve(path === cachedManifest ? rawYaml : undefined),
+    makeTempDir: () => {
+      throw new Error("cache-only mode attempted acquisition");
+    },
+  };
+  const pinned = await resolveNpmSpecifier(
+    { ...npmSpec, range: "1.0.0" },
+    diagnostics,
+    options,
+  );
+  assertEquals(pinned?.rawYaml, rawYaml);
+  for (const range of ["1.0.1", "^1.0"]) {
+    assertEquals(
+      await resolveNpmSpecifier({ ...npmSpec, range }, diagnostics, options),
+      null,
+    );
+  }
+  assertEquals(diagnostics, []);
 });

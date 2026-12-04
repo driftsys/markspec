@@ -62,6 +62,7 @@ function makeProfile(
     types: new Map(Object.entries(types)),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {

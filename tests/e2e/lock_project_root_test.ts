@@ -367,7 +367,64 @@ cache:
 `;
 }
 
-for (const failure of ["parse", "validation"]) {
+for (
+  const [failure, mapping, code, message] of [
+    ["parse", "schema: [\n", "MSL-S001", ""],
+    [
+      "field validation",
+      jiraMapping("summary") + "conflict: {default: newest-wins}\n",
+      "MSL-S003",
+      "",
+    ],
+    [
+      "duplicate system",
+      jiraMapping("summary"),
+      "MSL-S001",
+      "doors.yaml: System 'jira' has more than one mapping",
+    ],
+    [
+      "cross-system conflict",
+      jiraMapping("summary").replaceAll("jira", "doors"),
+      "MSL-S020",
+      "",
+    ],
+    [
+      "locked outbound attribute",
+      jiraMapping("summary").replaceAll("jira", "doors").replace(
+        "external: summary",
+        "external: summary\n    locked: true\n    direction: outbound",
+      ),
+      "MSL-S002",
+      "",
+    ],
+    [
+      "mismatched identity",
+      jiraMapping("summary").replace("system: jira", "system: doors"),
+      "MSL-S004",
+      "",
+    ],
+    [
+      "incomplete overlay with a locked outbound attribute",
+      "schema: 1\nsystem: doors\nattributes:\n" +
+      "  - {markspec: Title, external: summary, locked: true, direction: outbound}\n",
+      "MSL-S002",
+      "doors.yaml: Attribute 'Title'",
+    ],
+    [
+      "incomplete overlay with a locked attribute inheriting outbound direction",
+      "schema: 1\nsystem: doors\ndirection: outbound\nattributes:\n" +
+      "  - {markspec: Title, external: summary, locked: true}\n",
+      "MSL-S002",
+      "doors.yaml: Attribute 'Title'",
+    ],
+    [
+      "incomplete overlay with a mismatched identity",
+      "schema: 1\nsystem: doors\nidentity: {external-id-scheme: jira}\n",
+      "MSL-S004",
+      "doors.yaml: system 'doors'",
+    ],
+  ]
+) {
   Deno.test(`lock: ${failure} error leaves the whole project unchanged with a cold Git profile (#873)`, async () => {
     const fixtureDir = await Deno.makeTempDir();
     try {
@@ -376,7 +433,9 @@ for (const failure of ["parse", "validation"]) {
         name: "profile",
         files: {
           "markspec.yaml":
-            'id: "@test/lock-profile"\nversion: 1.0.0\nprofile:\n  types: {}\n',
+            'id: "@test/lock-profile"\nversion: 1.0.0\nprofile:\n  sync:\n    - path: doors.yaml\n',
+          "doors.yaml":
+            "schema: 1\nsystem: doors\ndirection: inbound\nidentity: {external-id-scheme: doors}\n",
         },
         tag: "v1.0.0",
       });
@@ -385,10 +444,8 @@ for (const failure of ["parse", "validation"]) {
         ".markspec.yaml":
           `profiles:\n  - "git+${fixture.url}#${fixture.tag}"\n`,
         ".gitignore": "build/\n",
-        ".markspec/sync/jira.yaml": jiraMapping("summary"),
-        ".markspec/sync/doors.yaml": failure === "parse"
-          ? "schema: [\n"
-          : jiraMapping("summary").replaceAll("jira", "doors"),
+        ".markspec/sync/Jira.yaml": jiraMapping("summary"),
+        ".markspec/sync/doors.yaml": mapping,
         "req.md": "# Requirements\n",
       });
       try {
@@ -400,10 +457,8 @@ for (const failure of ["parse", "validation"]) {
         for (const args of [["lock"], ["lock", "--check"]]) {
           const result = await markspecInDir(run.dir, args, permissions);
           assertEquals(result.code, 1, result.stderr);
-          assertStringIncludes(
-            result.stderr,
-            failure === "parse" ? "MSL-S001" : "MSL-S020",
-          );
+          assertStringIncludes(result.stderr, code);
+          if (message) assertStringIncludes(result.stderr, message);
           assertEquals(result.stdout, "");
           const after = await snapshotTree(run.dir);
           assertEquals(
@@ -464,13 +519,18 @@ Deno.test("lock: a nested project uses the sync mappings of the enclosing projec
   }
 });
 
-Deno.test("lock: a nested project's own sync mapping replaces the enclosing one for the same system (#860)", async () => {
+Deno.test("lock: a nested project's sync overlay inherits rows for the same system (#1098)", async () => {
   const run = await markspecPersist(["lock"], {
     files: {
       "p/project.yaml": "name: parent\nversion: 0.1.0\n",
-      "p/.markspec/sync/jira.yaml": jiraMapping("summary"),
+      "p/.markspec/sync/jira.yaml": jiraMapping("summary").replace(
+        "    external: summary",
+        "    external: summary\n    locked: true",
+      ),
       "p/sub/project.yaml": "name: nested\nversion: 0.1.0\n",
-      "p/sub/.markspec/sync/jira.yaml": jiraMapping("title"),
+      "p/sub/.markspec/sync/jira.yaml":
+        "schema: 1\nsystem: jira\nattributes:\n" +
+        "  - {markspec: Labels, external: tags, locked: true}\n",
       "p/sub/a.md": entry("STK_0002", "B", "External-id: jira:ABC-1"),
     },
     cwd: "p/sub",
@@ -479,16 +539,15 @@ Deno.test("lock: a nested project's own sync mapping replaces the enclosing one 
     assertEquals(run.stderr.includes("MSL-S020"), false, run.stderr);
     assertEquals(run.stderr.includes("MSL-S021"), false, run.stderr);
     assertEquals(run.code, 0, run.stderr);
-    assertEquals(
-      await exists(join(run.dir, "p", "sub", "markspec.lock")),
-      true,
-    );
+    const lock = await Deno.readTextFile(join(run.dir, "p/sub/markspec.lock"));
+    assertStringIncludes(lock, 'Title = "sha256:');
+    assertStringIncludes(lock, 'Labels = "sha256:');
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }
 });
 
-Deno.test("lock: two mappings for one system in the same folder still conflict (#860)", async () => {
+Deno.test("lock: duplicate systems in one sync folder are rejected as MSL-S001 (#1098)", async () => {
   const run = await markspecPersist(["lock"], {
     files: {
       "project.yaml": "name: t\nversion: 0.1.0\n",
@@ -499,7 +558,9 @@ Deno.test("lock: two mappings for one system in the same folder still conflict (
   });
   try {
     assertEquals(run.code, 1, run.stderr);
-    assertStringIncludes(run.stderr, "MSL-S020");
+    assertStringIncludes(run.stderr, "error: MSL-S001:");
+    assertEquals(run.stderr.match(/MSL-S001/g)?.length, 1);
+    assertEquals(await exists(join(run.dir, "markspec.lock")), false);
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }
@@ -555,7 +616,7 @@ for (
   }
 }
 
-Deno.test("lock: three project levels inherit from the top and the deepest mapping wins (#873)", async () => {
+Deno.test("lock: the deepest sync layer overrides the inherited direction (#1098)", async () => {
   const run = await markspecPersist(["lock"], {
     files: {
       "p/project.yaml": "name: top\nversion: 0.1.0\n",
@@ -625,7 +686,7 @@ Deno.test("lock: reads a mapping in a non-project intermediate folder (#873)", a
 });
 
 for (const folder of ["p", "p/group"]) {
-  Deno.test(`sync log: nested project lists inherited systems from ${folder} and reads only its own log (#873)`, async () => {
+  Deno.test(`sync log: nested project reads its own log and skips the one in ${folder} (#873)`, async () => {
     const logEntry = {
       ts: "2026-11-01T10:00:00Z",
       op: "push",
@@ -655,7 +716,7 @@ for (const folder of ["p", "p/group"]) {
     try {
       assertEquals(run.code, 0, run.stderr);
       assertEquals(JSON.parse(run.stdout).entries, [logEntry]);
-      // A local override names the same system and must not duplicate its log.
+      // Adding a local mapping leaves the log listing unchanged.
       const localSync = join(run.dir, "p/group/sub/.markspec/sync");
       await Deno.writeTextFile(
         join(localSync, "jira.yaml"),
@@ -684,7 +745,7 @@ for (const folder of ["p", "p/group"]) {
   });
 }
 
-Deno.test("sync log: lists the union of parent doors and child jira systems (#873)", async () => {
+Deno.test("sync log: lists both logs stored in the nested project (#873)", async () => {
   const logEntry = {
     ts: "2026-11-01T10:00:00Z",
     op: "push",

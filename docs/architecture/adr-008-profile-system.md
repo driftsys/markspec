@@ -86,20 +86,19 @@ git+https://github.com/driftsys/markspec-profiles.git/iso-26262#iso-26262/v0.3.0
 
 Single-profile repos may tag with bare `v<semver>` and omit the subpath.
 
-**Git fetch mechanics.** The loader uses shallow + sparse checkout
-(`git clone --depth=1 --branch=<tag> --filter=blob:none --sparse --no-checkout`,
-then `git sparse-checkout set <subpath>`). Bandwidth is minimal (single commit,
-single blob); auth is inherited from the user's git configuration. The sparse
-clone holds only the requested subpath, so a relative `extends:` in a
-git-fetched manifest is resolved as a git specifier for the same repository and
-tag, with the path joined to the child's subpath; each parent tier gets its own
-cache entry. The parent is read at the child's tag, which under the per-profile
-tag convention is the commit of the child's release. A joined path that leaves
-the repository root is rejected (#1002). In an npm-fetched manifest, and in
-every manifest that it reaches by relative paths, a relative `extends:` resolves
-inside the unpacked package, and a path that leaves the package root is rejected
-(#1006): the cache holds only the requested package, so a parent in another
-package is extended with an `npm:` specifier.
+**Git fetch mechanics.** The loader clones one commit and uses the user's Git
+configuration for authentication. It uses sparse checkout when the specifier
+includes a subpath. For a profile at the repository root, checkout includes the
+full tree so the profile can deliver files from subdirectories. A relative
+`extends:` in a Git-fetched manifest resolves as a Git specifier for the same
+repository and tag, with the path joined to the child's subpath. Each parent
+tier gets its own cache entry. The parent is read at the child's tag, which
+under the per-profile tag convention is the commit of the child's release. A
+joined path that leaves the repository root is rejected (#1002). In an
+npm-fetched manifest, and in every manifest that it reaches by relative paths, a
+relative `extends:` resolves inside the unpacked package, and a path that leaves
+the package root is rejected (#1006): the cache holds only the requested
+package, so a parent in another package is extended with an `npm:` specifier.
 
 **npm vs jsr for profile YAML.** npm is selected over jsr for v1 because:
 
@@ -207,7 +206,7 @@ of either `identified` or `referenced`. The shape determines which per-shape
 scope its rules inherit from and which identity-value format its entries must
 carry (ULID or URI, per ADR-009 §2).
 
-**Fixed key set.** Inside `profile:` the recognized keys are:
+**Original key set.** This decision defined these keys under `profile:`.
 
 - Universal content: `required`, `attributes`, `labels`.
 - Shape scopes: `identified`, `referenced`.
@@ -215,7 +214,11 @@ carry (ULID or URI, per ADR-009 §2).
   `display-id-pattern:`, `required:`, `attributes:`, `traceability:`).
 - Document scope: `documents`.
 
-Any other top-level key under `profile:` is a validation error.
+The [profile manifest schema annex](../spec/model/annex-profile-schema.md) lists
+the current keys. They are `attributes:`, `labels:`, `colors:`, `conventions:`,
+`types:`, `documents:`, `delivers:`, `sync:`, `kinds:`, `prose:`, and
+`discipline-mode:`. Any other top-level key under `profile:` is a validation
+error.
 
 **Note — per-type attribute shortcuts are profile-specific.** The earlier
 `element.kinds:` and `test.levels:` shortcut syntax no longer exists; kinds and
@@ -348,14 +351,16 @@ inheritance path: **public profile → org → team → project**.
 
 **Merge semantics (per-field):**
 
-| Field category                                                              | Merge rule                                                                                                        |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| List-like additive (`required`, `attributes`, `labels`, `levels`, `kinds`)  | Union of all tiers. Declaring the same-named attribute in multiple tiers requires compatible definitions.         |
-| Constraint fields (`cardinality`, enum narrowing, `required` flag on attrs) | Child may tighten (narrow). Child may not relax. Relaxation is a validation error at profile load.                |
-| Traceability `target` matchers                                              | Child's target must be a subset of parent's target. Introducing a target not in the parent is a relaxation error. |
+| Field category                                                              | Merge rule                                                                                                            |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| List-like additive (`required`, `attributes`, `labels`, `levels`, `kinds`)  | Union of all tiers. Declaring the same-named attribute in multiple tiers requires compatible definitions.             |
+| Constraint fields (`cardinality`, enum narrowing, `required` flag on attrs) | Child may tighten (narrow). Child may not relax. Relaxation is a validation error at profile load.                    |
+| Traceability `target` matchers                                              | Child's target must be a subset of parent's target. Introducing a target not in the parent is a relaxation error.     |
+| Delivered sync mappings (`sync:`)                                           | Declarations accumulate across tiers. For the same system, a child tier can replace or drop inherited attribute rows. |
 
-**The rule of thumb:** _more specific tiers can add new constraints and tighten
-existing ones; they can never relax._
+More specific tiers can add constraints and tighten existing ones. The `sync:`
+mapping merge is an exception that lets a more specific tier replace or drop
+inherited rows.
 
 **Scope precedence within one profile** (unchanged by the chain):
 

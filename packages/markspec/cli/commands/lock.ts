@@ -4,7 +4,7 @@
  * `markspec lock` — generate or refresh `markspec.lock`.
  *
  * Flags:
- *   --check              CI mode: read-only, exit 1 on drift
+ *   --check              CI mode: never writes markspec.lock, exit 1 on drift
  *   --format json        Machine-readable output (default: human-readable)
  *   --update[=<id>]      Force re-resolve all upstreams, or one by id/slug
  */
@@ -15,17 +15,21 @@ import {
   checkDrift,
   compileAcquiredTree,
   defaultAppendFile,
+  type DeliveredSyncMapping,
   deriveUpstreamId,
   type Diagnostic,
+  type EffectiveProfile,
   ensureCacheGitignored,
   type GitIO,
-  loadProfileForCommand,
+  loadProfileSyncMappings,
   type Lockfile,
   LOCKFILE_SCHEMA_VERSION,
   type Mapping,
+  type MappingLayer,
+  mergeMappingLayers,
   parseLockfile,
   parseLsRemote,
-  parseMapping,
+  parseMappingLayer,
   type ProjectRootResolver,
   resolveProjectDependencies,
   resolveProjectReferences,
@@ -41,6 +45,7 @@ import {
   cliProjectRootResolver,
   collectProjectEntriesOrExit,
   denoDiscoveryIO,
+  loadActiveProfile,
   loadProjectConfigAt,
   projectCollectOptions,
   requireCwdProjectRoot,
@@ -203,7 +208,7 @@ interface LockOptions {
 
 export const lockCmd = new Command()
   .description("Generate or refresh markspec.lock")
-  .option("--check", "CI mode: read-only, exit 1 on drift")
+  .option("--check", "CI mode: never writes markspec.lock, exit 1 on drift")
   .option("--format <format:string>", "Output format: json")
   .option(
     "--update [id:string]",
@@ -213,6 +218,7 @@ export const lockCmd = new Command()
     await runLock(options);
   });
 
+/** Resolve and validate the inputs before checking or writing the lockfile. */
 async function runLock(options: LockOptions): Promise<void> {
   if (options.update !== undefined) {
     const target = typeof options.update === "string"
@@ -230,23 +236,30 @@ async function runLock(options: LockOptions): Promise<void> {
   // default config (no dependencies or references).
   const { config } = await loadProjectConfigAt(projectRoot);
 
-  // Reject invalid mappings before profile acquisition can populate its cache
-  // or append the cache exclusion to .gitignore, including under --check.
-  const { mappings, invalid } = await loadAllMappings(projectRoot, resolver);
-  if (invalid) Deno.exit(1);
-  const mappingDiags = validateMappings(mappings);
-  for (const d of mappingDiags) {
-    console.error(`${d.severity}: ${d.code}: ${d.message}`);
-  }
-  if (mappingDiags.some((d) => d.severity === "error")) {
-    Deno.exit(1);
-  }
+  // Reject project errors before profile acquisition can write its cache or
+  // .gitignore (#873). Check contradictions in explicit project fields even
+  // when a lower-priority profile layer must complete the mapping.
+  const folders = await loadFolderMappingLayers(projectRoot, resolver);
+  if (reportMappingDiagnostics(folders.diagnostics)) Deno.exit(1);
+  const projectMappings = mergeMappingLayers(folders.groups, {
+    deferIncomplete: true,
+  });
+  if (
+    reportMappingDiagnostics([
+      ...projectMappings.diagnostics.filter((d) => d.severity === "error"),
+      ...validateMappings(projectMappings.mappings),
+    ])
+  ) Deno.exit(1);
 
-  const profileResult = await loadProfileForCommand(
-    projectRoot,
-    readFileOrUndefined,
+  // Recheck with the profile layers before any lockfile write. Invalid
+  // mappings in a remote profile can only be detected after it is fetched.
+  const chain = await loadActiveProfile(projectRoot);
+  const { mappings, diagnostics } = await mergeProjectMappings(
+    folders.groups,
+    chain?.effective,
   );
-  const chain = profileResult.chain;
+  if (reportMappingDiagnostics(diagnostics)) Deno.exit(1);
+  if (reportMappingDiagnostics(validateMappings(mappings))) Deno.exit(1);
 
   // Only this project's files: nested projects have their own lockfile.
   const entries = await collectProjectEntriesOrExit(
@@ -475,85 +488,138 @@ async function isNonDirectory(path: string): Promise<boolean> {
   }
 }
 
-/**
- * Load the sync mappings (`.markspec/sync/*.yaml`) that apply to the project
- * at `root`. A nested project uses the mappings of the projects that enclose
- * it: the folders from the outermost project root down to `root` are read in
- * that order, and a mapping found in a deeper folder replaces a mapping with
- * the same `system` found in a higher folder. When the outermost root cannot
- * be determined or is not `root` or an ancestor of it, only `root` is read.
- * Missing sync directories are ignored. Other directory read errors (including
- * a `.markspec` that is a file) and file read errors are printed as MSL-S001
- * diagnostics naming the path. File parse diagnostics are printed to stderr
- * with the mapping file's path. Any read or parse failure marks the
- * result invalid, even if a deeper mapping replaces the file. `lock` and
- * `lock --check` stop before any writes; `compile --frozen` continues to its
- * drift check with the successfully loaded mappings.
- */
-async function loadAllMappings(
+/** Read and parse each folder as one layer group and collect diagnostics. */
+async function loadFolderMappingLayers(
   root: string,
   resolver?: ProjectRootResolver,
-): Promise<{ mappings: Mapping[]; invalid: boolean }> {
-  const folders = await syncMappingFolders(root, resolver);
-  let invalid = false;
-  let out: Mapping[] = [];
-  for (const folder of folders) {
+  sourceLabel: (path: string) => string = (path) => path,
+): Promise<{ groups: MappingLayer[][]; diagnostics: Diagnostic[] }> {
+  const groups: MappingLayer[][] = [];
+  const diagnostics: Diagnostic[] = [];
+  for (const folder of await syncMappingFolders(root, resolver)) {
     const dir = join(folder, ".markspec", "sync");
-    const found: Mapping[] = [];
+    const layers: MappingLayer[] = [];
+    groups.push(layers);
     let files: Deno.DirEntry[];
     try {
       files = await Array.fromAsync(Deno.readDir(dir));
     } catch (error) {
       // Windows reports NotFound, not NotADirectory, when `.markspec` is a
-      // file; only a missing `.markspec` folder may be skipped.
+      // file. Check both path components before treating the folder as absent.
       if (
         error instanceof Deno.errors.NotFound &&
-        !(await isNonDirectory(join(folder, ".markspec")))
+        !(await isNonDirectory(join(folder, ".markspec"))) &&
+        !(await isNonDirectory(dir))
       ) continue;
-      console.error(
-        `error: MSL-S001: Cannot read sync mappings at ${dir}: ${
+      diagnostics.push({
+        severity: "error",
+        code: "MSL-S001",
+        message: `Cannot read sync mappings: ${
           error instanceof Error ? error.message : String(error)
         }`,
-      );
-      invalid = true;
+        location: { file: sourceLabel(dir), line: 1, column: 1 },
+      });
       continue;
     }
-    for (const file of files) {
+    for (
+      const file of files.sort((a, b) =>
+        a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+      )
+    ) {
       if (!file.isFile || !file.name.endsWith(".yaml")) continue;
       const path = join(dir, file.name);
+      const source = sourceLabel(path);
       let yaml: string;
       try {
         yaml = await Deno.readTextFile(path);
       } catch (error) {
-        console.error(
-          `error: MSL-S001: Cannot read mapping.yaml at ${path}: ${
+        diagnostics.push({
+          severity: "error",
+          code: "MSL-S001",
+          message: `Cannot read mapping: ${
             error instanceof Error ? error.message : String(error)
           }`,
-        );
-        invalid = true;
+          location: { file: source, line: 1, column: 1 },
+        });
         continue;
       }
-      const result = parseMapping(yaml, path);
-      if (
-        !result.mapping ||
-        result.diagnostics.some((d) => d.severity === "error")
-      ) {
-        invalid = true;
-      } else {
-        found.push(result.mapping);
-      }
-      for (const diagnostic of result.diagnostics) {
-        console.error(
-          `${diagnostic.severity}: ${diagnostic.code}: ${path}: ${diagnostic.message}`,
-        );
-      }
+      const parsed = parseMappingLayer(yaml, source);
+      if (parsed.layer) layers.push(parsed.layer);
+      diagnostics.push(...parsed.diagnostics);
     }
-    // Replace only across folders: two files of one folder that declare the
-    // same system both stay, so validateMappings still reports them.
-    const systems = new Set(found.map((m) => m.system));
-    out = [...out.filter((m) => !systems.has(m.system)), ...found];
   }
-  return { mappings: out, invalid };
+  return { groups, diagnostics };
+}
+
+/** Print each mapping diagnostic once and report whether any are errors. */
+function reportMappingDiagnostics(diagnostics: readonly Diagnostic[]): boolean {
+  let invalid = false;
+  for (const { severity, code, location, message } of diagnostics) {
+    const path = location ? `${location.file}: ` : "";
+    console.error(`${severity}: ${code}: ${path}${message}`);
+    if (severity === "error") invalid = true;
+  }
+  return invalid;
+}
+
+/** Merge profile tiers before the already parsed folder layers. */
+async function mergeProjectMappings(
+  folderGroups: readonly (readonly MappingLayer[])[],
+  profile?: EffectiveProfile,
+  sourceLabel?: (mapping: DeliveredSyncMapping) => string,
+  deferIncomplete = false,
+): Promise<{ mappings: Mapping[]; diagnostics: Diagnostic[] }> {
+  const profileLayers = profile
+    ? await loadProfileSyncMappings(
+      profile,
+      readFileOrUndefined,
+      Deno.realPath,
+      sourceLabel,
+    )
+    : { groups: [], diagnostics: [] };
+  const { mappings, diagnostics } = mergeMappingLayers([
+    ...profileLayers.groups,
+    ...folderGroups,
+  ], { deferIncomplete });
+  return {
+    mappings,
+    diagnostics: [...profileLayers.diagnostics, ...diagnostics],
+  };
+}
+
+/**
+ * Load effective mappings for a project. Merge the profile tiers parent first,
+ * followed by the sync folders from the outermost project through `root`.
+ * Return read, parse and merge diagnostics for the calling command to report.
+ * When supplied, source labels follow each layer through the merge. Set
+ * `deferIncomplete` when the profile could not be read (cache miss): a folder
+ * layer that needs a profile base is then not reported as incomplete.
+ */
+async function loadAllMappings(
+  root: string,
+  resolver?: ProjectRootResolver,
+  profile?: EffectiveProfile,
+  sourceLabels?: {
+    folder: (path: string) => string;
+    profile: (mapping: DeliveredSyncMapping) => string;
+  },
+  deferIncomplete = false,
+): Promise<{ mappings: Mapping[]; diagnostics: Diagnostic[] }> {
+  const folders = await loadFolderMappingLayers(
+    root,
+    resolver,
+    sourceLabels?.folder,
+  );
+  const merged = await mergeProjectMappings(
+    folders.groups,
+    profile,
+    sourceLabels?.profile,
+    deferIncomplete,
+  );
+  return {
+    mappings: merged.mappings,
+    diagnostics: [...folders.diagnostics, ...merged.diagnostics],
+  };
 }
 
 /**
@@ -611,12 +677,14 @@ export async function defaultWriteFile(
 }
 
 // ---------------------------------------------------------------------------
-// Exported helpers — re-used by compile.ts --frozen path
+// Exported helpers for frozen compile, sync status and doctor
 // ---------------------------------------------------------------------------
 
 export {
   defaultFetchUrl,
   defaultReadFile,
   loadAllMappings,
+  loadFolderMappingLayers,
   readFileOrUndefined,
+  reportMappingDiagnostics,
 };

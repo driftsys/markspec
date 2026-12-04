@@ -23,14 +23,14 @@ a different product (Prompt-7 Context).
 
 ## 0. Terminology
 
-| Term                 | Meaning in this spec                                                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **external system**  | A requirements/ALM/PLM tool the project mirrors entries to/from (Jira, DOORS, Jama, Codebeamer, PLM, a ReqIF export).                      |
-| **connector**        | The per-system implementation (API calls, field maps, auth). **Out of scope here**; each connector is a separate ADR.                      |
-| **`External-id`**    | The core universal attribute binding an entry to its identifier(s) in external systems (core-data-model §1.4; value type `external-id`).   |
-| **mapping file**     | `.markspec/sync/<system>.yaml` — the project-authored schema binding MarkSpec attributes ↔ external fields (§3). The connector's contract. |
-| **locked attribute** | An attribute that, while the entry is bound to an external system, is owned upstream and read-only locally (§4).                           |
-| **sync log**         | `.markspec/sync/<system>/log.ndjson` — the append-only audit trail of sync operations (§7).                                                |
+| Term                 | Meaning in this spec                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **external system**  | A requirements/ALM/PLM tool the project mirrors entries to/from (Jira, DOORS, Jama, Codebeamer, PLM, a ReqIF export).                    |
+| **connector**        | The per-system implementation (API calls, field maps, auth). **Out of scope here**; each connector is a separate ADR.                    |
+| **`External-id`**    | The core universal attribute binding an entry to its identifier(s) in external systems (core-data-model §1.4; value type `external-id`). |
+| **mapping file**     | A YAML file that binds MarkSpec attributes to external fields. Profiles and projects can supply mapping files (§3).                      |
+| **locked attribute** | An attribute that, while the entry is bound to an external system, is owned upstream and read-only locally (§4).                         |
+| **sync log**         | `.markspec/sync/<system>/log.ndjson` — the append-only audit trail of sync operations (§7).                                              |
 
 ---
 
@@ -38,15 +38,15 @@ a different product (Prompt-7 Context).
 
 Per the Prompt-7 Context, the line is drawn hard:
 
-| **Core (this spec owns)**                 | **Connector (separate ADR per tool)**             |
-| ----------------------------------------- | ------------------------------------------------- |
-| `External-id` attribute semantics (§2)    | Every per-tool API call                           |
-| Sync directions & their model (§2.3)      | Every field-value transformation                  |
-| `mapping.yaml` **schema** (§3)            | The concrete field map _content_ for a given tool |
-| Locked-attribute inference & lint (§4)    | Authentication / credential flows                 |
-| Conflict-resolution **policy** model (§5) | The conflict UI                                   |
-| Cache **shape** & TTL semantics (§6)      | The wire protocol / pagination                    |
-| Audit-log **shape** (§7)                  | Rate limiting, retries, tool quirks               |
+| **Core (this spec owns)**                 | **Connector (separate ADR per tool)** |
+| ----------------------------------------- | ------------------------------------- |
+| `External-id` attribute semantics (§2)    | Every per-tool API call               |
+| Sync directions & their model (§2.3)      | Every field-value transformation      |
+| Mapping schema and layer merge (§3)       | Tool-specific field bindings          |
+| Locked-attribute inference & lint (§4)    | Authentication / credential flows     |
+| Conflict-resolution **policy** model (§5) | The conflict UI                       |
+| Cache **shape** & TTL semantics (§6)      | The wire protocol / pagination        |
+| Audit-log **shape** (§7)                  | Rate limiting, retries, tool quirks   |
 
 A proposal that adds tool-specific knowledge to this spec is rejected by
 construction. **Why a separate spec (anti-unification):** the sync log is
@@ -84,26 +84,29 @@ only this vocabulary.
 
 ### 2.3 Sync directions
 
-| Direction         | Meaning                                                                                | Locked attributes (§4)                         |
-| ----------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| **outbound**      | MarkSpec is source of truth; the external system mirrors it.                           | none (local is authoritative)                  |
-| **inbound**       | The external system is source of truth; entries are projected read-only into MarkSpec. | all mapped attributes                          |
-| **bidirectional** | Both author; conflicts possible and resolved per §5.                                   | per-attribute, declared in `mapping.yaml` (§3) |
+| Row direction     | Meaning                                                 | Lock inference (§4)                              |
+| ----------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| **outbound**      | The external system mirrors the MarkSpec value.         | The row contributes no lock.                     |
+| **inbound**       | MarkSpec mirrors the external value.                    | The row locks the attribute.                     |
+| **bidirectional** | Both systems can author the value. Conflicts follow §5. | The row locks the attribute when `locked: true`. |
 
-Direction is declared per system (and optionally per attribute) in the mapping
-file. Inbound entries carry `Origin: synthesized`-class provenance
-(core-data-model §1 / ADR-003 §Part 4). `fmt` uses this provenance only to
-derive a missing `Id:` from the `Source:` value, and only for an Authored entry
-with the literal value `Origin: synthesized` and a non-empty `Source:`; any
-other entry without an `Id:` gets a random ULID (core-data-model §3.5). It
-formats the body and trailer of an externally owned entry like any other entry
-(§11.3).
+Each row uses its declared direction or inherits the merged system direction. An
+outbound row contributes no lock even in an inbound mapping. Inbound entries
+carry `Origin: synthesized`-class provenance (core-data-model §1 / ADR-003 §Part
+4). `fmt` uses this provenance only to derive a missing `Id:` from the `Source:`
+value, and only for an Authored entry with the literal value
+`Origin: synthesized` and a non-empty `Source:`; any other entry without an
+`Id:` gets a random ULID (core-data-model §3.5). It formats the body and trailer
+of an externally owned entry like any other entry (§11.3).
 
 ## 3. Mapping file schema — `.markspec/sync/<system>.yaml`
 
-This spec defines the **schema**; a connector ADR supplies the values.
+A project supplies mapping files in `.markspec/sync/`. A profile supplies
+mapping files through `profile.sync:` in its manifest. Both use the same schema.
+The declared `system` identifies the mapping.
 
 ```yaml
+schema: 1
 system: jira                       # scheme used in External-id
 direction: bidirectional           # outbound | inbound | bidirectional (§2.3)
 identity:
@@ -138,11 +141,62 @@ schema, not the generator.)
 
 ### 3.2 Options analysis — mapping file format & location
 
-| Decision                                            | Alternative                       | Why rejected                                                                                                                                                                                                                                                               |
-| --------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| YAML at `.markspec/sync/<system>.yaml` (**chosen**) | A `sync:` block in `project.yaml` | Per-system files isolate blast radius, allow per-system git history/ownership, and keep `project.yaml` from becoming an n-system god-object. Mirrors `.markspec/sync/<system>/…` cache+log locality.                                                                       |
-| YAML (**chosen**)                                   | TOML / JSON                       | Authored by humans (and agents emitting human-reviewable config); YAML matches the profile-manifest authoring convention (profile-schema). Distinct from the lockfile (tool-written → TOML, lockfile §2.1) — different author, different choice, deliberately not unified. |
-| One file per system                                 | One file, all systems             | A multi-system god-file conflates security postures (one system's token-scoped fields beside another's) and update cadences — the same anti-unification logic as the four artifacts.                                                                                       |
+| Decision                                                                                               | Alternative                       | Why rejected                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| YAML files in `.markspec/sync/` for projects and declared in `profile.sync:` for profiles (**chosen**) | A `sync:` block in `project.yaml` | Separate files give each system its own version history and ownership. The project keeps its mapping files next to its per-system cache and log directories.                                                                                                               |
+| YAML (**chosen**)                                                                                      | TOML / JSON                       | Authored by humans (and agents emitting human-reviewable config); YAML matches the profile-manifest authoring convention (profile-schema). Distinct from the lockfile (tool-written → TOML, lockfile §2.1) — different author, different choice, deliberately not unified. |
+| One file per system in each source                                                                     | One file, all systems             | Systems can have different update schedules and access requirements.                                                                                                                                                                                                       |
+
+### 3.3 Layer precedence and merge
+
+MarkSpec merges files by their declared `system`. It applies layers in this
+order, from lowest to highest priority.
+
+1. The project's active profile chain, parent first.
+2. The enclosing project folders, from the outermost project root down toward
+   the current project root. This includes intermediate folders without a
+   project config.
+3. The current project's `.markspec/sync/` folder.
+
+Each folder and each profile tier may declare a system only once. Every layer
+requires `schema: 1` and a string `system`. The lowest layer also requires
+`direction` and `identity` with `external-id-scheme`. An overlay may omit fields
+it inherits.
+
+For `direction` and `identity`, the most specific supplied value wins. The same
+rule applies to `conflict.default` and `cache.ttl` independently. An empty
+`conflict` or `cache` object inherits the corresponding value. After merging, an
+unset `conflict.default` defaults to `manual` and an unset `cache.ttl` defaults
+to `15m`.
+
+Within each layer, rows with the same `markspec` name form a group and keep
+their file order. A group replaces all inherited rows of that name at the
+position of the first inherited row. New groups append in order of their first
+row in the layer. A row with `drop: true` contains only `markspec` and `drop`
+and removes the inherited group. MarkSpec applies drops before adding the groups
+from that layer, so supplying rows for a dropped name adds a new group at the
+end in the same order as other new groups. A drop that matches no inherited
+group produces `MSL-S007`.
+
+Each ordinary row requires `markspec` and `external`. A row without a direction
+takes the merged top-level direction. MarkSpec checks field shapes when it
+parses each file. After merging, it checks that the lowest layer supplies the
+required fields, that the effective identity matches the system, and that no
+retained row is both locked and outbound. These whole-mapping diagnostics point
+to the most specific layer's file.
+
+### 3.4 Mapping diagnostics
+
+| Code       | Severity | Meaning                                                                                                                                                                        |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MSL-S001` | error    | Unreadable project mapping file or directory, malformed YAML, unsupported schema, invalid field shape or drop row, duplicate system in one source, or incomplete lowest layer. |
+| `MSL-S002` | error    | A row has `locked: true` and an outbound direction.                                                                                                                            |
+| `MSL-S003` | error    | Unknown conflict policy.                                                                                                                                                       |
+| `MSL-S004` | error    | `system` differs from `identity.external-id-scheme`.                                                                                                                           |
+| `MSL-S005` | error    | Invalid `cache.ttl` duration.                                                                                                                                                  |
+| `MSL-S006` | error    | A profile mapping row names a MarkSpec attribute that is neither a core field nor declared by the effective profile. This includes drop rows.                                  |
+| `MSL-S007` | warning  | A drop row has no matching inherited group.                                                                                                                                    |
+| `MSL-S020` | error    | More than one effective system can write the same MarkSpec attribute locally (§9).                                                                                             |
 
 ## 4. Locked-attribute inference
 
@@ -151,9 +205,9 @@ When an entry is bound (`External-id`) under an inbound or per-attribute
 locally is a defect (the next sync overwrites the edit or creates a spurious
 conflict).
 
-- **Inference.** Locked set = (direction == inbound ⇒ all mapped attributes) ∪
-  (attributes with `locked: true`). Computed from `mapping.yaml` + the entry's
-  `External-id`; no per-tool knowledge.
+- **Inference.** For the system named by an entry's `External-id`, an effective
+  row locks its attribute if its direction is inbound or if its direction is
+  bidirectional and it has `locked: true`.
 - **The lockfile records which** (cross-ref: lockfile spec). `markspec
   lock`
   records, per bound entry, the locked-attribute set and the upstream value hash
@@ -172,14 +226,12 @@ A conflict is: local and upstream both changed a mapped attribute since
 `last_synced_at` (detected by comparing hashes against the lockfile's recorded
 upstream hash — §4 / lockfile spec §3, not by trusting timestamps).
 
-- **Policy is configurable; default is `manual`.** Vocabulary: `manual` (default
-  — record the conflict, change nothing, surface it), `local-wins` (keep local,
-  overwrite upstream on next push), `remote-wins` (accept upstream, discard
-  local edit). `newest-wins` is **deferred post-1.0** because no external system
-  clock can be trusted by default.
-- Per-direction sensible defaults apply when `conflict.default` is omitted:
-  `inbound` → `remote-wins`, `outbound` → `local-wins`, `bidirectional` →
-  `manual`.
+- **Conflict policies.** `manual` records and surfaces the conflict without
+  changing either value. `local-wins` keeps the local value and overwrites the
+  upstream value on the next push. `remote-wins` accepts the upstream value and
+  discards the local edit. MarkSpec rejects `newest-wins` with `MSL-S003`.
+- If no mapping layer supplies `conflict.default`, the policy is `manual` for
+  every direction.
 - `manual` writes a conflict record to the sync log (§7) and sets
   `sync.remote_state = conflict` (§2.2); never silently picks a side.
 - The **resolution UI is connector/tooling territory**; this spec fixes only the
@@ -234,22 +286,28 @@ All read-only. Work without a connector. `sync push` / `pull` / `resolve` /
 
 ## 9. Multi-system binding rules
 
-When an entry carries multiple `External-id:` values, the following rule is
-enforced at mapping load time:
+The cross-system check (`MSL-S020`) uses the effective mappings after merging.
+It checks the configured systems even when no entry binds to more than one
+system. `markspec lock` and `markspec lock --check` run the check in both
+validation passes, first on complete project-only mappings and then on the
+effective mappings including profile layers. Bare `markspec check` runs the
+check when the active profile delivers sync mappings. `markspec doctor` runs the
+check on the mappings it lists. `markspec sync status` and
+`markspec compile --frozen` skip this check.
 
-> **For each MarkSpec attribute on each entry, at most one system may write
-> locally to it.**
+> **At most one system may write each MarkSpec attribute locally.**
 
 "Writes locally" = `inbound` or `bidirectional` direction. Multiple `outbound`s
 targeting the same attribute are allowed (all push the same local value; nothing
 reads back). Violations → `MSL-S020`.
 
-| System A      | System B                           | Same attr | Verdict                                             |
-| ------------- | ---------------------------------- | --------- | --------------------------------------------------- |
-| outbound      | outbound                           | yes       | Allowed (multiple destinations)                     |
-| outbound      | inbound                            | yes       | Allowed (B writes locally, A pushes; deterministic) |
-| inbound       | inbound                            | yes       | **Rejected** (two local writers)                    |
-| bidirectional | inbound / bidirectional / outbound | yes       | **Rejected** (B's local write races A's)            |
+| System A      | System B                | Same attr | Verdict                                             |
+| ------------- | ----------------------- | --------- | --------------------------------------------------- |
+| outbound      | outbound                | yes       | Allowed (multiple destinations)                     |
+| outbound      | inbound                 | yes       | Allowed (B writes locally, A pushes; deterministic) |
+| inbound       | inbound                 | yes       | **Rejected** (two local writers)                    |
+| bidirectional | inbound / bidirectional | yes       | **Rejected** (two local writers)                    |
+| bidirectional | outbound                | yes       | Allowed (A writes locally, B pushes)                |
 
 ## 10. Versioning & compatibility
 
@@ -269,9 +327,10 @@ reads back). Violations → `MSL-S020`.
 
 1. **Locked-edit diagnostic code: new `MSL-S###` family.** Initial codes:
    `MSL-S010` (interactive warning) / `MSL-S011` (CI error). See ADR-012.
-2. **`newest-wins` clock trust: dropped from MVP.** Vocabulary is `manual` /
-   `local-wins` / `remote-wins`. Per-direction sensible defaults. Revisit
-   post-1.0.
+2. **Conflict policy.** Mapping files accept `manual`, `local-wins`, and
+   `remote-wins`. The default is `manual`. MarkSpec rejects `newest-wins` with
+   `MSL-S003` because external timestamps can be affected by clock skew and
+   batched updates.
 3. **Inbound entries + `fmt`: no special-casing.** Apart from the `Id:`
    derivation (§2.3), inbound entries get the same treatment as Authored
    entries, including the whole-document Markdown pass (ADR-029). `fmt` has one
@@ -287,8 +346,8 @@ reads back). Violations → `MSL-S020`.
    entries, not a sync exception (#992).
 4. **Log retention: tooling concern.** No `retention:` field in mapping schema;
    rely on logrotate / journald / cron. Revisit post-1.0.
-5. **Multi-system binding: at most one local writer per attribute.** Rejected at
-   mapping load via `MSL-S020`. See §9.
+5. **Multi-system binding: at most one local writer per attribute.** The
+   cross-system check reports `MSL-S020` on effective mappings. See §9.
 
 ## Annex — Cross-reference summary
 

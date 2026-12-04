@@ -194,17 +194,19 @@ recorded here on the same footing, not a new family:
 
 Individual codes shipped to `main`:
 
-| Code     | Severity       | Concern                                                              |
-| -------- | -------------- | -------------------------------------------------------------------- |
-| MSL-S001 | error          | Malformed mapping.yaml / unsupported schema / missing required field |
-| MSL-S002 | error          | `locked: true` + outbound direction contradiction                    |
-| MSL-S003 | error          | Unknown conflict policy (`newest-wins` removed pre-1.0)              |
-| MSL-S004 | error          | `system` ≠ `identity.external-id-scheme`                             |
-| MSL-S005 | error          | Unparseable `cache.ttl`                                              |
-| MSL-S010 | info / warning | Locked attribute edited locally (interactive)                        |
-| MSL-S011 | error          | Locked attribute edited locally (CI)                                 |
-| MSL-S020 | error          | Multi-system local-write conflict on same attribute                  |
-| MSL-S021 | error          | External-id scheme has no matching mapping.yaml                      |
+| Code     | Severity       | Concern                                                                                                                                                          |
+| -------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MSL-S001 | error          | Unreadable project mapping path, malformed YAML, unsupported schema, invalid field shape or drop row, duplicate system in one source, or incomplete lowest layer |
+| MSL-S002 | error          | `locked: true` + outbound direction contradiction                                                                                                                |
+| MSL-S003 | error          | Unknown conflict policy (`newest-wins` removed pre-1.0)                                                                                                          |
+| MSL-S004 | error          | `system` ≠ `identity.external-id-scheme`                                                                                                                         |
+| MSL-S005 | error          | Unparseable `cache.ttl`                                                                                                                                          |
+| MSL-S006 | error          | Profile mapping row names an attribute outside the core and the effective profile                                                                                |
+| MSL-S007 | warning        | Drop row has no matching inherited group                                                                                                                         |
+| MSL-S010 | info / warning | Locked attribute edited locally (interactive)                                                                                                                    |
+| MSL-S011 | error          | Locked attribute edited locally (CI)                                                                                                                             |
+| MSL-S020 | error          | More than one effective system can write the same MarkSpec attribute locally                                                                                     |
+| MSL-S021 | error          | External-id scheme has no matching mapping.yaml                                                                                                                  |
 
 ## Amendment (ADR-027): MSL-F formatting-drift family
 

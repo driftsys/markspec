@@ -2,10 +2,9 @@
  * @module core/sync/locked_attributes
  *
  * Infers which MarkSpec attributes are upstream-owned (locally read-only)
- * for a single mapping. Reads only per-attribute direction + locked
- * fields — the top-level system direction has already been baked into
- * every per-attribute direction at parse time (see `parseMapping`), so
- * this function does not need to consult it.
+ * for a single mapping. The merge assigns the effective top-level direction
+ * to each row that omits its direction. Lock inference uses each row's
+ * resulting direction and `locked` flag.
  *
  * Locking rule:
  *   - Per-attribute direction `outbound` → never locked

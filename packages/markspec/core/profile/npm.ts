@@ -7,6 +7,7 @@
  */
 
 import { join } from "@std/path";
+import { format, tryParse } from "@std/semver";
 import type { Diagnostic, ProfileSpecifier } from "../model/mod.ts";
 import type { ResolvedProfileSource } from "./resolver.ts";
 
@@ -26,6 +27,8 @@ export interface ResolveNpmOptions {
   readonly readFile: (path: string) => Promise<string | undefined>;
   /** Pre-resolved version for cache lookup (testing only). */
   readonly resolvedVersion?: string;
+  /** Read an exact version from the cache without invoking npm or writing. */
+  readonly cacheOnly?: boolean;
   /** Injectable temp dir creator — defaults to `Deno.makeTempDir`. */
   readonly makeTempDir?: () => Promise<string>;
   /** Injectable temp dir remover — defaults to `Deno.remove`. */
@@ -93,12 +96,15 @@ export async function resolveNpmSpecifier(
     : specifier.name;
   const pkgWithRange = `${pkgName}@${specifier.range}`;
 
-  // Cache hit — if we know the version, check for cached manifest.
-  if (opts.resolvedVersion) {
+  // The cache is keyed by resolved version. An npm range or dist-tag
+  // has no cached resolution to look up.
+  const pinned = opts.cacheOnly ? tryParse(specifier.range) : undefined;
+  const versionToRead = opts.resolvedVersion ?? (pinned && format(pinned));
+  if (versionToRead) {
     const cachedDir = npmCacheDir(
       opts.cacheRoot,
       specifier,
-      opts.resolvedVersion,
+      versionToRead,
     );
     const cachedManifest = join(cachedDir, "markspec.yaml");
     const cached = await opts.readFile(cachedManifest);
@@ -110,6 +116,7 @@ export async function resolveNpmSpecifier(
       };
     }
   }
+  if (opts.cacheOnly) return null;
 
   // Run npm pack to download the tarball.
   let tmpDir: string | undefined;

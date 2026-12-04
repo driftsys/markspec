@@ -48,6 +48,7 @@ function profileWith(name: string, extendsCore: string): EffectiveProfile {
     types: new Map([[name, typeDef]]),
     documents: { types: new Map(), frontMatter: new Map() },
     delivers: [],
+    sync: [],
     kinds: new Map(),
     prose: {
       lexicons: {
