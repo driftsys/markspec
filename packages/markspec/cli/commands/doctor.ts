@@ -5,7 +5,7 @@
  */
 
 import { Command } from "@cliffy/command";
-import { relative } from "@std/path";
+import { isAbsolute, relative, SEPARATOR } from "@std/path";
 import {
   detectOfflineEdgeDrift,
   type Diagnostic,
@@ -33,19 +33,13 @@ export const doctorCmd = new Command()
     default: "text",
   })
   .action(async (options: { format?: string }) => {
-    // compileProject() loads config + profile chain and compiles the
-    // given paths. We pass `[]` because doctor currently only needs the
-    // resolved profile + a per-discipline tally of any entries the
-    // helper happens to surface (none, for an empty path list). When a
-    // future iteration adds project-wide discovery, the second value
-    // becomes meaningful for real-world projects.
-    // No project files are compiled here, so target resolution is partial.
-    const { result, chain } = await compileProject([], { projectWide: false });
-    // requireProjectConfig is invoked twice (once via compileProject,
-    // once here) so doctor can report `config.name` + `projectRoot`
-    // without refactoring the shared helper's return shape. Both reads
-    // are fast and idempotent.
-    const { config, projectRoot } = await requireProjectConfig();
+    const { projectRoot } = await requireProjectConfig();
+    // Resolve default allocation targets across the whole project.
+    const { result, chain, config } = await compileProject([projectRoot], {
+      projectRoot,
+      projectWide: true,
+      printDiagnostics: false,
+    });
 
     // Read markspec.lock once — its floor feeds the toolchain-skew check
     // (slice F) and its generated-cache feeds the lockfile edge-drift check
@@ -90,8 +84,7 @@ export const doctorCmd = new Command()
     // Lockfile edge-drift (#658): surface the same offline drift `check`'s
     // MSL-L212 gate errors on, but as a non-blocking warning — the proactive
     // onramp so a post-upgrade `check` isn't a surprise red build. Only runs
-    // when a parseable lockfile exists; the project walk is skipped otherwise
-    // so doctor stays fast when there is nothing to compare against.
+    // when a parseable lockfile exists.
     let edgeDrift = false;
     let lockedEdges = 0;
     let currentEdges = 0;
@@ -177,9 +170,7 @@ export const doctorCmd = new Command()
         message: location ? `${location.file}: ${message}` : message,
       }));
 
-    // Group entries by derivedDiscipline (Slice 1 field). Falls back to
-    // "system" when the compiler hasn't classified the entry (pre-Phase-4
-    // or no profile loaded).
+    // Count compiled entries by discipline, with "system" as the fallback.
     const counts: Record<string, number> = {};
     if (effective) {
       for (const e of result.entries.values()) {
@@ -218,9 +209,23 @@ export const doctorCmd = new Command()
         });
       }
     }
+    const defaultIssues = result.defaultDiagnostics.map(
+      ({ severity, code, location, message }) => {
+        if (!location) return { severity, code, message };
+        const { file } = location;
+        const path = isAbsolute(file) ? relative(projectRoot, file) : file;
+        const outside = isAbsolute(path) || path === ".." ||
+          path.startsWith(`..${SEPARATOR}`);
+        return {
+          severity,
+          code,
+          message: `${outside ? file : path}: ${message}`,
+        };
+      },
+    );
     // Include these issues in the JSON diagnostics array. The text report
     // prints each issue under its corresponding section.
-    diagnostics.push(...corpusIssues, ...mappingIssues);
+    diagnostics.push(...corpusIssues, ...mappingIssues, ...defaultIssues);
 
     if (options.format === "json") {
       const output: Record<string, unknown> = {
@@ -245,6 +250,7 @@ export const doctorCmd = new Command()
           }
           : null,
         diagnostics,
+        defaults: { issues: defaultIssues.length },
         syncMappings,
         toolchain: {
           cliVersion: VERSION,
@@ -314,6 +320,13 @@ export const doctorCmd = new Command()
           .map(([k, v]) => `${k}: ${v}`)
           .join(", ");
         console.error(`Entries by discipline: ${countsLine || "(none)"}`);
+      }
+      const defaultStatus = defaultIssues.length === 0
+        ? "ok"
+        : `${defaultIssues.length} issue(s)`;
+      console.error(`Default attributes: ${defaultStatus}`);
+      for (const { severity, code, message } of defaultIssues) {
+        console.error(`  ${severity}[${code}]: ${message}`);
       }
       if (effective && effective.delivers.length > 0) {
         console.error(

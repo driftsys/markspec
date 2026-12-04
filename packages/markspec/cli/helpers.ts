@@ -376,6 +376,8 @@ export async function compileProject(
     withContributors?: boolean;
     /** Skip entry defaults when compiling for ID allocation. */
     applyDefaults?: boolean;
+    /** Print the compiler's diagnostics to stderr. Defaults to true. */
+    printDiagnostics?: boolean;
     /**
      * The project root to compile against. Omitted: the `project.yaml`
      * found from the current directory, which must exist. A string: that
@@ -402,11 +404,12 @@ export async function compileProject(
   const configResult = opts.projectRoot === undefined
     ? await requireProjectConfig()
     : await loadProjectConfigAt(opts.projectRoot);
-  const files = await expandPathArguments(paths, configResult.projectRoot);
   const projectRoot = configResult.projectRoot;
+  // Report profile configuration diagnostics before discovery reads excludes.
   const chain = projectRoot !== undefined
     ? await loadActiveProfile(projectRoot)
     : null;
+  const files = await expandPathArguments(paths, projectRoot);
   const {
     compile,
     deriveUpstreamId,
@@ -486,18 +489,27 @@ export async function compileProject(
     corpusEntries: [...corpus.entries, ...upstreams.entries],
   });
 
-  for (const diag of result.diagnostics) {
-    console.error(
-      `${diag.severity}[${diag.code}]: ${
-        renderDiagnosticLocation(diag, corpusIndex)
-      } ${diag.message}`,
-    );
+  if (opts.printDiagnostics !== false) {
+    for (const diag of result.diagnostics) {
+      console.error(
+        `${diag.severity}[${diag.code}]: ${
+          renderDiagnosticLocation(diag, corpusIndex)
+        } ${diag.message}`,
+      );
+    }
   }
 
   // A path that could not be read ends the command: a command that reads
   // fewer files than it was given, such as `next-id`, would otherwise give
   // an answer based on partial input.
-  if (hasUnreadablePath(result.diagnostics)) Deno.exit(1);
+  if (hasUnreadablePath(result.diagnostics)) {
+    if (opts.printDiagnostics === false) {
+      for (const { message } of result.diagnostics.filter(isUnreadablePath)) {
+        console.error(`error: ${message}`);
+      }
+    }
+    Deno.exit(1);
+  }
 
   // Merge the corpus-load and upstream-load diagnostics into the returned
   // result so serialized artifacts (`export`/`compile --format json`)
@@ -507,8 +519,7 @@ export async function compileProject(
   // reach here: error-severity ones already exited above; upstream
   // diagnostics reach here regardless of severity (soft-fail). Prepended so
   // they read as load-time findings, ahead of the compiler's own
-  // diagnostics. All three sets were already printed to stderr above, so
-  // this changes serialization only, never the console.
+  // diagnostics. The printDiagnostics option only controls stderr output.
   const merged: CompileResult = {
     ...result,
     diagnostics: [
@@ -534,9 +545,13 @@ export async function compileProject(
 export function hasUnreadablePath(
   diagnostics: readonly { code: string; severity: string }[],
 ): boolean {
-  return diagnostics.some((d) =>
-    d.code === "MSL-E000" && d.severity === "error"
-  );
+  return diagnostics.some(isUnreadablePath);
+}
+
+function isUnreadablePath(
+  { code, severity }: { code: string; severity: string },
+): boolean {
+  return code === "MSL-E000" && severity === "error";
 }
 
 /**
