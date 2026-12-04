@@ -88,9 +88,10 @@ a server-side timeout would add code for a case that has not occurred.
 Each `Project` retains its discovered root. Compilation rereads `project.yaml`
 and the tool config in `.markspec.yaml`, and reloads the profile chain when its
 inputs change or a forced refresh is requested. `Project` getters expose the
-current config and profile to tools and resources and reflect reloaded values
-after a successful compile. Section 7 describes how `McpWorkspace` holds one
-`Project` per discovered root and updates the set on `markspec_refresh`.
+current config and profile to tools and resources. A config and profile that
+load without error are published before the compile and kept when the compile
+fails. Section 7 describes how `McpWorkspace` holds one `Project` per discovered
+root and updates the set on `markspec_refresh`.
 
 ### 3. MCP `roots` is not used
 
@@ -226,9 +227,10 @@ This supersedes the earlier decision to skip downward search (follow-up #645).
 - `Project` retains its discovered root. The creation, deletion, or change in
   modification time of `.markspec.yaml` or a profile manifest invalidates its
   cached graph. The next compile reloads the project config and profile chain.
-  Once the compile succeeds, `Project` exposes the new config and profile to
-  tools and resources. A thrown reload error keeps the previous profile and the
-  next compile retries the reload.
+  When they load without error, `Project` exposes the new config and profile to
+  tools and resources before the compile runs, and keeps them when the compile
+  fails. A thrown reload error keeps the previous profile and the next compile
+  retries the reload.
 - A `.markspec.yaml`-only candidate (`markspecDetected = true`, no
   `project.yaml` anywhere upward) resolves `projectRoot` to the directory
   containing `.markspec.yaml` (#647, fixed). Compile-backed tools work fully for
