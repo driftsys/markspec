@@ -273,3 +273,12 @@ etc.) are errors with auto-fix to remove."
 - **Summary / introduction extraction** — whether tooling should synthesize
   `description` / `summary` from the first body paragraph at build time (for SSG
   consumption), without that being a front-matter field.
+
+## Amendment (#1097)
+
+Front-matter `labels:` now labels both the document and every authored entry in
+the file. It is shorthand for the entry default `default-attributes.Labels`.
+Setting both forms in one block reports `MSL-A065` and omits the file's entry
+label default. The core front-matter key table gains `default-attributes:`, a
+mapping from entry attribute keys to strings or lists of strings. See
+[ADR-039](adr-039-default-attributes.md) for precedence and merge rules.

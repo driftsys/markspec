@@ -116,6 +116,132 @@ profile:
   assertEquals(result.diagnostics[0].code, "PROFILE-LOAD-003");
 });
 
+Deno.test("parseManifest: normalizes profile-level and type-level defaults", () => {
+  const { manifest, diagnostics } = parseManifest(`
+id: "@acme/defaults"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [draft, reviewed]
+      default: draft
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Status
+          type: enum
+          values: [draft, reviewed]
+          default: reviewed
+        - name: Labels
+          type: tag-list
+          cardinality: 0..2
+          default: [one, two]
+`);
+  assertEquals(diagnostics, []);
+  assertEquals(manifest?.universalAttributes[0].default, ["draft"]);
+  const attrs = manifest?.types.get("requirement")?.attributes;
+  assertEquals(attrs?.map((attr) => attr.default), [["reviewed"], [
+    "one",
+    "two",
+  ]]);
+});
+
+Deno.test("parseManifest: rejects defaults that do not fit their attribute declarations", () => {
+  const file = "/profile/markspec.yaml";
+  for (
+    const [declaration, detail] of [
+      ["type: integer\n      default: many", "not a valid integer"],
+      [
+        "type: enum\n      values: [draft]\n      default: reviewed",
+        "declared enum",
+      ],
+      ["type: tag-list\n      default: [valid, 'two words']", "tag"],
+      [
+        "type: tag-list\n      cardinality: 0..2\n      default: [one, two, three]",
+        "max",
+      ],
+      ["type: text\n      default: [one]", "single-value"],
+      ["type: text\n      default: []", "single-value"],
+      ["type: text\n      default: null", "string or a list of strings"],
+      [
+        "type: tag-list\n      default: [one, 2]",
+        "string or a list of strings",
+      ],
+    ]
+  ) {
+    const { manifest, diagnostics } = parseManifest(
+      `
+id: "@acme/defaults"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Example
+      ${declaration}
+`,
+      file,
+    );
+    assertEquals(manifest, null, declaration);
+    assertEquals(
+      diagnostics.map(({ code, severity, location }) => ({
+        code,
+        severity,
+        location,
+      })),
+      [{
+        code: "PROFILE-DEFAULT-001",
+        severity: "error",
+        location: { file, line: 1, column: 1 },
+      }],
+      declaration,
+    );
+    assertStringIncludes(diagnostics[0].message, "Example");
+    assertStringIncludes(diagnostics[0].message, detail);
+  }
+});
+
+Deno.test("parseManifest: checks a type-level default against its own declaration", () => {
+  const { manifest, diagnostics } = parseManifest(`
+id: "@acme/defaults"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [draft, reviewed]
+      default: draft
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Status
+          type: enum
+          values: [reviewed]
+          default: draft
+`);
+  assertEquals(manifest, null);
+  assertEquals(diagnostics.map((d) => d.code), ["PROFILE-DEFAULT-001"]);
+});
+
+Deno.test("parseManifest: an ID default may carry a bracket locator", () => {
+  const { manifest, diagnostics } = parseManifest(`
+id: "@acme/defaults"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Example
+      type: id
+      default: "REQ_0001 [Example scenario]"
+`);
+  assertEquals(diagnostics, []);
+  assertEquals(manifest?.universalAttributes[0].default, [
+    "REQ_0001 [Example scenario]",
+  ]);
+});
+
 Deno.test("parseManifest: enum attribute without values errors", () => {
   const result = parseManifest(`
 id: "@acme/x"

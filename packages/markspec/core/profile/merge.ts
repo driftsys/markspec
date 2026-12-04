@@ -33,6 +33,11 @@ import type {
   TypeDef,
 } from "../model/mod.ts";
 import { resolveDisciplineMode } from "./discipline_mode.ts";
+import {
+  defaultLabelVocabulary,
+  forbiddenDefaultKeys,
+} from "../model/default_attributes.ts";
+import { validateDefaultValues } from "../util/value_types.ts";
 
 /** Result of merging a {@linkcode ProfileChain}. */
 export interface MergeResult {
@@ -117,11 +122,20 @@ export function mergeChain(chain: ProfileChain): MergeResult {
     tiers[tiers.length - 1].sourcePath,
   );
 
+  const sourcePaths = new Map(tiers.map((tier) => [tier.id, tier.sourcePath]));
+  validateMergedDefaults(
+    effective,
+    diagnostics,
+    sourcePaths,
+    tiers[tiers.length - 1].sourcePath,
+  );
+
   // ADR-017 Slice 5: resolve disciplineMode AFTER the full chain has folded
   // so inference sees the final type graph. The accumulator `declaredMode`
   // (set above) carries the LWW-declared value across tiers.
   effective = {
     ...effective,
+    sourcePaths,
     disciplineMode: resolveDisciplineMode(effective, declaredMode),
   };
 
@@ -130,6 +144,74 @@ export function mergeChain(chain: ProfileChain): MergeResult {
   return hasError
     ? { effective: null, diagnostics }
     : { effective, diagnostics };
+}
+
+/** Check defaults after all declaration constraints have been merged. */
+function validateMergedDefaults(
+  effective: EffectiveProfile,
+  diagnostics: Diagnostic[],
+  sourcePaths: ReadonlyMap<ProfileId, string>,
+  fallbackFile: string,
+): void {
+  const scopes = [
+    { name: "profile", attributes: effective.attributes },
+    ...[...effective.types].map(([name, { value }]) => ({
+      name: `type '${name}'`,
+      attributes: value.attributes,
+    })),
+  ];
+  const forbidden = forbiddenDefaultKeys(effective);
+  const labels = defaultLabelVocabulary(effective);
+  const invalidDefaults = new Set<ProvenancedMapEntry<AttrDecl>>();
+  function defaultLocation(declaration: ProvenancedMapEntry<AttrDecl>) {
+    const origin = declaration.value.defaultOrigin ?? declaration.origin;
+    return {
+      file: sourcePaths.get(origin) ?? fallbackFile,
+      line: 1,
+      column: 1,
+    };
+  }
+  for (const { name, attributes } of scopes) {
+    for (const [key, attr] of attributes) {
+      const declaration = attr.value.default === undefined
+        ? effective.attributes.get(key)
+        : attr;
+      const defaults = declaration?.value.default;
+      if (
+        !declaration || defaults === undefined ||
+        invalidDefaults.has(declaration)
+      ) {
+        continue;
+      }
+      const detail = forbidden.has(key)
+        ? "this attribute cannot have a default"
+        : validateDefaultValues(defaults, attr.value);
+      if (detail === null) continue;
+      invalidDefaults.add(declaration);
+      diagnostics.push({
+        code: "PROFILE-DEFAULT-001",
+        severity: "error",
+        message: `${name}/${key}: invalid default after merging: ${detail}`,
+        location: defaultLocation(declaration),
+      });
+    }
+  }
+  if (labels.size === 0) return;
+  for (const { name, attributes } of scopes) {
+    const declaration = attributes.get("Labels");
+    if (!declaration || invalidDefaults.has(declaration)) continue;
+    const unknown = declaration.value.default?.find((value) =>
+      !labels.has(value)
+    );
+    if (unknown === undefined) continue;
+    diagnostics.push({
+      code: "MSL-A063",
+      severity: "warning",
+      message:
+        `${name}/Labels: default label '${unknown}' is not declared in the profile`,
+      location: defaultLocation(declaration),
+    });
+  }
 }
 
 /**
@@ -481,6 +563,10 @@ function tightenAttr(
     required: parent.required || child.required,
     cardinality: child.cardinality,
     values: parent.type === "enum" ? child.values : parent.values,
+    default: child.default ?? parent.default,
+    ...(child.default === undefined && parent.default !== undefined
+      ? { defaultOrigin: parent.defaultOrigin ?? existing.origin }
+      : {}),
     inverse: child.inverse ?? parent.inverse,
     description: child.description !== undefined
       ? child.description

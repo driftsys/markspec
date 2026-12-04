@@ -44,6 +44,52 @@ Deno.test("parseMarkspecYaml: empty file produces empty config", () => {
   const result = parseMarkspecYaml("", "/project/.markspec.yaml");
   assertEquals(result.diagnostics, []);
   assertEquals(result.config?.profiles, []);
+  assertEquals(result.config?.defaultAttributes, new Map());
+});
+
+Deno.test("parseMarkspecYaml: preserves the shape of default attribute values", () => {
+  const result = parseMarkspecYaml(
+    "default-attributes:\n  Unknown: draft\n  Labels: [one, two]\n",
+    "/project/.markspec.yaml",
+  );
+  assertEquals(result.diagnostics, []);
+  assertEquals(
+    result.config?.defaultAttributes,
+    new Map<string, string | readonly string[]>([["Unknown", "draft"], [
+      "Labels",
+      ["one", "two"],
+    ]]),
+  );
+});
+
+Deno.test("parseMarkspecYaml: reports malformed default attributes at line 1", () => {
+  const file = "/project/.markspec.yaml";
+  for (
+    const value of [
+      "null",
+      "draft",
+      "[draft]",
+      "!!timestamp 2026-12-03",
+      "{Status: 42}",
+      "{Labels: [one, false]}",
+    ]
+  ) {
+    const result = parseMarkspecYaml(`default-attributes: ${value}\n`, file);
+    assertEquals(result.config, null, value);
+    assertEquals(
+      result.diagnostics.map(({ code, severity, location }) => ({
+        code,
+        severity,
+        location,
+      })),
+      [{
+        code: "MARKSPEC-YAML-003",
+        severity: "error",
+        location: { file, line: 1, column: 1 },
+      }],
+      value,
+    );
+  }
 });
 
 Deno.test("parseMarkspecYaml: single local profile parsed", () => {
@@ -443,7 +489,24 @@ Deno.test("loadToolConfig: defaults when .markspec.yaml is absent", async () => 
     () => Promise.resolve(undefined),
   );
   assertEquals(result.config, DEFAULT_TOOL_CONFIG);
+  assertEquals(result.config.defaultAttributes, new Map());
   assertEquals(result.diagnostics, []);
+});
+
+Deno.test("loadToolConfig: exposes default attributes from .markspec.yaml", async () => {
+  const project = resolve("/proj");
+  const { config, diagnostics } = await loadToolConfig(
+    project,
+    mockReadFile({
+      [join(project, MARKSPEC_YAML_FILENAME)]:
+        "default-attributes:\n  Allocated-to: SWC_X\n",
+    }),
+  );
+  assertEquals(diagnostics, []);
+  assertEquals(
+    config.defaultAttributes,
+    new Map([["Allocated-to", "SWC_X"]]),
+  );
 });
 
 Deno.test("loadToolConfig: reads exclude + captionConventions", async () => {
@@ -477,4 +540,11 @@ Deno.test("loadToolConfig: malformed .markspec.yaml yields defaults + error diag
     result.diagnostics.some((d) => d.severity === "error"),
     true,
   );
+});
+
+Deno.test("parseMarkspecYaml: empty files get independent default attribute maps", () => {
+  const first = parseMarkspecYaml("", ".markspec.yaml").config;
+  const second = parseMarkspecYaml("", ".markspec.yaml").config;
+  assertEquals(first?.defaultAttributes === second?.defaultAttributes, false);
+  assertEquals(first?.defaultAttributes, new Map());
 });

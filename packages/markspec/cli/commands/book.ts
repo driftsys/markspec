@@ -12,6 +12,7 @@ import {
   loadActiveProfile,
   makeGitFile,
   notImplemented,
+  readFile,
   requireProjectConfig,
 } from "../helpers.ts";
 
@@ -44,7 +45,9 @@ export const bookCmd = new Command()
     const { parseSummary, buildBook, slugForChapterPath } = await import(
       "../../book/mod.ts"
     );
-    const { compile, isWithin } = await import("../../core/mod.ts");
+    const { compile, isWithin, loadToolConfig, MARKSPEC_YAML_FILENAME } =
+      await import("../../core/mod.ts");
+    const { config: toolConfig } = await loadToolConfig(projectRoot, readFile);
 
     const structure = parseSummary(summaryMd);
 
@@ -65,6 +68,14 @@ export const bookCmd = new Command()
     const compiled = await compile([...files.keys()], {
       readFile: (p) => Deno.readTextFile(p),
       profile: bookChain?.effective ?? undefined,
+      defaults: {
+        projectRoot,
+        sourceDirectory: Deno.cwd(),
+        project: {
+          file: join(projectRoot, MARKSPEC_YAML_FILENAME),
+          values: toolConfig.defaultAttributes,
+        },
+      },
       statFile: (p) =>
         Deno.stat(p).then((s) => ({ mtime: s.mtime })).catch(() => undefined),
       gitFile: makeGitFile(false),

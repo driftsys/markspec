@@ -64,11 +64,11 @@ current display ID. Display IDs are never rewritten to ULID.
 
 ### D3 — Value-format gate is permissive; existence is the gate
 
-The `id` and `id-list` value types (`core/validator/value_types.ts`) accept a
-26-char ULID, a scheme-qualified URI, or a display-ID-shaped slug
-(`DISPLAY_ID_RE`, defined in `core/model/mod.ts`). Format rejection (`MSL-A004`)
-no longer fires for a well-formed display ID. The existence check (`MSL-L006`)
-is the real gate — it catches typos the format check could not.
+The `id` and `id-list` value types (`core/util/value_types.ts`) accept a 26-char
+ULID, a scheme-qualified URI, or a display-ID-shaped slug (`DISPLAY_ID_RE`,
+defined in `core/model/mod.ts`). Format rejection (`MSL-A004`) no longer fires
+for a well-formed display ID. The existence check (`MSL-L006`) is the real gate
+— it catches typos the format check could not.
 
 `DISPLAY_ID_RE` is `/^[A-Za-z]([A-Za-z0-9._/-]*[A-Za-z0-9])?$/`, mirroring the
 parser's slug grammar (`core/parser/markdown.ts`). One regex, one definition —
@@ -281,9 +281,8 @@ semantics. Specifically:
 - [ADR-025](./adr-025-counter-less-display-id-pattern.md) — `DISPLAY_ID_RE` in
   `core/model/mod.ts` is shared between this ADR's value-type gate and the
   counter-less pattern classifier.
-- As-built: `core/model/mod.ts` (`DISPLAY_ID_RE`),
-  `core/validator/value_types.ts`, `core/validator/traceability.ts` +
-  `pipeline.ts`, `core/lock/model.ts` (`LockEdge`), `core/lock/resolve.ts`
-  (`extractEdgeLedger`), `core/lock/serializer.ts` + `parser.ts`,
-  `core/refs/mod.ts` (`buildRefIndex`, `canonicalizeRefs`),
-  `cli/commands/fmt.ts`.
+- As-built: `core/model/mod.ts` (`DISPLAY_ID_RE`), `core/util/value_types.ts`,
+  `core/validator/traceability.ts` + `pipeline.ts`, `core/lock/model.ts`
+  (`LockEdge`), `core/lock/resolve.ts` (`extractEdgeLedger`),
+  `core/lock/serializer.ts` + `parser.ts`, `core/refs/mod.ts` (`buildRefIndex`,
+  `canonicalizeRefs`), `cli/commands/fmt.ts`.

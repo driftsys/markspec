@@ -17,6 +17,7 @@ import {
 import {
   classifyDerivationOnly,
   classifyDiscipline,
+  withClassifiedDiscipline,
 } from "./discipline_classifier.ts";
 
 const TEST_REGISTRY = new Map<string, Discipline>([
@@ -77,6 +78,60 @@ Deno.test("default: entry with no Type and no Allocated-to → 'system'", () => 
     "system",
   );
 });
+
+for (
+  const { channel, overrides, discipline, derivation } of [
+    {
+      channel: "fallback",
+      overrides: {},
+      discipline: "software",
+      derivation: "software",
+    },
+    {
+      channel: "type",
+      overrides: { type: "HardwareComponent" },
+      discipline: "hardware",
+      derivation: "hardware",
+    },
+    {
+      channel: "freeze",
+      overrides: {
+        rawAttributes: [{
+          key: "Discipline-frozen",
+          value: "hardware @ 2026-01-15",
+        }],
+      },
+      discipline: "hardware",
+      derivation: "software",
+    },
+  ]
+) {
+  Deno.test(`inherited Discipline: classification with ${channel}`, () => {
+    const entry = fixture(overrides);
+    const fallback = {
+      key: "Discipline",
+      values: ["software"],
+      source: { kind: "front-matter" as const, file: "t.md" },
+    };
+    const empty = new Map<DisplayId, Entry>();
+    const classified = withClassifiedDiscipline(
+      entry,
+      empty,
+      TEST_REGISTRY,
+      fallback,
+      new Map(),
+    );
+    assertEquals(classified.derivedDiscipline, discipline);
+    assertEquals(
+      classified.inheritedAttributes,
+      channel === "fallback" ? [fallback] : undefined,
+    );
+    assertEquals(
+      classifyDerivationOnly(entry, empty, TEST_REGISTRY, fallback.values[0]),
+      derivation,
+    );
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Channel 4: allocation-based

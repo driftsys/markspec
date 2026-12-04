@@ -23,9 +23,15 @@ import {
   relationLocatorMode,
   trimProfileTypedValues,
 } from "../model/mod.ts";
+import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
 import { buildCriteria, isCriteriaBearing } from "../criteria/scenarios.ts";
 import { parseTraceValue, splitTraceValues } from "../refs/split.ts";
 import { parseFile } from "../parser/mod.ts";
+import { frontMatterDefaults } from "../parser/frontmatter.ts";
+import {
+  applyDefaultAttributes,
+  type DefaultAttributeSources,
+} from "../defaults/mod.ts";
 import {
   applyCorpusPostPass,
   classifyEntriesStage,
@@ -34,12 +40,18 @@ import {
 import { buildTypeRegistry, type TypeRegistry } from "../typl/mod.ts";
 import { buildEffectiveDisciplineRegistry } from "../profile/discipline_registry.ts";
 import { ATTR_TO_LINK_KIND } from "./constants.ts";
-import { classifyDiscipline } from "./discipline_classifier.ts";
+import {
+  allocationTarget,
+  entriesByUlid,
+  withClassifiedDiscipline,
+} from "./discipline_classifier.ts";
 import { generateInverses } from "./inverses.ts";
 import { checkLinkTargets } from "./link_target.ts";
 
 /** Options for {@linkcode compile}. */
 export interface CompileOptions {
+  /** Project defaults and provenance paths. Use false for ID allocation. */
+  readonly defaults?: Omit<DefaultAttributeSources, "documents"> | false;
   /** File reader function. Required — no default to avoid Deno dependency in library code. */
   readonly readFile: (path: string) => Promise<string>;
   /** Active profile for inverse attribute generation. Optional — when absent, inverses are skipped. */
@@ -287,7 +299,10 @@ export async function compile(
             document: undefined,
           };
         }
-        const result = await parseFile(content, { file: filePath });
+        const result = await parseFile(content, {
+          file: filePath,
+          readDefaultAttributes: options.defaults !== false,
+        });
         const stat = options.statFile
           ? await options.statFile(filePath)
           : undefined;
@@ -336,6 +351,29 @@ export async function compile(
     ? trimProfileTypedValues(allEntries, profileTypedKeys(options.profile))
     : allEntries;
 
+  const validationScope = {
+    projectWide: options.projectWide ?? true,
+    declaredUpstreamIds: options.declaredUpstreamIds ?? [],
+  };
+  const documentDefaults = new Map<
+    string,
+    ReturnType<typeof frontMatterDefaults>
+  >();
+  if (options.defaults !== false) {
+    for (const [file, doc] of documents) {
+      const defaults = frontMatterDefaults(doc.attributes);
+      if (defaults.size > 0) documentDefaults.set(file, defaults);
+    }
+  }
+  const effective = options.defaults === false
+    ? undefined
+    : applyDefaultAttributes(trimmedEntries, options.profile ?? null, {
+      ...options.defaults,
+      documents: documentDefaults,
+    }, validationScope);
+  const effectiveEntries = effective?.entries ?? trimmedEntries;
+  if (effective) parseDiagnostics.push(...effective.diagnostics);
+
   // Phase 2: Validate all entries with the same validator pipeline that
   // bare `markspec check` and the LSP run (`runPipeline`): core hygiene,
   // classification, typed attributes, traceability (MSL-L006, MSL-T014),
@@ -346,20 +384,17 @@ export async function compile(
   // the pipeline. CLI-only gates (fmt drift, lock drift, prose lint) are
   // not part of compile.
   const pipelineDiagnostics = runPipeline(
-    trimmedEntries,
+    effectiveEntries,
     options.profile ?? null,
     options.captionConventions ?? {},
-    {
-      projectWide: options.projectWide ?? true,
-      declaredUpstreamIds: options.declaredUpstreamIds ?? [],
-    },
+    { ...validationScope, disciplineDefaults: effective?.disciplineDefaults },
   ).diagnostics;
 
   // Phase 2.5: Classify entries when a profile is loaded. The
   // classification diagnostics are already part of the pipeline result.
-  let classifiedEntries: readonly Entry[] = trimmedEntries;
+  let classifiedEntries: readonly Entry[] = effectiveEntries;
   if (options.profile) {
-    classifiedEntries = classifyEntriesStage(trimmedEntries, options.profile)
+    classifiedEntries = classifyEntriesStage(effectiveEntries, options.profile)
       .entries;
   }
 
@@ -389,16 +424,23 @@ export async function compile(
     }
   }
 
+  const byUlid = entriesByUlid(entries.values());
+
   // Phase 4: Classify each entry's discipline per ADR-017 Invariant 1
-  // (channels 3 + 4 + default — override and freeze ship in Slice 3).
+  // (override, freeze, type, allocation, then the inherited Discipline or system).
   // The effective registry is built once per compile() from the active
   // profile chain; null falls back to the core seed.
   {
     const registry = buildEffectiveDisciplineRegistry(options.profile ?? null);
     const classified: Entry[] = [];
     for (const entry of entries.values()) {
-      const discipline = classifyDiscipline(entry, entries, registry);
-      classified.push({ ...entry, derivedDiscipline: discipline });
+      classified.push(withClassifiedDiscipline(
+        entry,
+        entries,
+        registry,
+        disciplineDefaultForEntry(entry, effective?.disciplineDefaults),
+        byUlid,
+      ));
     }
     entries.clear();
     for (const entry of classified) {
@@ -411,7 +453,7 @@ export async function compile(
   // against them (epic #915).
   attachCriteria(entries, options.profile);
 
-  const authoredLinks = extractLinks([...entries.values()]);
+  const authoredLinks = extractLinks(entries, byUlid);
   const links = resolveLocators(
     [...authoredLinks, ...generatedLinks],
     entries,
@@ -460,10 +502,13 @@ export async function compile(
 }
 
 /** Extract traceability links from entry attributes. */
-function extractLinks(entries: readonly Entry[]): Link[] {
+function extractLinks(
+  entries: ReadonlyMap<DisplayId, Entry>,
+  byUlid: ReadonlyMap<string, Entry>,
+): Link[] {
   const links: Link[] = [];
 
-  for (const entry of entries) {
+  for (const entry of entries.values()) {
     for (const attr of entry.rawAttributes) {
       const extracted = extractLinksFromAttribute(
         entry.displayId,
@@ -471,7 +516,21 @@ function extractLinks(entries: readonly Entry[]): Link[] {
         attr.value,
         entry.location,
       );
-      links.push(...extracted);
+      const inherited = entry.inheritedAttributes?.find((value) =>
+        value.key === attr.key && value.values.includes(attr.value)
+      )?.source;
+      for (const link of extracted) {
+        links.push(
+          inherited
+            ? {
+              ...link,
+              to: allocationTarget(link.to, entries, byUlid)?.displayId ??
+                link.to,
+              inherited,
+            }
+            : link,
+        );
+      }
     }
   }
 

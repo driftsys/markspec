@@ -1,4 +1,5 @@
 import { assertEquals } from "@std/assert";
+import { Ajv } from "ajv";
 import {
   ALLOWED_ATTR_KEYS,
   ALLOWED_PROFILE_KEYS,
@@ -75,6 +76,49 @@ Deno.test("profile schema: attribute-object keys match parser", async () => {
     [...propKeys(defs.attribute)].sort(),
     [...ALLOWED_ATTR_KEYS].sort(),
   );
+});
+
+Deno.test("profile schema: accepts string and string-list attribute defaults in both scopes", async (t) => {
+  const validate = new Ajv().compile(await loadProfileSchema());
+  for (
+    const [value, valid] of [
+      ["one", true],
+      [["one", "two"], true],
+      [42, false],
+      [null, false],
+      [["one", 2], false],
+      [{ value: "one" }, false],
+    ] as const
+  ) {
+    await t.step(JSON.stringify(value), () => {
+      const attribute = { name: "Labels", type: "tag-list", default: value };
+      const manifest = {
+        id: "@acme/defaults",
+        version: "1.0.0",
+        "markspec-schema": "1",
+      };
+      assertEquals(
+        validate({
+          ...manifest,
+          profile: { attributes: [attribute] },
+        }),
+        valid,
+        "profile-level default",
+      );
+      assertEquals(
+        validate({
+          ...manifest,
+          profile: {
+            types: {
+              requirement: { extends: "Requirement", attributes: [attribute] },
+            },
+          },
+        }),
+        valid,
+        "type-level default",
+      );
+    });
+  }
 });
 
 Deno.test("profile schema: trace-rule keys match parser", async () => {

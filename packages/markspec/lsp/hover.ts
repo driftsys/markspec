@@ -20,6 +20,7 @@ import {
   DISPLAY_ID_TOKEN_RE,
   type EffectiveProfile,
   type Entry,
+  formatInheritedSource,
 } from "../core/mod.ts";
 import { isInsideLocator } from "./locators.ts";
 
@@ -53,7 +54,7 @@ export function displayIdAtPosition(
  * Format an entry for hover display. Produces a short Markdown block:
  * a heading with the display ID + title, a metadata line listing the
  * resolved type (when set) and the `Id:` (ULID/URI), and the first
- * body paragraph as preview prose.
+ * body paragraph as preview prose. Lists inherited values with their sources.
  *
  * The workspace index holds unclassified entries, so the type is
  * `entry.type`, else the type that `classifyEntry` gives under `profile`,
@@ -79,6 +80,16 @@ export function formatHoverContent(
   if (firstParagraph) {
     lines.push("");
     lines.push(firstParagraph);
+  }
+  if (entry.inheritedAttributes?.length) {
+    lines.push("");
+    for (const { key, values, source } of entry.inheritedAttributes) {
+      lines.push(
+        `- ${key}: ${values.join(", ")} (from ${
+          formatInheritedSource(source)
+        })`,
+      );
+    }
   }
   return lines.join("\n");
 }

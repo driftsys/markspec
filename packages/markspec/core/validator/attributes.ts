@@ -18,7 +18,7 @@ import type {
   Entry,
 } from "../model/mod.ts";
 import { CORE_RELATION_KEYS, UNIVERSAL_ATTRIBUTE_KEYS } from "../model/mod.ts";
-import { validateValue } from "./value_types.ts";
+import { validateValue } from "../util/value_types.ts";
 import { traceTarget } from "../refs/split.ts";
 
 /** Core-reserved attribute keys that are always permitted regardless of
@@ -53,7 +53,7 @@ export interface EffectiveAttrScope {
  * `entry.type` is set and the type is declared in the profile.
  */
 export function effectiveScope(
-  entry: Entry,
+  entry: Pick<Entry, "type">,
   profile: EffectiveProfile,
 ): EffectiveAttrScope {
   const required: string[] = [];
@@ -118,10 +118,13 @@ function synthesizedLinkAttr(name: string): AttrDecl {
  *
  * Task 6.2 ships required / cardinality / unknown checks. Task 6.6 wires in
  * value-type conformance (MSL-A004) through the value-types registry.
+ * A validated Discipline default satisfies the required check without
+ * becoming an authored override.
  */
 export function validateAttributesForEntry(
   entry: Entry,
   profile: EffectiveProfile,
+  hasDisciplineDefault = false,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const scope = effectiveScope(entry, profile);
@@ -129,7 +132,9 @@ export function validateAttributesForEntry(
 
   // MSL-A001: required attribute missing.
   for (const name of scope.required) {
-    if (!present.has(name)) {
+    if (
+      !present.has(name) && !(name === "Discipline" && hasDisciplineDefault)
+    ) {
       diagnostics.push({
         code: "MSL-A001",
         severity: "error",

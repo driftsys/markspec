@@ -220,6 +220,36 @@ key — it is the text on the title line. The trailers carry the other items.
 Retirement semantics, draft state, and link-resolution severity are unchanged
 from ADR-002 §Retirement and apply to every shape and every type.
 
+#### Effective defaults and provenance
+
+The [default resolver](../language/language.md#26-default-attributes) checks
+each declaration before applying it. A single-value default requires a YAML
+string. The resolver validates inherited allocation target types once at the
+source using the effective profile. Authored allocation discipline continues to
+use display IDs. Inherited allocations can also resolve by ULID.
+
+The CLI and LSP trim profile-typed values before resolving defaults.
+
+| Field                       | Type                                 | Meaning                                                                                        |
+| --------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `Entry.rawAttributes`       | `{key, value}[]`                     | Authored trailer attributes in source order, followed by values appended by default resolution |
+| `Entry.attributeLines`      | `number[]` (optional)                | 1-based source lines for the authored attributes only                                          |
+| `Entry.inheritedAttributes` | `{key, values, source}[]` (optional) | Values contributed by each default declaration. `values` is a list of strings                  |
+| `Link.inherited`            | `{kind, file?, profile?}` (optional) | Source of an inherited allocation link                                                         |
+
+An inherited attribute's `source` uses the same shape. `kind` is `profile`,
+`config`, or `front-matter`. The optional `file` is a project-relative path. The
+optional `profile` identifies the supplying profile tier.
+
+A validated `Discipline` default satisfies a profile requirement for that
+attribute. The classifier receives it separately from authored trailers and
+records its provenance when it supplies the fallback kind. `fmt` and `insert`
+leave defaults in their declarations. `insert` skips default resolution and its
+diagnostics while allocating IDs. The traceability matrix has columns for
+`Satisfies`, its reverse, and `Allocated-to`. The allocation column labels
+inherited links with their source. Allocation provenance is also available in
+compiled JSON and JSON or YAML exports.
+
 ### 1.5 Reference-shape core attributes (promoted from RefHub)
 
 Two attributes previously declared by the RefHub profile are core for the
@@ -943,14 +973,20 @@ invariants).
 
 ### 4.4 Attributes (A)
 
-| Code       | Severity | Meaning                                                                                                                                                            |
-| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `MSL-A011` | error    | `citation`-typed attribute (`References:`) used CSV form. Always rejected per §2.3.2.                                                                              |
-| `MSL-A012` | error    | Repeatable attribute value list is empty.                                                                                                                          |
-| `MSL-A013` | error    | Single-cardinality attribute appears more than once.                                                                                                               |
-| `MSL-A030` | error    | Generated-origin attribute present in source (`Superseded-by`, `Derives`, every inverse from ADR-003 §Part 3).                                                     |
-| `MSL-A040` | error    | The reserved attribute key `Id` or `Type` has been redefined / shadowed by a profile. (ADR-009 §6 reserves `Id:`; this spec also reserves the 16 core type names.) |
-| `MSL-A050` | error    | Value does not parse against the declared value type (§1.8) — e.g., a `date` field whose value is not ISO-8601.                                                    |
+| Code       | Severity | Meaning                                                                                                                                                                                         |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-A011` | error    | `citation`-typed attribute (`References:`) used CSV form. Always rejected per §2.3.2.                                                                                                           |
+| `MSL-A012` | error    | Repeatable attribute value list is empty.                                                                                                                                                       |
+| `MSL-A013` | error    | Single-cardinality attribute appears more than once.                                                                                                                                            |
+| `MSL-A030` | error    | Generated-origin attribute present in source (`Superseded-by`, `Derives`, every inverse from ADR-003 §Part 3).                                                                                  |
+| `MSL-A040` | error    | The reserved attribute key `Id` or `Type` has been redefined / shadowed by a profile. (ADR-009 §6 reserves `Id:`; this spec also reserves the 16 core type names.)                              |
+| `MSL-A050` | error    | Value does not parse against the declared value type (§1.8) — e.g., a `date` field whose value is not ISO-8601.                                                                                 |
+| `MSL-A060` | error    | Forbidden default for `Id`, `Type`, `Discipline-frozen`, a generated attribute, or a trace relation other than `Allocated-to`.                                                                  |
+| `MSL-A061` | error    | The default key identifies neither a core attribute nor an attribute declared by the effective profile.                                                                                         |
+| `MSL-A062` | error    | The default exceeds maximum cardinality, supplies a list for a single-value attribute, fails the value type or allowed values, names an unknown discipline kind, or uses an allocation locator. |
+| `MSL-A063` | warning  | A default label is absent from the effective profile's label vocabulary, when that vocabulary contains labels.                                                                                  |
+| `MSL-A064` | warning  | The effective profile has no type to which the default applies (reported only when a profile is loaded).                                                                                        |
+| `MSL-A065` | error    | The front matter sets both `labels:` and `default-attributes.Labels`.                                                                                                                           |
 
 ### 4.5 Body (B)
 
@@ -1489,7 +1525,12 @@ Each line is one JSON object carrying:
 - `displayId`, `id` (ULID or URI), `shape` (`Authored` | `Reference`)
 - `type` — resolved type (§1.3), `null` when unresolvable
 - `title`, `body` — the entry's authoring content
-- `rawAttributes` — trailer key/value pairs in source order
+- `rawAttributes` — authored trailer attributes in source order, followed by
+  values appended by default resolution
+- `attributeLines` — 1-based source lines for the authored attributes only, when
+  available
+- `inheritedAttributes` — values contributed by defaults and their sources, when
+  present (see Effective defaults and provenance)
 - `location` — `{ file, line, column }`
 - `properties` — observed facts: `file.*`, `git.*`, `source.*` (ADR-006).
   `sync.*` is **never** included (§C.5 privacy).

@@ -30,7 +30,6 @@ import type {
   SourceLocation,
 } from "../model/mod.ts";
 import {
-  ATTRIBUTE_CATALOG,
   CORE_RELATIONS,
   emittableEntries,
   isUpstreamEntry,
@@ -42,14 +41,8 @@ import {
   parseTraceValue,
   splitTraceValues,
 } from "../refs/split.ts";
+import { relationKeys } from "../model/relation_keys.ts";
 import { classifyEntry, featureFileCoreType } from "./types.ts";
-
-/** Value types whose values reference other entries. */
-const REFERENCE_VALUE_TYPES: ReadonlySet<string> = new Set([
-  "id",
-  "id-list",
-  "citation",
-]);
 
 /** Core relations that accept a locator, for the MSL-L008 message. */
 const LOCATOR_RELATIONS: string = (() => {
@@ -174,34 +167,12 @@ export function withType(
   return type === undefined ? entry : { ...entry, type };
 }
 
-/**
- * Trailer keys that are trace relations: the core relations, core
- * attributes whose values reference entries (such as `Verified-by`), and
- * the profile's reference-valued attributes and traceability links.
- */
-function relationKeys(profile: EffectiveProfile | null): Set<string> {
-  const keys = new Set<string>(CORE_RELATIONS.map((r) => r.attr));
-  const isRelation = (key: string, type: string | undefined) =>
-    type !== undefined && REFERENCE_VALUE_TYPES.has(type) && keys.add(key);
-  for (const spec of ATTRIBUTE_CATALOG) isRelation(spec.key, spec.type);
-  if (profile === null) return keys;
-  for (const [, a] of profile.attributes) {
-    isRelation(a.value.name, a.value.type);
-  }
-  for (const [, t] of profile.types) {
-    for (const [, a] of t.value.attributes) {
-      isRelation(a.value.name, a.value.type);
-    }
-    for (const name of t.value.traceability.keys()) keys.add(name);
-  }
-  return keys;
-}
-
 /** The location of the trailer line of `entry.rawAttributes[index]`. */
 function attributeLocation(entry: Entry, index: number): SourceLocation {
-  const lines = entry.attributeLines;
-  if (!lines || lines.length !== entry.rawAttributes.length) {
-    return entry.location;
-  }
-  return { file: entry.location.file, line: lines[index], column: 1 };
+  // Inherited attributes are appended after authored trailers, the only
+  // attributes covered by attributeLines.
+  const line = entry.attributeLines?.[index];
+  return line === undefined
+    ? entry.location
+    : { file: entry.location.file, line, column: 1 };
 }

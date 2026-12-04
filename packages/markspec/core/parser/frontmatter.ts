@@ -8,12 +8,17 @@
  * forbidden keys (MSL-D001). Returns a {@linkcode DocumentAttributes} record
  * and the markdown content with the front matter stripped.
  *
- * Full validation of core-key value types is deferred to the validator
- * (Phase 3); this module handles extraction and key-category classification.
+ * This module handles extraction, key classification and the shape of entry
+ * defaults. The validator handles attribute value semantics.
  */
 
 import { parse as parseYaml } from "@std/yaml";
 import type { Diagnostic, DocumentAttributes } from "../model/mod.ts";
+import {
+  type DefaultAttributeValues,
+  isDefaultAttributeMapping,
+  isStringOrStringList,
+} from "../util/default_attributes.ts";
 
 /**
  * YAML front-matter delimiter — `---` at start of file, closing `---`, then
@@ -29,6 +34,7 @@ const CORE_KEYS: ReadonlySet<string> = new Set([
   "document-id",
   "document-type",
   "labels",
+  "default-attributes",
   "deprecated",
   "external-id",
   "supersedes",
@@ -56,6 +62,8 @@ const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
 
 /** Options for {@linkcode extractFrontMatter}. */
 export interface ExtractFrontMatterOptions {
+  /** Set to false to skip the entry defaults mapping. */
+  readonly readDefaultAttributes?: boolean;
   /** File path used in diagnostic source locations. */
   readonly file?: string;
   /**
@@ -81,6 +89,8 @@ export interface FrontMatterResult {
   readonly markdown: string;
   /** Whether front matter was present. */
   readonly hadFrontMatter: boolean;
+  /** Whether the formatter must keep the original block to retain invalid defaults. */
+  readonly preserveFrontMatter?: boolean;
 }
 
 /**
@@ -164,6 +174,7 @@ export function extractFrontMatter(
   const core: Record<string, unknown> = {};
   const extra: Record<string, unknown> = {};
   let metadata: Record<string, unknown> | undefined;
+  let preserveFrontMatter = false;
 
   for (const [key, value] of Object.entries(entries)) {
     if (FORBIDDEN_KEYS.has(key)) {
@@ -206,6 +217,33 @@ export function extractFrontMatter(
     }
 
     if (CORE_KEYS.has(key)) {
+      if (key === "labels" && !isStringOrStringList(value)) {
+        diagnostics.push({
+          code: "MSL-D001",
+          severity: "error",
+          message:
+            "front matter 'labels' must be a string or a list of strings",
+          location: { file, line: 1, column: 1 },
+        });
+        preserveFrontMatter = true;
+        continue;
+      }
+      if (
+        key === "default-attributes" && options?.readDefaultAttributes === false
+      ) {
+        continue;
+      }
+      if (key === "default-attributes" && !isDefaultAttributeMapping(value)) {
+        diagnostics.push({
+          code: "MSL-D001",
+          severity: "error",
+          message:
+            "front matter 'default-attributes' must be a mapping from attribute keys to strings or lists of strings",
+          location: { file, line: 1, column: 1 },
+        });
+        preserveFrontMatter = true;
+        continue;
+      }
       core[key] = value;
       continue;
     }
@@ -232,10 +270,48 @@ export function extractFrontMatter(
   if (metadata !== undefined) mutable.metadata = metadata;
   if (Object.keys(extra).length > 0) mutable.extra = extra;
 
+  const defaults = attributes["default-attributes"];
+  if (
+    defaults !== undefined && Object.hasOwn(defaults, "Labels") &&
+    Object.hasOwn(attributes, "labels")
+  ) {
+    diagnostics.push({
+      code: "MSL-A065",
+      severity: "error",
+      message:
+        "front matter sets both 'labels' and 'default-attributes.Labels'",
+      location: { file, line: 1, column: 1 },
+    });
+  }
+
   return {
     attributes,
     diagnostics,
     markdown: remaining,
     hadFrontMatter: true,
+    preserveFrontMatter,
   };
+}
+
+/**
+ * Return the document's entry defaults with `labels` folded into `Labels`.
+ * Omit `Labels` when both spellings are present.
+ */
+export function frontMatterDefaults(
+  attributes: DocumentAttributes,
+): DefaultAttributeValues {
+  const defaults = new Map(
+    Object.entries(attributes["default-attributes"] ?? {}),
+  );
+  if (Object.hasOwn(attributes, "labels")) {
+    if (defaults.has("Labels")) {
+      defaults.delete("Labels");
+    } else {
+      const labels = attributes.labels;
+      if (isStringOrStringList(labels)) {
+        defaults.set("Labels", labels);
+      }
+    }
+  }
+  return defaults;
 }

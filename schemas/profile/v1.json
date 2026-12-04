@@ -111,6 +111,13 @@
         "required": { "type": "boolean" },
         "cardinality": { "type": "string", "pattern": "^\\d+\\.\\.(\\d+|N)$" },
         "values": { "type": "array" },
+        "default": {
+          "description": "Default attribute value or list of values, valid for this declaration.",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
         "inverse": { "$ref": "#/$defs/inverse" },
         "description": { "type": "string" }
       }

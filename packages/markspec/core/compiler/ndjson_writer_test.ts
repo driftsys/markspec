@@ -249,3 +249,13 @@ Deno.test("buildEdgesNdjson: multiple links each on own line", () => {
   const lines = text.split("\n").filter((l) => l.length > 0);
   assertEquals(lines.length, 2);
 });
+
+Deno.test("buildEdgesNdjson: inherited link keeps its source", () => {
+  const link: Link = {
+    ...makeAuthoredLink("A_0001", "B_0001"),
+    inherited: { kind: "config", file: ".markspec.yaml" },
+  };
+  const text = new TextDecoder().decode(buildEdgesNdjson([link]));
+  const edge = JSON.parse(text.trim());
+  assertEquals(edge.inherited, { kind: "config", file: ".markspec.yaml" });
+});

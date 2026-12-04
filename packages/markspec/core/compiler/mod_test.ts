@@ -1762,3 +1762,364 @@ Deno.test("compile: projectWide false suppresses the cross-entry TYPL codes", as
     1,
   );
 });
+
+Deno.test("compile: inherited allocations derive discipline and retain link provenance", async (t) => {
+  const active = traceProfile();
+  const requirement = active.types.get("requirement")!;
+  const component = (
+    name: string,
+    pattern: string,
+    base: string,
+  ): ProvenancedMapEntry<EffectiveTypeDef> => ({
+    ...requirement,
+    value: {
+      ...requirement.value,
+      name,
+      extends: base,
+      displayIdPattern: { value: pattern, origin: requirement.origin },
+    },
+  });
+  const profile: EffectiveProfile = {
+    ...active,
+    types: new Map([
+      ["requirement", {
+        ...requirement,
+        value: {
+          ...requirement.value,
+          traceability: new Map([["Allocated-to", {
+            origin: requirement.origin,
+            value: { target: ["swc", "hwc"], required: false },
+          }]]),
+        },
+      }],
+      ["swc", component("swc", "TST_{n:04d}", "SoftwareComponent")],
+      ["hwc", component("hwc", "HWC-{n:04d}", "HardwareComponent")],
+    ]),
+  };
+  const files = {
+    "req.md": `---
+labels: [document]
+default-attributes:
+  Discipline: hardware
+---
+
+- [REQ-0001] Inherited allocation
+
+      Id: ${ULID_A}
+`,
+    "hw.md": `---
+default-attributes:
+  Discipline: software
+---
+
+- [REQ-0002] Authored allocation
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEJ
+      Allocated-to: HWC-0001
+`,
+    "components.md": `- [TST_0001] Software
+
+      Id: ${ULID_B}
+
+- [HWC-0001] Hardware
+
+      Id: ${ULID_C}
+`,
+  };
+  await t.step(
+    "an unrelated default preserves authored ULID discipline",
+    async () => {
+      const authoredUlidFiles = {
+        ...files,
+        "hw.md": files["hw.md"].replace(
+          "Allocated-to: HWC-0001",
+          `Allocated-to: ${ULID_C}`,
+        ),
+      };
+      const withoutDefaults = await compile(Object.keys(files), {
+        readFile: reader(authoredUlidFiles),
+        profile,
+      });
+      const unrelatedDefault = await compile(Object.keys(files), {
+        readFile: reader(authoredUlidFiles),
+        profile,
+        defaults: {
+          project: {
+            file: ".markspec.yaml",
+            values: new Map([["Allocated-to", ["TST_0001"]]]),
+          },
+        },
+      });
+      const authoredId = makeDisplayId("REQ-0002");
+      assertEquals(
+        withoutDefaults.entries.get(authoredId)?.derivedDiscipline,
+        "software",
+      );
+      assertEquals(
+        unrelatedDefault.entries.get(authoredId)?.derivedDiscipline,
+        "software",
+      );
+      assertEquals(
+        unrelatedDefault.entries.get(makeDisplayId("REQ-0001"))
+          ?.derivedDiscipline,
+        "software",
+      );
+    },
+  );
+  for (const target of ["TST_0001", ULID_B]) {
+    const result = await compile(["req.md", "hw.md", "components.md"], {
+      readFile: reader(files),
+      profile,
+      defaults: {
+        project: {
+          file: ".markspec.yaml",
+          values: new Map<string, string | readonly string[]>([
+            ["Allocated-to", [target]],
+            ["Labels", ["project"]],
+            ["Discipline", "software"],
+          ]),
+        },
+      },
+    });
+    const inherited = result.entries.get(makeDisplayId("REQ-0001"));
+    const authored = result.entries.get(makeDisplayId("REQ-0002"));
+    assertEquals(inherited?.typedAttributes.get("Labels"), [
+      "project",
+      "document",
+    ]);
+    assertEquals(inherited?.derivedDiscipline, "software");
+    assertEquals(authored?.derivedDiscipline, "hardware");
+    await t.step(
+      `only the selected discipline fallback has provenance (${target})`,
+      () => {
+        for (
+          const entry of [
+            inherited,
+            authored,
+            result.entries.get(makeDisplayId("HWC-0001")),
+          ]
+        ) {
+          assertEquals(
+            entry?.inheritedAttributes?.some(({ key }) =>
+              key === "Discipline"
+            ) ?? false,
+            false,
+          );
+        }
+      },
+    );
+    await t.step(`the profiled TST target passes R083 (${target})`, () => {
+      assertEquals(
+        result.diagnostics.filter((d) =>
+          /MSL-(T02[89]|L004|R083|A06[0-4])/.test(d.code)
+        ),
+        [],
+      );
+    });
+    assertEquals(
+      result.entries.get(makeDisplayId("HWC-0001"))?.derivedDiscipline,
+      "hardware",
+    );
+    assertEquals(authored?.typedAttributes.get("Allocated-to"), ["HWC-0001"]);
+    assertEquals(
+      result.links.map(({ from, to, kind, inherited }) => ({
+        from: String(from),
+        to: String(to),
+        kind,
+        inherited,
+      })),
+      [
+        {
+          from: "REQ-0001",
+          to: "TST_0001",
+          kind: "allocated-to",
+          inherited: { kind: "config", file: ".markspec.yaml" },
+        },
+        {
+          from: "REQ-0002",
+          to: "HWC-0001",
+          kind: "allocated-to",
+          inherited: undefined,
+        },
+      ],
+    );
+    const serialized = serializeCompileResult(result);
+    assertEquals(
+      serialized.entries["REQ-0001"].inheritedAttributes?.find(
+        (attribute) => attribute.key === "Allocated-to",
+      ),
+      {
+        key: "Allocated-to",
+        values: [target],
+        source: { kind: "config", file: ".markspec.yaml" },
+      },
+    );
+    assertEquals(serialized.links[0].inherited, {
+      kind: "config",
+      file: ".markspec.yaml",
+    });
+  }
+});
+
+Deno.test("compile: front-matter Discipline is a last fallback", async () => {
+  const result = await compile(["req.md"], {
+    readFile: reader({
+      "req.md": `---
+default-attributes:
+  Discipline: software
+---
+
+- [REQ-0001] Fallback
+
+      Id: ${ULID_A}
+
+- [REQ-0002] Frozen
+
+      Id: ${ULID_B}
+      Discipline-frozen: hardware @ 2026-01-01
+
+- [REQ-0003] Authored override
+
+      Id: ${ULID_C}
+      Discipline: system
+`,
+    }),
+  });
+  const entries = [...result.entries.values()];
+  assertEquals(entries.map((e) => e.derivedDiscipline), [
+    "software",
+    "hardware",
+    "system",
+  ]);
+  assertEquals(entries.slice(1).map((e) => e.inheritedAttributes), [
+    undefined,
+    undefined,
+  ]);
+  assertEquals(entries[0].typedAttributes.has("Discipline"), false);
+  assertEquals(
+    entries[0].rawAttributes.some((attr) => attr.key === "Discipline"),
+    false,
+  );
+  assertEquals(entries[0].inheritedAttributes, [{
+    key: "Discipline",
+    values: ["software"],
+    source: { kind: "front-matter", file: "req.md" },
+  }]);
+  assertEquals(
+    result.diagnostics.filter((d) => d.code === "MSL-T030").map((d) =>
+      d.message.includes("software")
+    ),
+    [true],
+  );
+});
+
+Deno.test("compile: applies a profile allocation without project defaults", async () => {
+  const active = traceProfile();
+  const origin = "@test/profile";
+  const requirement = active.types.get("requirement")!;
+  const profile: EffectiveProfile = {
+    ...active,
+    attributes: new Map([["Allocated-to", {
+      origin,
+      value: {
+        name: "Allocated-to",
+        type: "id-list",
+        required: false,
+        cardinality: { lower: 0, upper: Infinity },
+        default: [ULID_B],
+      },
+    }]]),
+    types: new Map([
+      ["requirement", {
+        ...requirement,
+        value: {
+          ...requirement.value,
+          traceability: new Map([["Allocated-to", {
+            origin,
+            value: { target: ["swc"], required: false },
+          }]]),
+        },
+      }],
+      ["swc", {
+        origin,
+        value: {
+          ...requirement.value,
+          name: "swc",
+          extends: "SoftwareComponent",
+          displayIdPattern: { value: "SWC-{n:04d}", origin },
+        },
+      }],
+    ]),
+  };
+  const result = await compile(["req.md"], {
+    profile,
+    readFile: reader({
+      "req.md": `- [REQ-0001] Requirement
+
+  The software shall control braking.
+
+      Id: ${ULID_A}
+
+- [SWC-0001] Software component
+
+  This component controls braking.
+
+      Id: ${ULID_B}
+`,
+    }),
+  });
+  const req = result.entries.get(makeDisplayId("REQ-0001"));
+  assertEquals(result.diagnostics, []);
+  assertEquals(req?.typedAttributes.get("Allocated-to"), [ULID_B]);
+  assertEquals(req?.derivedDiscipline, "software");
+  assertEquals(
+    result.links.map(({ to, inherited }) => [String(to), inherited?.kind]),
+    [["SWC-0001", "profile"]],
+  );
+});
+
+Deno.test("compile: an inherited Discipline satisfies a profile requirement", async () => {
+  const active = traceProfile();
+  const requirement = active.types.get("requirement")!;
+  const profile: EffectiveProfile = {
+    ...active,
+    types: new Map([["requirement", {
+      ...requirement,
+      value: {
+        ...requirement.value,
+        required: { value: ["Discipline"], origin: requirement.origin },
+      },
+    }]]),
+  };
+  const markdown = `- [REQ-0001] Requirement
+
+      Id: ${ULID_A}
+`;
+  const run = (frontMatter: string) =>
+    compile(["req.md"], {
+      profile,
+      readFile: reader({ "req.md": frontMatter + markdown }),
+    });
+  const missing = await run("");
+  assertEquals(
+    missing.diagnostics.filter((d) => d.code === "MSL-A001").length,
+    1,
+  );
+  const effective = await run(
+    "---\ndefault-attributes:\n  Discipline: software\n---\n\n",
+  );
+  assertEquals(
+    effective.diagnostics.filter((d) => /MSL-(A001|T02[589])/.test(d.code)),
+    [],
+  );
+  assertEquals(
+    effective.entries.get(makeDisplayId("REQ-0001"))?.derivedDiscipline,
+    "software",
+  );
+  assertEquals(
+    effective.entries.get(makeDisplayId("REQ-0001"))?.typedAttributes.has(
+      "Discipline",
+    ),
+    false,
+  );
+});

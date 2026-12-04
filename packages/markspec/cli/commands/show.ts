@@ -7,6 +7,7 @@
 import { Command } from "@cliffy/command";
 import {
   formatEntryOrigin,
+  formatInheritedSource,
   isCorpusEntry,
   makeDisplayId,
 } from "../../core/mod.ts";
@@ -51,7 +52,13 @@ export const showCmd = new Command()
         for (const attr of entry.rawAttributes) {
           // The header already shows the resolved type.
           if (attr.key === "Type" && entry.type) continue;
-          console.log(`  ${attr.key}: ${attr.value}`);
+          const inherited = entry.inheritedAttributes?.find(({ key, values }) =>
+            key === attr.key && values.includes(attr.value)
+          );
+          const source = inherited
+            ? ` (from ${formatInheritedSource(inherited.source)})`
+            : "";
+          console.log(`  ${attr.key}: ${attr.value}${source}`);
         }
         // A corpus entry's Source renders in the stable ADR-030 form
         // (`<profile-id>@<version>:<relative-path>:<line>`) — never the

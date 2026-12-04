@@ -403,3 +403,24 @@ future ADR:
 Accepted (2026-05-25). See the Resolution section above for the joint
 criteria-weighting review outcome with
 [ADR-018](adr-018-core-discipline-ssot.md).
+
+## Amendment (#1097)
+
+An inherited `Discipline` is the fallback below all four channels. An authored
+override, an authored freeze, a discipline-bearing classified type, and an
+allocation that yields a discipline all take precedence. When those channels
+produce no kind, the final fallback in Invariant 1 and backlog item 3 is now the
+inherited `Discipline` if present and `system` otherwise. This fallback does not
+trigger the override diagnostics `MSL-T028` or `MSL-T029`. It can participate in
+the comparison between a freeze and the current derivation for `MSL-T030`.
+Authors can freeze an individual entry. `Discipline-frozen` is forbidden as a
+default.
+
+Discipline validation (`MSL-T025` through `MSL-T031`) now runs after
+classification. An entry or an `Allocated-to` target typed only by its
+display-ID pattern is checked using its classified type. Previously these
+entries and targets took no part in type-based or allocation-based checks
+through their inferred types. The validator and the compile classifier now use
+the same classified types.
+
+See [ADR-039](adr-039-default-attributes.md) for default resolution.

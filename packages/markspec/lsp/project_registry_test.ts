@@ -1093,7 +1093,9 @@ Deno.test("ProjectContext: a headerless .feature file is indexed with no entries
   assert(ctx.index.getFilePaths().includes(path));
   assertEquals(ctx.index.getEntriesForFile(path), []);
   assertEquals(
-    ctx.index.validateAll(null).filter((d) => d.location?.file === path),
+    ctx.index.validateAll(null).diagnostics.filter((d) =>
+      d.location?.file === path
+    ),
     [],
   );
 });

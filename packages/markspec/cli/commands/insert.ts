@@ -39,6 +39,7 @@ export const insertCmd = new Command()
 
       const { result, chain } = await compileProject([filePath], {
         projectWide: false,
+        applyDefaults: false,
       });
       if (!chain) {
         console.error(`error: insert requires a profile; none configured`);

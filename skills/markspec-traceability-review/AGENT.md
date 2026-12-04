@@ -43,11 +43,13 @@ the user will provide one or more file paths or a glob (e.g. `docs/**/*.md`).
    ```
 
    Parse the JSON output, an array with one object per entry. Each object has
-   `satisfies` and `satisfiedBy`, each a comma-separated string of display IDs
-   (split on `,` and trim each value; an empty string when there are none). The
-   report has no test links. For one entry, `markspec dependents <id> <paths>`
-   lists every entry that links to it, including test entries with `Verifies:`
-   or `Tests:`. For entries that carry acceptance criteria, the coverage report
+   `satisfies`, `satisfiedBy` and `allocatedTo`, each a comma-separated string
+   of display IDs (split on `,` and trim each value; an empty string when there
+   are none). An allocation inherited from a default is followed by
+   `(inherited from <source>)`. The report has no test links. For one entry,
+   `markspec dependents <id> <paths>` lists every entry that links to it,
+   including test entries with `Verifies:` or `Tests:`. For entries that carry
+   acceptance criteria, the coverage report
    (`markspec report coverage <paths> --format json`) also has a `criteria`
    section that lists, per criterion, the test entries that verify it
    (`verifiedBy`).

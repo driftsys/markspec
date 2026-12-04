@@ -44,20 +44,31 @@ data:
 
 Each entry record (in `compiled.json` or `entries.ndjson`) contains:
 
-| Field               | Type                          | Notes                                                                                                                                                                                                  |
-| ------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `displayId`         | string                        | Human-readable identifier, e.g. `SRS_BRK_0107`                                                                                                                                                         |
-| `id`                | string \| null                | ULID or URI; null for entries without `Id:`                                                                                                                                                            |
-| `shape`             | `"Authored"` \| `"Reference"` | Determined by `Id:` format                                                                                                                                                                             |
-| `type`              | string \| null                | Resolved type, e.g. `requirement` or `Requirement`                                                                                                                                                     |
-| `title`             | string                        | Entry title (first line of list item)                                                                                                                                                                  |
-| `body`              | string                        | Entry body text                                                                                                                                                                                        |
-| `bodyTokens`        | `BodyToken[]`                 | Flat token stream (modal verbs, EARS triggers, Gherkin keywords, `$Identifier` entity refs, inline code). See ADR-016.                                                                                 |
-| `derivedDiscipline` | string[] \| undefined         | Disciplines reached by walking `Allocated-to`. ADR-017.                                                                                                                                                |
-| `source`            | `EntrySource`                 | Tagged union: `{kind:"markdown"}`, `{kind:"doc-comment", language, function, rule}` or `{kind:"feature-file", node}` (`node` is `feature`, `rule` or `scenario`). Replaces the pre-0.6.0 string field. |
-| `rawAttributes`     | `{key, value}[]`              | All trailer attributes as parsed                                                                                                                                                                       |
-| `location`          | `{file, line, column}`        | Source location                                                                                                                                                                                        |
-| `properties`        | object                        | Observed facts: `file.*`, `git.*`, `source.*`                                                                                                                                                          |
+| Field                 | Type                                 | Notes                                                                                                                                                                                                  |
+| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `displayId`           | string                               | Human-readable identifier, e.g. `SRS_BRK_0107`                                                                                                                                                         |
+| `id`                  | string \| null                       | ULID or URI; null for entries without `Id:`                                                                                                                                                            |
+| `shape`               | `"Authored"` \| `"Reference"`        | Determined by `Id:` format                                                                                                                                                                             |
+| `type`                | string \| null                       | Resolved type, e.g. `requirement` or `Requirement`                                                                                                                                                     |
+| `title`               | string                               | Entry title (first line of list item)                                                                                                                                                                  |
+| `body`                | string                               | Entry body text                                                                                                                                                                                        |
+| `bodyTokens`          | `BodyToken[]`                        | Flat token stream (modal verbs, EARS triggers, Gherkin keywords, `$Identifier` entity refs, inline code). See ADR-016.                                                                                 |
+| `derivedDiscipline`   | string                               | One discipline kind, or `mixed` for multiple allocation kinds. If no ADR-017 channel yields a kind, use the inherited `Discipline`, then `system`.                                                     |
+| `source`              | `EntrySource`                        | Tagged union: `{kind:"markdown"}`, `{kind:"doc-comment", language, function, rule}` or `{kind:"feature-file", node}` (`node` is `feature`, `rule` or `scenario`). Replaces the pre-0.6.0 string field. |
+| `rawAttributes`       | `{key, value}[]`                     | Authored trailer attributes in source order, followed by values appended by default resolution                                                                                                         |
+| `inheritedAttributes` | `{key, values, source}[]` (optional) | Values contributed by each default declaration. `values` is a list of strings                                                                                                                          |
+| `location`            | `{file, line, column}`               | Source location                                                                                                                                                                                        |
+| `properties`          | object                               | Observed facts: `file.*`, `git.*`, `source.*`                                                                                                                                                          |
+
+## Link provenance
+
+| Field            | Type                                 | Notes                                  |
+| ---------------- | ------------------------------------ | -------------------------------------- |
+| `Link.inherited` | `{kind, file?, profile?}` (optional) | Source of an inherited allocation link |
+
+An inherited attribute's `source` uses the same shape. `kind` is `profile`,
+`config`, or `front-matter`. The optional `file` is a project-relative path. The
+optional `profile` identifies the supplying profile tier.
 
 ## Privacy
 

@@ -6,6 +6,8 @@
  */
 
 import type { CompileResult } from "../compiler/mod.ts";
+import { ATTR_TO_LINK_KIND } from "../compiler/constants.ts";
+import { formatInheritedSource } from "../defaults/mod.ts";
 import type { DisplayId, EffectiveProfile, Entry } from "../model/mod.ts";
 import { isTestEntry } from "../criteria/scenarios.ts";
 import {
@@ -93,10 +95,12 @@ function filterEntries(
 
   if (label) {
     entries = entries.filter((e) => {
-      const labelsAttr = e.rawAttributes.find((a) => a.key === "Labels");
-      if (!labelsAttr) return false;
-      const labels = labelsAttr.value.split(",").map((s) => s.trim());
-      return labels.includes(label);
+      const labels = e.typedAttributes.get("Labels");
+      return labels?.includes(label) ??
+        e.rawAttributes.some((attr) =>
+          attr.key === "Labels" &&
+          attr.value.split(",").some((value) => value.trim() === label)
+        );
     });
   }
 
@@ -114,6 +118,7 @@ interface TraceRow {
   origin: string;
   satisfies: string;
   satisfiedBy: string;
+  allocatedTo: string;
 }
 
 /**
@@ -141,11 +146,21 @@ function buildTraceRows(
       origin: originCell(entry),
       satisfies: fwd
         .filter((l) => l.kind === "satisfies")
-        .map((l) => l.to)
+        .map((link) => link.to)
         .join(", "),
       satisfiedBy: rev
         .filter((l) => l.kind === "satisfies")
-        .map((l) => l.from)
+        .map((link) => link.from)
+        .join(", "),
+      allocatedTo: fwd
+        .filter((link) => link.kind === ATTR_TO_LINK_KIND["Allocated-to"])
+        .map((link) =>
+          link.inherited
+            ? `${link.to} (inherited from ${
+              formatInheritedSource(link.inherited, true)
+            })`
+            : link.to
+        )
         .join(", "),
     };
   });
@@ -163,7 +178,7 @@ function formatTraceability(
   }
 
   if (format === "csv") {
-    const header = "ID,Title,Type,Origin,Satisfies,Satisfied-by";
+    const header = "ID,Title,Type,Origin,Satisfies,Satisfied-by,Allocated-to";
     const lines = rows.map((r) =>
       [
         r.id,
@@ -172,19 +187,24 @@ function formatTraceability(
         csvEscape(r.origin),
         csvEscape(r.satisfies),
         csvEscape(r.satisfiedBy),
+        csvEscape(r.allocatedTo),
       ].join(",")
     );
     return [header, ...lines].join("\n");
   }
 
   // Markdown table
-  const header = "| ID | Title | Type | Origin | Satisfies | Satisfied-by |";
-  const sep = "| -- | ----- | ---- | ------ | --------- | ------------ |";
+  const header =
+    "| ID | Title | Type | Origin | Satisfies | Satisfied-by | Allocated-to |";
+  const sep =
+    "| -- | ----- | ---- | ------ | --------- | ------------ | ------------ |";
   const lines = rows.map(
     (r) =>
       `| ${r.id} | ${r.title} | ${r.entryType} | ${r.origin} | ${
         r.satisfies || "\u2014"
-      } | ${r.satisfiedBy || "\u2014"} |`,
+      } | ${r.satisfiedBy || "\u2014"} | ${
+        r.allocatedTo.replaceAll("|", "\\|")
+      } |`,
   );
   return [header, sep, ...lines].join("\n");
 }

@@ -3,7 +3,7 @@
  *
  * Parse a markspec.yaml manifest string into a validated ProfileManifest.
  * Emits PROFILE-LOAD-002 for YAML parse errors and PROFILE-LOAD-003 for
- * schema violations.
+ * schema violations, and PROFILE-DEFAULT-001 for invalid attribute defaults.
  */
 
 import { normalize } from "@std/path/posix";
@@ -37,6 +37,8 @@ import {
 } from "../model/mod.ts";
 import { validateDisplayIdPattern } from "./display_id.ts";
 import { isUnsafeRelPath } from "../util/paths.ts";
+import { isStringOrStringList } from "../util/default_attributes.ts";
+import { validateDefaultValues } from "../util/value_types.ts";
 
 const VALUE_TYPE_SET: ReadonlySet<string> = new Set(VALUE_TYPES);
 
@@ -90,6 +92,7 @@ export const ALLOWED_ATTR_KEYS = new Set([
   "required",
   "cardinality",
   "values",
+  "default",
   "inverse",
   "description",
 ]);
@@ -411,7 +414,7 @@ function parseAttrDecl(
     ? r.description
     : undefined;
 
-  return {
+  const decl: AttrDecl = {
     name,
     type: vtype,
     required,
@@ -420,6 +423,27 @@ function parseAttrDecl(
     inverse,
     description,
   };
+
+  const rawDefault = r.default;
+  if (rawDefault === undefined) return decl;
+
+  let detail: string | null;
+  if (!isStringOrStringList(rawDefault)) {
+    detail = "expected a string or a list of strings";
+  } else if (typeof rawDefault !== "string" && cardinality.upper <= 1) {
+    detail = "a single-value attribute requires a scalar default";
+  } else {
+    const defaults = typeof rawDefault === "string" ? [rawDefault] : rawDefault;
+    detail = validateDefaultValues(defaults, decl);
+    if (detail === null) return { ...decl, default: defaults };
+  }
+  diagnostics.push({
+    code: "PROFILE-DEFAULT-001",
+    severity: "error",
+    message: `${context}/${name}: invalid default: ${detail}`,
+    location: { file: sourcePath, line: 1, column: 1 },
+  });
+  return undefined;
 }
 
 function parseAttrList(

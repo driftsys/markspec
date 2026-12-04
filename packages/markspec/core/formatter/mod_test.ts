@@ -379,6 +379,32 @@ document-type: requirements
   assertStringIncludes(result.output, "document-type: requirements");
 });
 
+Deno.test("format: preserves front-matter defaults and the entry text", () => {
+  const md = `---
+default-attributes:
+  Status: reviewed
+  Labels:
+    - internal
+---
+
+- [REQ-001] Title
+
+  Body.
+
+      Id: ${MOCK_ULID}
+`;
+  const result = format(md);
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.output, md);
+});
+
+Deno.test("format: keeps malformed front-matter defaults available for correction", () => {
+  const md = "---\ndefault-attributes:\n  Status: 42\n---\n\n# Title\n";
+  const result = format(md);
+  assertEquals(result.diagnostics.map((d) => d.code), ["MSL-D001"]);
+  assertEquals(result.output, md);
+});
+
 // ---------------------------------------------------------------------------
 // Multiple entries
 // ---------------------------------------------------------------------------

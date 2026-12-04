@@ -218,7 +218,7 @@ export interface components {
       type?: string;
       kind?: string;
       body: string;
-      /** @description Trailer attributes in authored order. */
+      /** @description Authored trailer attributes in source order, followed by inherited values appended by default resolution. */
       attributes: {
         key: string;
         value: string;

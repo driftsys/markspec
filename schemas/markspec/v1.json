@@ -37,6 +37,16 @@
         "enum": ["Figure", "Table", "Listing", "Feature", "Equation", "List"]
       },
       "additionalProperties": { "enum": ["above", "below"] }
+    },
+    "default-attributes": {
+      "type": "object",
+      "description": "Mapping of entry attribute keys to default values for the project.",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string" },
+          { "type": "array", "items": { "type": "string" } }
+        ]
+      }
     }
   }
 }

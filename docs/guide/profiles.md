@@ -323,11 +323,11 @@ fetched and cached on demand the next time a profile-aware command runs.
 
 ## Discipline classification (SW / HW)
 
-MarkSpec derives a software-or-hardware **discipline** for each requirement by
-walking the `Allocated-to` graph upward from concrete components to the abstract
-requirement, and tagging the requirement with the union of disciplines reached.
-The result lands on `Entry.derivedDiscipline?` in compile output and flows into
-reports.
+MarkSpec records each compiled entry's **discipline** as one string in
+`Entry.derivedDiscipline`. The value is a discipline kind such as `software` or
+`hardware`, or `mixed` when classification uses `Allocated-to` targets that
+resolve to multiple distinct kinds. It appears in `markspec compile` and
+`markspec export` output.
 
 Three modes ship out of the box, selectable via the profile's `discipline-mode:`
 field:
@@ -338,9 +338,11 @@ field:
 | `flat`   | One `software-requirement` / `hardware-requirement` bucket per discipline. Default.        |
 | `tiered` | Profile may declare per-discipline subtypes (e.g. `swe.software-requirement`). Compliance. |
 
-Authors can override the derived value with the `Discipline:` trailer attribute,
-and freeze the override with `Discipline-frozen: true`. Frozen overrides are
-excluded from re-derivation.
+An authored `Discipline:` trailer has the highest priority. An authored
+`Discipline-frozen: software @ 2026-01-15` trailer can preserve an earlier
+derivation. If the override, freeze, type and allocation channels yield no kind,
+MarkSpec uses an inherited `Discipline` or falls back to `system`. See
+[Default attributes](../spec/language/language.md#26-default-attributes).
 
 The set of components recognized as the discipline source-of-truth lives in core
 (`Item.discipline`); profiles may **extend** the vocabulary with new components

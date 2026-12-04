@@ -6,9 +6,11 @@
  */
 
 import { assertEquals } from "@std/assert";
+import { applyDefaultAttributes } from "../defaults/mod.ts";
 import type { Diagnostic, EffectiveProfile } from "../model/mod.ts";
 import { parse } from "../parser/mod.ts";
 import { validateLocators } from "./locators.ts";
+import { runPipeline } from "./pipeline.ts";
 
 const REQ = `
 - [REQ_BRK_0010] Emergency braking
@@ -262,4 +264,24 @@ Deno.test("validateLocators: a locator on an upstream target → no MSL-L007", (
     ...parse(testEntry("Verifies: REQ_BRK_0010 [Nope]"), { file: "/t.md" }),
   ].map((e) => ({ ...e, type: e.typedAttributes.get("Type")?.[0] }));
   assertEquals(codes(validateLocators(entries, null), "MSL-L007"), []);
+});
+
+Deno.test("validateLocators: inherited trailers preserve authored diagnostic lines", () => {
+  const [entry] = parse(testEntry("Allocated-to: SWC_X [foo]"), {
+    file: "/t.md",
+  });
+  const defaulted = applyDefaultAttributes([entry], null, {
+    project: {
+      file: ".markspec.yaml",
+      values: new Map([["Labels", ["project"]]]),
+    },
+  });
+  assertEquals(defaulted.diagnostics, []);
+  const result = runPipeline(defaulted.entries, null);
+  assertEquals(result.entries[0].typedAttributes.get("Labels"), ["project"]);
+  assertEquals(codes(result.diagnostics, "MSL-L008")[0]?.location, {
+    file: "/t.md",
+    line: 8,
+    column: 1,
+  });
 });

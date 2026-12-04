@@ -113,8 +113,11 @@ Rules:
 position-sorted token stream covering modal verbs, EARS triggers, Gherkin
 keywords, `$Identifier` entity refs and inline code (ADR-016). These tokens are
 not author-editable; they are recomputed on every parse and surface in the
-compile-output entry record. After the discipline pass, an entry may also carry
-`Entry.derivedDiscipline` (set of disciplines reached via `Allocated-to`).
+compile-output entry record. `Entry.derivedDiscipline` is a single string. It
+holds a discipline kind or `"mixed"` when the allocation channel yields multiple
+kinds. In order, the classifier uses the authored `Discipline`, the freeze, the
+entry type, the allocation, the inherited `Discipline` fallback, and finally
+`"system"`.
 
 ## The two shapes
 
