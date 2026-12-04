@@ -167,6 +167,7 @@ export type {
 } from "./config/editorconfig.ts";
 
 // Profile system (ADR-008)
+export { extendsTransitively } from "./profile/discipline_mode.ts";
 export {
   computeCacheKey,
   computeCacheLocation,

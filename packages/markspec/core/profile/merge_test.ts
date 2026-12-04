@@ -451,6 +451,44 @@ profile:
   assertEquals(status.value.values, ["draft", "approved"]);
 });
 
+Deno.test("mergeChain: attributes middle-tier conflicts to the middle manifest", () => {
+  const result = mergeChain(multiTierChain([
+    `
+id: "@acme/root"
+version: 1.0.0
+profile:
+  labels: [Release]
+  attributes:
+    - name: Tags
+      type: tag-list
+      cardinality: 1..N
+`,
+    `
+id: "@acme/middle"
+version: 1.0.0
+profile:
+  labels:
+    Release:
+      kind: enum
+      values:
+        draft: {}
+  attributes:
+    - name: Tags
+      type: tag-list
+      cardinality: 0..N
+`,
+    'id: "@acme/leaf"\nversion: 1.0.0\n',
+  ]));
+  assertEquals(result.effective, null);
+  assertEquals(
+    result.diagnostics.map(({ code, location }) => [code, location?.file]),
+    [
+      ["PROFILE-LOAD-003", "/fixture/t1/markspec.yaml"],
+      ["PROFILE-MERGE-010", "/fixture/t1/markspec.yaml"],
+    ],
+  );
+});
+
 Deno.test("mergeChain: relax — child adds enum value not in parent emits PROFILE-MERGE-010", () => {
   const chain = multiTierChain([
     `

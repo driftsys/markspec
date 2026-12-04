@@ -7,9 +7,10 @@
 
 import { assert, assertEquals, assertExists } from "@std/assert";
 import { dirname, join, normalize, resolve } from "@std/path";
+import { serializeEntry } from "../core/compiler/schema.ts";
 import type { DiscoveryDirEntry } from "../core/mod.ts";
 import { parseFile } from "../core/mod.ts";
-import { serializeEntry } from "../core/compiler/schema.ts";
+import type { LspDiagnostic } from "./diagnostics.ts";
 import { ProjectContext, type ProjectContextHost } from "./project_context.ts";
 import {
   isWithin,
@@ -108,9 +109,11 @@ class Fixture {
   /** Editor buffers by absolute path — what `openText` returns. */
   readonly openTexts = new Map<string, string>();
   readonly notifications: Array<{ method: string; params: unknown }> = [];
+  readonly published = new Map<string, LspDiagnostic[]>();
   /** Roots passed to `createContext`, in order. */
   readonly created: string[] = [];
   readonly listedDirectories: string[] = [];
+  beforeRead?: (path: string) => Promise<void>;
   rebuilds = 0;
   readonly registry: ProjectRegistry;
   private readonly contextHost: ProjectContextHost;
@@ -121,14 +124,17 @@ class Fixture {
     for (const [rel, content] of Object.entries(files)) {
       this.files.set(abs(rel), content);
     }
-    const readFile = (path: string) =>
-      Promise.resolve(this.files.get(normalize(path)));
+    const readFile = async (path: string) => {
+      if (this.beforeRead) await this.beforeRead(path);
+      return this.files.get(normalize(path));
+    };
     const readDir = (path: string) => this.readDir(path);
     this.contextHost = {
       readFile,
       realPath: (p) => Promise.resolve(p),
       readDir,
-      sendDiagnostics: () => {},
+      sendDiagnostics: (uri, diagnostics) =>
+        this.published.set(uri, diagnostics),
       sendNotification: (method, params) =>
         this.notifications.push({ method, params }),
       refreshLenses: () => {},
@@ -141,9 +147,9 @@ class Fixture {
       readDir,
       homeDir: () => homeDir,
       openText: (path) => this.openTexts.get(normalize(path)),
-      createContext: (root) => {
+      createContext: (root, peers) => {
         this.created.push(root);
-        return new ProjectContext(root, this.contextHost);
+        return new ProjectContext(root, this.contextHost, peers);
       },
       afterRebuild: () => {
         this.rebuilds++;
@@ -893,15 +899,257 @@ Deno.test("ProjectRegistry: an edited .markspec.yaml reloads the profile of its 
   assertEquals(fx.rebuilds, 0);
 });
 
-Deno.test("ProjectRegistry: an edited exclude: list re-discovers roots and drops excluded files", async () => {
+Deno.test("ProjectRegistry: publishes an invalid profile default and clears it when the manifest is fixed", async () => {
+  const manifest = "profiles/pa/markspec.yaml";
+  const uri = pathToUri(abs(manifest));
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [../profiles/pa]\n",
+    [manifest]: PROFILE_DECLARING_ALPHA.replace(
+      "type: text",
+      "type: integer\n      default: many",
+    ),
+  });
+  await fx.start("");
+  assertEquals(fx.published.get(uri)?.map((d) => d.code), [
+    "PROFILE-DEFAULT-001",
+  ]);
+  assertEquals(fx.registry.contextFor(abs("a/x.md"))?.profile, undefined);
+
+  fx.files.set(abs(manifest), PROFILE_DECLARING_ALPHA);
+  await fx.change([[manifest, 2]]);
+  assertEquals(fx.published.get(uri), []);
+  assert(
+    fx.registry.contextFor(abs("a/x.md"))?.profile?.attributes.has("Alpha"),
+  );
+  assertEquals(fx.rebuilds, 0);
+});
+
+Deno.test("ProjectRegistry: reloads each reader of a shared tier on manifest deletion and creation", async () => {
+  const manifest = "profiles/pa/markspec.yaml";
+  const uri = pathToUri(abs(manifest));
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [../profiles/pa]\n",
+    "b/.markspec.yaml": "profiles: [../profiles/pb]\n",
+    "c/.markspec.yaml": "profiles: []\n",
+    [manifest]: PROFILE_DECLARING_ALPHA,
+    "profiles/pb/markspec.yaml":
+      'id: "@acme/pb"\nversion: 0.1.0\nextends: ../pa\n',
+  });
+  await fx.start("");
+  for (const project of ["a", "b"]) {
+    assert(
+      fx.registry.contextFor(abs(`${project}/x.md`))?.profile?.attributes.has(
+        "Alpha",
+      ),
+    );
+  }
+
+  fx.files.delete(abs(manifest));
+  await fx.change([[manifest, 3]]);
+  assertEquals(fx.published.get(uri)?.map((d) => d.code), [
+    "PROFILE-LOAD-001",
+    "PROFILE-LOAD-001",
+  ]);
+  for (const project of ["a", "b"]) {
+    assertEquals(
+      fx.registry.contextFor(abs(`${project}/x.md`))?.profile,
+      undefined,
+    );
+  }
+
+  fx.files.set(abs(manifest), PROFILE_DECLARING_ALPHA);
+  await fx.change([[manifest, 1]]);
+  assertEquals(fx.published.get(uri), []);
+  for (const project of ["a", "b"]) {
+    assert(
+      fx.registry.contextFor(abs(`${project}/x.md`))?.profile?.attributes.has(
+        "Alpha",
+      ),
+    );
+  }
+  assertEquals(fx.profileChangedCount(), 4);
+  assertEquals(fx.rebuilds, 0);
+});
+
+Deno.test("ProjectRegistry: ignores an unrelated manifest inside a project", async () => {
+  const fx = new Fixture({ "a/.markspec.yaml": "profiles: []\n" });
+  await fx.start("");
+  fx.files.set(abs("a/unused/markspec.yaml"), PROFILE_DECLARING_ALPHA);
+  await fx.change([["a/unused/markspec.yaml", 1]]);
+  assertEquals(fx.profileChangedCount(), 0);
+  assertEquals(fx.rebuilds, 0);
+});
+
+for (
+  const [description, disposePeer] of [
+    ["keeps an active peer's diagnostics", false],
+    ["skips a disposed peer's diagnostics", true],
+  ] as const
+) {
+  Deno.test(`ProjectContext: clearing a shared manifest ${description}`, async () => {
+    const uri = pathToUri(abs("profiles/pa/markspec.yaml"));
+    const fx = new Fixture({
+      "a/.markspec.yaml": "profiles: [../profiles/pa]\n",
+      "b/.markspec.yaml": "profiles: [../profiles/pb]\n",
+      "profiles/pb/markspec.yaml":
+        'id: "@acme/pb"\nversion: 0.1.0\nmarkspec-schema: "1"\nextends: ../pa\n',
+    });
+    await fx.start("");
+    const first = fx.registry.contextFor(abs("a/req.md"));
+    const peer = fx.registry.contextFor(abs("b/req.md"));
+    assertExists(first);
+    assertExists(peer);
+    const initial = fx.published.get(uri);
+    assertEquals(initial?.map((d) => d.code), [
+      "PROFILE-LOAD-001",
+      "PROFILE-LOAD-001",
+    ]);
+    const peerDiagnostic = initial?.find((d) =>
+      d.message.includes("specifier '../pa'")
+    );
+    assertExists(peerDiagnostic);
+
+    if (disposePeer) peer.dispose();
+    fx.published.delete(uri);
+    first.clearPublishedDiagnostics();
+    assertEquals(fx.published.get(uri), disposePeer ? [] : [peerDiagnostic]);
+  });
+}
+
+Deno.test("ProjectRegistry: one project switching profiles leaves another project's manifest diagnostic visible", async () => {
+  const manifest = "profiles/pa/markspec.yaml";
+  const uri = pathToUri(abs(manifest));
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [../profiles/pa]\n",
+    "b/.markspec.yaml": "profiles: [../profiles/pa]\n",
+    [manifest]: "[",
+  });
+  await fx.start("");
+  const initial = fx.published.get(uri);
+  assertEquals(initial?.length, 1);
+  fx.files.set(abs("a/.markspec.yaml"), "profiles: []\n");
+  await fx.change([["a/.markspec.yaml", 2]]);
+  assertEquals(fx.published.get(uri), initial);
+  fx.files.set(abs("b/.markspec.yaml"), "profiles: []\n");
+  await fx.change([["b/.markspec.yaml", 2]]);
+  assertEquals(fx.published.get(uri), []);
+});
+
+Deno.test("ProjectRegistry: keeps both projects' config diagnostics when an indexed manifest is republished", async (t) => {
+  const manifest = "a/profiles/pa/markspec.yaml";
+  const path = abs(manifest);
+  const uri = pathToUri(path);
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [./profiles/pa]\n",
+    "b/.markspec.yaml": "profiles: [../a/profiles/pa]\n",
+    [manifest]: PROFILE_DECLARING_ALPHA.replace(
+      "type: text",
+      "type: integer\n      default: many",
+    ),
+  });
+  await fx.start("");
+  const a = fx.registry.contextFor(path);
+  const b = fx.registry.contextFor(abs("b/x.md"));
+  assertExists(a);
+  assertExists(b);
+
+  // Reload one project first so the two projects report distinct diagnostics.
+  fx.files.set(path, "[");
+  await b.reloadProfile();
+  const configCodes = ["PROFILE-DEFAULT-001", "PROFILE-LOAD-002"];
+  const publishedCodes = () => fx.published.get(uri)?.map((d) => d.code).sort();
+  assertEquals(publishedCodes(), configCodes);
+
+  await t.step(
+    "cross-file validation of a file without entry diagnostics",
+    async () => {
+      await a.index.parseAndUpdateFile(path, "[");
+      a.publishAllDiagnostics();
+      assertEquals(publishedCodes(), configCodes);
+    },
+  );
+
+  const parseDiagnostics = await a.index.parseAndUpdateFile(
+    path,
+    "- [] Title\n",
+  );
+  const combinedCodes = ["MSL-P001", ...configCodes];
+  await t.step("cross-file validation of a file with entry diagnostics", () => {
+    a.publishAllDiagnostics();
+    assertEquals(publishedCodes(), combinedCodes);
+  });
+
+  await t.step("single-file publish", () => {
+    a.publishFileDiagnostics(path, parseDiagnostics);
+    assertEquals(publishedCodes(), combinedCodes);
+  });
+
+  await t.step("clearing entry diagnostics after eviction", () => {
+    a.evictForeignFiles((file) => file !== path);
+    assertEquals(publishedCodes(), configCodes);
+  });
+});
+
+Deno.test("ProjectRegistry: reloads a failed profile when its child corrects an extends path", async () => {
+  const manifest = "a/profiles/pa/markspec.yaml";
+  const missingUri = pathToUri(abs("a/profiles/typo/markspec.yaml"));
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [./profiles/pa]\n",
+    [manifest]: PROFILE_DECLARING_ALPHA + "extends: ../typo\n",
+  });
+  await fx.start("");
+  assertEquals(fx.published.get(missingUri)?.map((d) => d.code), [
+    "PROFILE-LOAD-001",
+  ]);
+  fx.files.set(abs(manifest), PROFILE_DECLARING_ALPHA);
+  await fx.change([[manifest, 2]]);
+  assertEquals(fx.published.get(missingUri), []);
+  assert(
+    fx.registry.contextFor(abs("a/x.md"))?.profile?.attributes.has("Alpha"),
+  );
+  assertEquals(fx.rebuilds, 0);
+});
+
+Deno.test("ProjectRegistry: routes a normalized manifest path and only rebuilds for the project config event", async () => {
+  const manifest = "a/profiles/pa/markspec.yaml";
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [./profiles/pa]\n",
+    [manifest]: PROFILE_DECLARING_ALPHA,
+    "a/vendor/.markspec.yaml": "profiles: []\n",
+  });
+  await fx.start("");
+  fx.files.set(
+    abs("a/.markspec.yaml"),
+    "profiles: [./profiles/pa]\nexclude: [vendor/]\n",
+  );
+  fx.registry.noteWatchedChanges([{
+    uri: pathToUri(abs(manifest)),
+    path: `${abs("a/profiles/pa")}/../pa/markspec.yaml`,
+    type: 2,
+  }]);
+  await fx.registry.enqueueWatchedReload();
+  assertEquals(fx.profileChangedCount(), 1);
+  assertEquals(fx.rebuilds, 0);
+
+  await fx.change([["a/.markspec.yaml", 2]]);
+  assertEquals(fx.rebuilds, 1);
+  assertEquals(fx.rootOf("a/vendor/x.md"), abs("a"));
+});
+
+Deno.test("ProjectRegistry: an edited exclude: list drops excluded files and clears their diagnostics", async () => {
+  const uri = pathToUri(abs("vendor/req.md"));
   const fx = new Fixture({
     ".markspec.yaml": "profiles: []\n",
     "vendor/.markspec.yaml": "profiles: []\n",
-    "vendor/req.md": entry("REQ_0001", "A"),
+    "vendor/req.md": entry("REQ_0001", "A").replace(
+      "      Id:",
+      "      Type: unknown-type\n      Id:",
+    ),
     "docs/req.md": entry("REQ_0002", "B"),
   });
   await fx.start("");
   assertEquals(fx.rootOf("vendor/req.md"), abs("vendor"));
+  assert(fx.published.get(uri)?.some((diag) => diag.code === "MSL-T020"));
 
   fx.files.set(abs(".markspec.yaml"), "profiles: []\nexclude:\n  - vendor/\n");
   await fx.change([[".markspec.yaml", 2]]);
@@ -912,6 +1160,7 @@ Deno.test("ProjectRegistry: an edited exclude: list re-discovers roots and drops
   const indexed = fx.registry.all().flatMap((c) => c.index.getFilePaths());
   assertEquals(indexed, [abs("docs/req.md")]);
   assertEquals(fx.registry.primary?.toolConfig.exclude, ["vendor/"]);
+  assertEquals(fx.published.get(uri), []);
 });
 
 Deno.test("ProjectRegistry: creating a .markspec.yaml rebuilds the registry", async () => {
@@ -1024,6 +1273,27 @@ Deno.test("ProjectRegistry: no reload runs after shutdown", async () => {
   assertEquals(fx.rebuilds, 0);
 });
 
+Deno.test("ProjectRegistry: shutdown stops diagnostics from a context that is still loading", async () => {
+  const manifest = abs("a/profiles/pa/markspec.yaml");
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [./profiles/pa]\n",
+    "a/profiles/pa/markspec.yaml": "[",
+  });
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  fx.beforeRead = (path) => {
+    if (path !== manifest) return Promise.resolve();
+    started.resolve();
+    return release.promise;
+  };
+  const loading = fx.registry.init(abs("a"));
+  await started.promise;
+  fx.registry.shutdown();
+  release.resolve();
+  assert((await loading).isDisposed);
+  assertEquals(fx.published.size, 0);
+});
+
 // ---------------------------------------------------------------------------
 // Disposed contexts
 // ---------------------------------------------------------------------------
@@ -1049,20 +1319,19 @@ Deno.test("ProjectContext: a disposed context sends no diagnostics or notificati
   await ctx.index.parseAndUpdateFile(abs("p/req.md"), entry("REQ_0001", "A"));
 
   ctx.dispose();
+  files.set(abs("p/.markspec.yaml"), "profiles: [");
   ctx.scheduleValidateAll();
   ctx.validateAllNow();
   ctx.publishAllDiagnostics();
   ctx.markWatchedChange(false);
   await ctx.reloadWatchedFiles();
   await ctx.reloadProfile();
+  await ctx.load();
+  ctx.clearPublishedDiagnostics();
   // Let a re-armed 1000ms debounce fire, if anything re-armed it.
   await new Promise((r) => setTimeout(r, 1100));
   assertEquals(sent, []);
   assert(ctx.isDisposed);
-
-  // The final cleanup is still allowed.
-  ctx.clearPublishedDiagnostics();
-  assertEquals(sent, [`diagnostics ${pathToUri(abs("p/req.md"))}`]);
 });
 
 Deno.test("ProjectContext: the walk indexes a .feature file with a MarkSpec header", async () => {

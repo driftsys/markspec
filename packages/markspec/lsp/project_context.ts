@@ -17,7 +17,7 @@
  * a live LSP connection.
  */
 
-import { join } from "@std/path";
+import { basename, isAbsolute, join, normalize } from "@std/path";
 import {
   DEFAULT_PROJECT_CONFIG,
   DEFAULT_TOOL_CONFIG,
@@ -32,6 +32,7 @@ import {
   displayIdScopesInUse,
   type EffectiveProfile,
   type Entry,
+  extendsTransitively,
   FEATURE_EXTENSIONS,
   formatDisplayId,
   hasScopePlaceholder,
@@ -54,7 +55,6 @@ import {
   type ToolConfig,
   validateDisplayIdPattern,
 } from "../core/mod.ts";
-import { extendsTransitively } from "../core/profile/discipline_mode.ts";
 import { WorkspaceIndex } from "./workspace.ts";
 import {
   groupDiagnosticsByFile,
@@ -73,6 +73,7 @@ import { IdReservations } from "./id_reservations.ts";
 import { debounce, type DebouncedFunction, pathToUri } from "./util.ts";
 import type { EventFields, Level } from "./event_log.ts";
 import { time, timeAsync } from "./timing.ts";
+import { PROFILE_MANIFEST_FILENAME } from "./watched_files.ts";
 
 /**
  * Cap on the number of distinct MSL codes the `kind=diagnostics`
@@ -153,6 +154,11 @@ export class ProjectContext {
   private validatedByFile = new Map<string, Entry[]>();
   private validatedById = new Map<DisplayId, Entry>();
   private publishedDiagnosticsFiles = new Set<string>();
+  private configDiagnostics: readonly CoreDiagnostic[] = [];
+  private publishedConfigFiles = new Set<string>();
+  private profileSources = new Set<string>();
+  /** Exclusions used by the last project walk. */
+  private indexedExclude: readonly string[] | undefined;
   /** `true` once {@linkcode indexProject} has run. */
   indexed = false;
   /** `true` once {@linkcode dispose} has run. A disposed context was
@@ -205,8 +211,8 @@ export class ProjectContext {
     }
     | undefined;
 
-  /** `true` when a profile-affecting file (`.markspec.yaml`,
-   * `project.yaml`) changed since the last watched-files reload ran.
+  /** `true` when a profile-affecting file changed since the last
+   * watched-files reload ran.
    * Accumulates across the debounce window so a lock-only change
    * followed by a profile change escalates to the full reload. */
   private pendingProfileFileChange = false;
@@ -218,7 +224,12 @@ export class ProjectContext {
   /** Debounced cross-file validation (1000ms). */
   private readonly debouncedValidateAll: DebouncedFunction<() => void>;
 
-  constructor(root: string, host: ProjectContextHost) {
+  /** Create an unloaded context with access to peers that may share a profile. */
+  constructor(
+    root: string,
+    host: ProjectContextHost,
+    private readonly diagnosticPeers: () => Iterable<ProjectContext> = () => [],
+  ) {
     this.root = root;
     this.host = host;
     this.debouncedValidateAll = debounce(
@@ -233,10 +244,11 @@ export class ProjectContext {
 
   /**
    * Load `project.yaml`, the `.markspec.yaml` tool config, the profile,
-   * and `markspec.lock` for this root. Every step soft-fails: a missing
-   * or malformed file leaves the default value and logs a warning.
+   * and `markspec.lock` for this root. Publish configuration diagnostics
+   * even when a profile could not be loaded.
    */
   async load(): Promise<void> {
+    if (this.disposed) return;
     const { host } = this;
     try {
       const configResult = await loadConfig(this.root, host.readFile);
@@ -245,38 +257,63 @@ export class ProjectContext {
       host.warn("Failed to load project.yaml");
     }
 
-    // loadToolConfig never throws — a malformed file just yields
-    // DEFAULT_TOOL_CONFIG plus diagnostics, which are logged here.
+    await this.loadProfileConfiguration();
+
+    // markspec.lock feeds the locked upstream corpus and the
+    // markspec/version notification.
+    if (!this.disposed) await this.reloadLockfile();
+  }
+
+  /** Load both sources of configuration diagnostics and publish their union. */
+  private async loadProfileConfiguration(): Promise<boolean> {
+    if (this.disposed) return false;
+    const { host } = this;
+    let toolDiagnostics: readonly CoreDiagnostic[] = [];
+    let profileDiagnostics: readonly CoreDiagnostic[] = [];
     try {
       const toolConfigResult = await loadToolConfig(this.root, host.readFile);
       this.toolConfig = toolConfigResult.config;
-      for (const diag of toolConfigResult.diagnostics) {
-        if (diag.severity === "error") {
-          host.warn(`${diag.code}: ${diag.message}`);
-        }
-      }
+      toolDiagnostics = toolConfigResult.diagnostics;
     } catch {
-      host.warn("Failed to load .markspec.yaml tool config");
+      if (!this.disposed) {
+        host.warn("Failed to load .markspec.yaml tool config");
+      }
     }
 
+    if (this.disposed) return false;
+    const profileSources = new Set<string>();
     try {
       const profileResult = await loadProfileForCommand(
         this.root,
-        host.readFile,
+        (path) => {
+          if (basename(path) === PROFILE_MANIFEST_FILENAME) {
+            profileSources.add(normalize(path));
+          }
+          return host.readFile(path);
+        },
       );
-      if (profileResult.chain) this.profile = profileResult.chain.effective;
+      profileDiagnostics = profileResult.diagnostics;
+      this.profile = profileResult.chain?.effective;
+      for (const tier of profileResult.chain?.tiers ?? []) {
+        profileSources.add(normalize(tier.sourcePath));
+      }
       this.profileResponse = buildProfileResponse(
         profileResult.chain,
         this.profile,
       );
-    } catch {
-      host.warn("Failed to load profile");
+      return true;
+    } catch (err) {
+      if (!this.disposed) host.warn(`Failed to load profile: ${err}`);
+      return false;
+    } finally {
+      // Retain attempted manifest reads when the chain fails to load.
+      this.profileSources = profileSources;
+      this.configDiagnostics = mergeDiagnostics(
+        profileDiagnostics,
+        toolDiagnostics,
+      );
+      this.publishConfigDiagnostics();
     }
-
-    // markspec.lock feeds the locked upstream corpus (federated-upstream
-    // slice 4) via seedUpstreamCorpus(), plus the `markspec/version`
-    // notification's stale-pin hints.
-    await this.reloadLockfile();
   }
 
   /**
@@ -453,6 +490,7 @@ export class ProjectContext {
     // honors .markspec.yaml `exclude:`).
     const files: string[] = [];
     this.walkScope = { owns, inheritGitignoreFrom };
+    this.indexedExclude = this.toolConfig.exclude;
     for await (
       const path of discoverFiles(
         this.root,
@@ -612,7 +650,7 @@ export class ProjectContext {
     this.publishedDiagnosticsFiles = new Set();
     for (const [file, diags] of grouped) {
       if (this.corpusFilePaths.has(file)) continue;
-      this.host.sendDiagnostics(pathToUri(file), diags.map(toLspDiagnostic));
+      this.sendFileDiagnosticsWithConfig(file, diags);
       this.publishedDiagnosticsFiles.add(file);
     }
 
@@ -624,7 +662,9 @@ export class ProjectContext {
       ])
     ) {
       if (this.corpusFilePaths.has(file)) continue;
-      if (!grouped.has(file)) this.host.sendDiagnostics(pathToUri(file), []);
+      if (!grouped.has(file)) {
+        this.sendFileDiagnosticsWithConfig(file);
+      }
     }
 
     // Cross-file validation just re-ran, so any already-open document's
@@ -633,6 +673,90 @@ export class ProjectContext {
     // on its own document changing, never on a change to a *different*
     // file.
     this.host.refreshLenses();
+  }
+
+  /** Publish one file's parse diagnostics together with cached diagnostics. */
+  publishFileDiagnostics(
+    file: string,
+    parseDiagnostics: readonly CoreDiagnostic[],
+  ): void {
+    if (this.disposed || this.corpusFilePaths.has(file)) return;
+    this.sendFileDiagnosticsWithConfig(
+      file,
+      parseDiagnostics.filter((diag) => diag.location?.file === file),
+      this.lastDiagnostics.filter((diag) => diag.location?.file === file),
+    );
+  }
+
+  /** Clear a file's entry diagnostics while keeping its config diagnostics. */
+  clearFileEntryDiagnostics(file: string): void {
+    if (this.disposed || this.corpusFilePaths.has(file)) return;
+    this.sendFileDiagnosticsWithConfig(file);
+  }
+
+  private configDiagnosticsFor(file: string): CoreDiagnostic[] {
+    return this.configDiagnostics.filter((diag) =>
+      diag.location?.file === file
+    );
+  }
+
+  private sendFileDiagnosticsWithConfig(
+    file: string,
+    ...entryDiagnostics: readonly (readonly CoreDiagnostic[])[]
+  ): void {
+    this.sendFileDiagnostics(
+      file,
+      ...entryDiagnostics,
+      this.configDiagnosticsFor(file),
+      ...this.peerConfigDiagnosticsFor(file),
+    );
+  }
+
+  private sendFileDiagnostics(
+    file: string,
+    ...lists: readonly (readonly CoreDiagnostic[])[]
+  ): void {
+    const [first = [], ...remaining] = lists.filter((list) => list.length > 0);
+    const diagnostics = remaining.length
+      ? mergeDiagnostics(first, ...remaining)
+      : first;
+    this.host.sendDiagnostics(
+      pathToUri(file),
+      diagnostics.map(toLspDiagnostic),
+    );
+  }
+
+  /** Config diagnostics already published by other contexts for this file. */
+  private peerConfigDiagnosticsFor(file: string): CoreDiagnostic[][] {
+    const lists: CoreDiagnostic[][] = [];
+    for (const peer of this.diagnosticPeers()) {
+      if (
+        peer !== this && !peer.disposed && peer.publishedConfigFiles.has(file)
+      ) {
+        lists.push(peer.configDiagnosticsFor(file));
+      }
+    }
+    return lists;
+  }
+
+  private publishConfigDiagnostics(): void {
+    if (this.disposed) return;
+    const files = new Set<string>();
+    for (const diag of this.configDiagnostics) {
+      if (diag.location && isAbsolute(diag.location.file)) {
+        files.add(diag.location.file);
+      } else if (diag.severity === "error") {
+        this.host.warn(`${diag.code}: ${diag.message}`);
+      }
+    }
+    for (const file of new Set([...files, ...this.publishedConfigFiles])) {
+      this.sendFileDiagnosticsWithConfig(
+        file,
+        this.index.getParseDiagnostics(file),
+        this.lastDiagnostics.filter((diag) => diag.location?.file === file),
+      );
+    }
+    this.publishedConfigFiles = files;
   }
 
   /** Upstream ids declared in `project.yaml` `dependencies:` and
@@ -645,7 +769,8 @@ export class ProjectContext {
   }
 
   /**
-   * Handle the close of the editor buffer at `filePath`. A file that exists
+   * Handle the close of the editor buffer at `filePath`. Clear its entry
+   * diagnostics, preserving config diagnostics. A file that exists
    * on disk and that the project walk indexed, or would index now, is parsed
    * again from disk and kept in the index, so links to its entries keep
    * resolving. This includes a file created after startup. Any other file,
@@ -662,6 +787,7 @@ export class ProjectContext {
     stillClosed: () => boolean = () => true,
   ): Promise<void> {
     if (this.disposed) return;
+    this.clearFileEntryDiagnostics(filePath);
     const include = this.walkedFiles.has(filePath) ||
       await this.walkWouldInclude(filePath);
     // The discovery check awaited: a reopened buffer keeps its own entries.
@@ -712,26 +838,30 @@ export class ProjectContext {
       if (this.corpusFilePaths.has(file) || owns(file)) continue;
       this.index.removeFile(file);
       this.publishedDiagnosticsFiles.delete(file);
-      if (!this.disposed) this.host.sendDiagnostics(pathToUri(file), []);
+      this.clearFileEntryDiagnostics(file);
       evicted.push(file);
     }
     return evicted;
   }
 
-  /** Publish empty diagnostics for every non-corpus file this context
-   * tracks. Used when the context is discarded, so a file that moves to
-   * another context does not keep stale diagnostics. This is the one send
-   * still allowed after {@linkcode dispose}: it is the final cleanup. */
+  /** Clear this context's diagnostics before disposal. Keep findings from
+   * other projects that share a configuration file. */
   clearPublishedDiagnostics(): void {
+    if (this.disposed) return;
     for (
       const file of new Set([
         ...this.index.getFilePaths(),
         ...this.publishedDiagnosticsFiles,
+        ...this.publishedConfigFiles,
       ])
     ) {
-      if (this.corpusFilePaths.has(file)) continue;
-      this.host.sendDiagnostics(pathToUri(file), []);
+      if (
+        this.publishedConfigFiles.has(file) || !this.corpusFilePaths.has(file)
+      ) {
+        this.sendFileDiagnostics(file, ...this.peerConfigDiagnosticsFor(file));
+      }
     }
+    this.publishedConfigFiles.clear();
   }
 
   /** Cancel the scheduled validation and stop all further diagnostics
@@ -756,10 +886,19 @@ export class ProjectContext {
   // Watched-file reloads
   // -------------------------------------------------------------------------
 
+  /** Whether a profile read or configuration diagnostic identifies this path. */
+  readsProfileFile(path: string): boolean {
+    const normalized = normalize(path);
+    return this.profileSources.has(normalized) ||
+      this.configDiagnostics.some((diag) =>
+        diag.location && normalize(diag.location.file) === normalized
+      );
+  }
+
   /**
    * Record that a watched file of this project changed. `lockOnly` is
    * `true` for a `markspec.lock` change and `false` for a
-   * `.markspec.yaml` or `project.yaml` change. The reload itself runs
+   * profile or project config change. The reload itself runs
    * later, in {@linkcode reloadWatchedFiles}.
    */
   markWatchedChange(lockOnly: boolean): void {
@@ -820,10 +959,11 @@ export class ProjectContext {
    *   reload (#797 review: consuming the flag before a failed reload used
    *   to strand the editor on stale profile state until the next
    *   profile-file save). `excludeChanged` is `true` when the
-   *   `.markspec.yaml` `exclude:` list differs from the loaded one.
+   *   `.markspec.yaml` `exclude:` list differs from the one used for indexing.
    */
   async reloadProfile(): Promise<{ ok: boolean; excludeChanged: boolean }> {
-    let excludeChanged = false;
+    if (this.disposed) return { ok: true, excludeChanged: false };
+    const previousExclude = this.indexedExclude ?? this.toolConfig.exclude;
     // project.yaml and the tool config live in the same watched files as
     // the profile, so a change to either arrives through the same event;
     // reload them together. Each soft-fails on its own, as in load(): a
@@ -834,35 +974,13 @@ export class ProjectContext {
     } catch {
       this.host.warn("Failed to reload project.yaml");
     }
+    const ok = await this.loadProfileConfiguration();
+    const excludeChanged = !sameStrings(
+      previousExclude,
+      this.toolConfig.exclude,
+    );
+    if (this.disposed || !ok) return { ok, excludeChanged };
     try {
-      const toolConfigResult = await loadToolConfig(
-        this.root,
-        this.host.readFile,
-      );
-      excludeChanged = !sameStrings(
-        this.toolConfig.exclude,
-        toolConfigResult.config.exclude,
-      );
-      this.toolConfig = toolConfigResult.config;
-      for (const diag of toolConfigResult.diagnostics) {
-        if (diag.severity === "error") {
-          this.host.warn(`${diag.code}: ${diag.message}`);
-        }
-      }
-    } catch {
-      this.host.warn("Failed to reload .markspec.yaml tool config");
-    }
-    try {
-      const profileResult = await loadProfileForCommand(
-        this.root,
-        this.host.readFile,
-      );
-      this.profile = profileResult.chain?.effective;
-      this.profileResponse = buildProfileResponse(
-        profileResult.chain,
-        this.profile,
-      );
-      if (this.disposed) return { ok: true, excludeChanged };
       this.host.sendNotification(
         "markspec/profileChanged",
         this.profileChangedParams(),
@@ -1166,8 +1284,7 @@ interface ScaffoldPattern {
 /**
  * Concatenate diagnostic lists, dropping any diagnostic equal to one in an
  * earlier list (same code, file, position and message). Equal diagnostics
- * within one list are all kept. Used to publish a
- * file's parse diagnostics together with its cross-file diagnostics.
+ * within one list are all kept.
  */
 export function mergeDiagnostics(
   ...lists: readonly (readonly CoreDiagnostic[])[]

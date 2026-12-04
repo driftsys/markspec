@@ -98,12 +98,24 @@ export function mergeChain(chain: ProfileChain): MergeResult {
   }
 
   for (let i = 1; i < tiers.length; i++) {
-    effective = foldTier(effective, tiers[i], diagnostics);
-    const tierMode = tiers[i].manifest.disciplineMode;
+    const tier = tiers[i];
+    const tierDiagnostics: Diagnostic[] = [];
+    effective = foldTier(effective, tier, tierDiagnostics);
+    for (const diagnostic of tierDiagnostics) {
+      diagnostics.push(
+        diagnostic.location?.file === "<merge>"
+          ? {
+            ...diagnostic,
+            location: { ...diagnostic.location, file: tier.sourcePath },
+          }
+          : diagnostic,
+      );
+    }
+    const tierMode = tier.manifest.disciplineMode;
     if (tierMode !== undefined) {
       declaredMode = {
         value: tierMode,
-        origin: tiers[i].manifest.id as ProfileId,
+        origin: tier.manifest.id as ProfileId,
       };
     }
   }

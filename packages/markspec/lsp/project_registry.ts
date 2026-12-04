@@ -52,7 +52,10 @@ export { isWithin, nearestRoot, resolveConfigRoot };
 
 import type { ProjectContext } from "./project_context.ts";
 import { createSerialRunner } from "./util.ts";
-import { isLockfileOnlyChange } from "./watched_files.ts";
+import {
+  isLockfileOnlyChange,
+  PROFILE_MANIFEST_FILENAME,
+} from "./watched_files.ts";
 
 /** The file names whose directory can be a project root. */
 const CONFIG_BASENAMES: ReadonlySet<string> = new Set([
@@ -79,8 +82,11 @@ export interface ProjectRegistryHost {
    * the file is not open. Indexing parses this instead of the file on
    * disk, so an unsaved edit is never overwritten by stale disk content. */
   openText(path: string): string | undefined;
-  /** Construct an unloaded context for `root`. */
-  createContext(root: string): ProjectContext;
+  /** Construct an unloaded context for `root` with its diagnostics peers. */
+  createContext(
+    root: string,
+    diagnosticsPeers: () => Iterable<ProjectContext>,
+  ): ProjectContext;
   /** Called after the registry was rebuilt (a `project.yaml` or
    * `.markspec.yaml` was created or deleted, or an `exclude:` list
    * changed). Runs outside the serial lane, so it may call
@@ -142,6 +148,8 @@ export class ProjectRegistry {
   /** Set by {@linkcode shutdown} so a lane task queued behind an
    * in-flight one never starts after the final event-log flush. */
   private shuttingDown = false;
+  /** A context loading on the lane that has yet to join the root set. */
+  private loadingContext: ProjectContext | undefined;
 
   constructor(host: ProjectRegistryHost) {
     this.host = host;
@@ -277,9 +285,8 @@ export class ProjectRegistry {
    * {@linkcode enqueueWatchedReload}. Classification is deferred to the
    * lane so it sees a settled root set. Creating or deleting a
    * `project.yaml` or `.markspec.yaml` changes file ownership and rebuilds
-   * the registry; any other change (`.markspec.yaml` edited,
-   * `project.yaml` edited, `markspec.lock`) reloads only the context that
-   * owns the changed file.
+   * the registry. A profile manifest reloads the contexts that read it.
+   * Other changes reload the context that owns the file.
    *
    * @returns `true` when there is a reload to run.
    */
@@ -304,6 +311,7 @@ export class ProjectRegistry {
   /** Stop all future reloads and cancel scheduled validations. */
   shutdown(): void {
     this.shuttingDown = true;
+    this.loadingContext?.dispose();
     for (const ctx of this.contexts.values()) ctx.dispose();
   }
 
@@ -354,9 +362,18 @@ export class ProjectRegistry {
     this.pendingChanges = [];
     let rebuild = false;
     const urisByContext = new Map<ProjectContext, string[]>();
+    const configChanges = new Set<ProjectContext>();
+    const manifestReaders = new Set<ProjectContext>();
     for (const change of changes) {
+      const name = basename(change.path);
+      if (name === PROFILE_MANIFEST_FILENAME) {
+        for (const ctx of this.contexts.values()) {
+          if (ctx.readsProfileFile(change.path)) manifestReaders.add(ctx);
+        }
+        continue;
+      }
       if (
-        CONFIG_BASENAMES.has(basename(change.path)) &&
+        CONFIG_BASENAMES.has(name) &&
         (change.type === FILE_CREATED || change.type === FILE_DELETED)
       ) {
         rebuild = true;
@@ -364,6 +381,7 @@ export class ProjectRegistry {
       }
       const ctx = this.contextFor(change.path);
       if (!ctx) continue;
+      if (CONFIG_BASENAMES.has(name)) configChanges.add(ctx);
       const uris = urisByContext.get(ctx) ?? [];
       uris.push(change.uri);
       urisByContext.set(ctx, uris);
@@ -374,12 +392,15 @@ export class ProjectRegistry {
       for (const [ctx, uris] of urisByContext) {
         ctx.markWatchedChange(isLockfileOnlyChange(uris));
       }
+      for (const ctx of manifestReaders) ctx.markWatchedChange(false);
       for (const ctx of this.all()) {
         if (!ctx.hasPendingWatchedChange()) continue;
         // A changed `exclude:` list can drop files from a project or
         // change which nested directories are roots; the rebuild path
         // re-discovers and re-indexes everything with the new list.
-        if (await ctx.reloadWatchedFiles()) rebuild = true;
+        if (await ctx.reloadWatchedFiles() && configChanges.has(ctx)) {
+          rebuild = true;
+        }
       }
     }
     if (!rebuild) return false;
@@ -396,8 +417,8 @@ export class ProjectRegistry {
     this.armStartupGate();
     try {
       for (const ctx of this.contexts.values()) {
-        ctx.dispose();
         ctx.clearPublishedDiagnostics();
+        ctx.dispose();
       }
       this.contexts.clear();
       this.ownerCache.clear();
@@ -420,11 +441,14 @@ export class ProjectRegistry {
   }
 
   private async createAndLoad(root: string): Promise<ProjectContext> {
-    const ctx = this.host.createContext(root);
-    await ctx.load();
-    // A shutdown that arrived during the load must not leave a live
-    // context behind: a disposed one never publishes.
+    const ctx = this.host.createContext(root, () => this.contexts.values());
     if (this.shuttingDown) ctx.dispose();
+    this.loadingContext = ctx;
+    try {
+      await ctx.load();
+    } finally {
+      this.loadingContext = undefined;
+    }
     this.contexts.set(root, ctx);
     this.ownerCache.clear();
     return ctx;

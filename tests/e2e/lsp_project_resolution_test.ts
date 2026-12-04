@@ -411,6 +411,7 @@ Deno.test("lsp project resolution: a primary root above the workspace is watched
     );
     assertEquals(relativeWatchers(client), [
       { baseUri: projUri, pattern: PRIMARY_ROOT_PATTERN },
+      { baseUri: projUri, pattern: "**/markspec.yaml" },
     ]);
 
     const reqUri = uriOf(client, "proj/docs/req.md");
@@ -434,6 +435,58 @@ Deno.test("lsp project resolution: a primary root above the workspace is watched
         hasR010For(client.latestDiagnosticsFor(reqUri), "Alpha") &&
         !hasR010For(client.latestDiagnosticsFor(gammaUri), "Gamma"),
       "diagnostics to follow the new profile",
+    );
+  } finally {
+    await client.shutdown();
+  }
+});
+
+Deno.test("lsp project resolution: publishes initial profile diagnostics after initialization and clears them on a manifest change", async () => {
+  const manifest = "profiles/pa/markspec.yaml";
+  const validProfile = profileDeclaring("pa", "Alpha");
+  const client = await LspTestClient.create({
+    ".markspec.yaml": "profiles: [./profiles/pa]\n",
+    [manifest]: validProfile.replace(
+      "type: text",
+      "type: integer\n      default: many",
+    ),
+  });
+  try {
+    const uri = uriOf(client, manifest);
+    await client.initialize({
+      sendInitialized: false,
+      answerServerRequests: true,
+      capabilities: {
+        workspace: { didChangeWatchedFiles: { dynamicRegistration: true } },
+      },
+    });
+    assertEquals(client.latestDiagnosticsFor(uri), undefined);
+    await client.initialized();
+    await client.waitUntil(
+      () =>
+        codesOf(client.latestDiagnosticsFor(uri) ?? []).includes(
+          "PROFILE-DEFAULT-001",
+        ),
+      "the initial profile diagnostic",
+    );
+    await client.waitUntil(
+      () =>
+        client.receivedParams("client/registerCapability").some((params) =>
+          (params as Registration).registrations.some((registration) =>
+            registration.registerOptions?.watchers?.some(
+              ({ globPattern }) => globPattern === "**/markspec.yaml",
+            )
+          )
+        ),
+      "the workspace manifest watcher registration",
+    );
+    await Deno.writeTextFile(join(client.workDir, manifest), validProfile);
+    await client.notify("workspace/didChangeWatchedFiles", {
+      changes: [{ uri, type: 2 }],
+    });
+    await client.waitUntil(
+      () => client.latestDiagnosticsFor(uri)?.length === 0,
+      "the profile diagnostic to clear",
     );
   } finally {
     await client.shutdown();
@@ -684,6 +737,39 @@ export function f(): void {}
   }
   return files;
 }
+
+Deno.test("lsp project resolution: shutdown during indexing prevents watcher registration", async () => {
+  const client = await LspTestClient.create({
+    ".markspec.yaml": "profiles: []\n",
+    ...bulkFiles(80),
+  });
+  try {
+    await client.initialize({
+      sendInitialized: false,
+      answerServerRequests: true,
+      capabilities: {
+        workspace: { didChangeWatchedFiles: { dynamicRegistration: true } },
+      },
+    });
+    await client.initialized();
+    await client.request("shutdown", null);
+    // The test is meaningful only when shutdown arrives while the startup
+    // index is still running.
+    assertEquals(
+      client.receivedParams("markspec/indexed"),
+      [],
+      "startup index finished before shutdown; the test proves nothing",
+    );
+
+    await client.waitForNotification("markspec/version", 15000);
+    // The registration starts synchronously after the version notification.
+    // The next response confirms that the client has received any request.
+    await client.request("workspace/symbol", { query: "" });
+    assertEquals(client.receivedParams("client/registerCapability"), []);
+  } finally {
+    await client.shutdown();
+  }
+});
 
 Deno.test("lsp project resolution: a buffer closed during the startup index does not come back", async () => {
   const client = await LspTestClient.create({

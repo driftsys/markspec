@@ -7,6 +7,7 @@
 
 import { assertEquals } from "@std/assert";
 import { join, resolve } from "@std/path";
+import type { LspDiagnostic } from "./diagnostics.ts";
 import { ProjectContext, type ProjectContextHost } from "./project_context.ts";
 import { pathToUri } from "./util.ts";
 import {
@@ -69,7 +70,8 @@ interface Fixture {
   /** File contents by {@linkcode key}; tests change it to simulate edits. */
   readonly files: Map<string, string>;
   /** The latest diagnostics sent per URI. */
-  readonly published: Map<string, { code: string; message: string }[]>;
+  readonly published: Map<string, LspDiagnostic[]>;
+  readonly warnings: string[];
   /** Called on every directory listing, so a test can act while the
    * project walk or the discovery check lists directories. */
   readonly hooks: { onReadDir?: (dir: string) => void };
@@ -82,7 +84,8 @@ async function fixture(
   root: string = ROOT,
 ): Promise<Fixture> {
   const hooks: Fixture["hooks"] = {};
-  const published = new Map<string, { code: string; message: string }[]>();
+  const published = new Map<string, LspDiagnostic[]>();
+  const warnings: string[] = [];
   const byKey = new Map(
     Object.entries(files).map(([path, text]) => [key(path), text]),
   );
@@ -102,20 +105,16 @@ async function fixture(
         yield { name, isDirectory, isFile: !isDirectory };
       }
     },
-    sendDiagnostics: (uri, diagnostics) =>
-      published.set(
-        uri,
-        diagnostics.map((d) => ({ code: d.code, message: d.message })),
-      ),
+    sendDiagnostics: (uri, diagnostics) => published.set(uri, diagnostics),
     sendNotification: () => {},
     refreshLenses: () => {},
     log: () => {},
-    warn: () => {},
+    warn: (message) => warnings.push(message),
     logEvent: () => {},
   };
   const ctx = new ProjectContext(root, host);
   await ctx.load();
-  return { ctx, files: byKey, published, hooks };
+  return { ctx, files: byKey, published, warnings, hooks };
 }
 
 /** Load a context over in-memory files, index `md`, publish, and return the
@@ -143,6 +142,161 @@ const PROFILE_FILES = {
   [`${ROOT}/.markspec.yaml`]: "profiles:\n  - ./profiles/p\n",
   [`${ROOT}/profiles/p/markspec.yaml`]: PROFILE_YAML,
 };
+
+Deno.test("ProjectContext: publishes one .markspec.yaml parse error and clears it on repair", async () => {
+  const path = join(ROOT, ".markspec.yaml");
+  const uri = pathToUri(path);
+  const { ctx, files, published, warnings } = await fixture({
+    [path]: "profiles: [\n  unclosed",
+  });
+  assertEquals(published.get(uri)?.map((d) => [d.code, d.severity]), [
+    ["MARKSPEC-YAML-002", 1],
+  ]);
+  assertEquals(warnings, []);
+
+  files.set(key(path), "profiles: []\n");
+  await ctx.reloadProfile();
+  assertEquals(published.get(uri), []);
+});
+
+Deno.test("ProjectContext: keeps config warnings when entry validation clears a diagnostic on the same file", async () => {
+  const path = join(ROOT, ".markspec.yaml");
+  const uri = pathToUri(path);
+  const { ctx, files, published } = await fixture({
+    [path]:
+      "profiles: []\nunknown-key: true\ndefault-attributes:\n  Unknown: value\n",
+  });
+  assertEquals(published.get(uri)?.map((d) => [d.code, d.severity]), [
+    ["MARKSPEC-YAML-001", 2],
+  ]);
+  ctx.publishAllDiagnostics();
+  assertEquals(published.get(uri)?.map((d) => d.code).sort(), [
+    "MARKSPEC-YAML-001",
+    "MSL-A061",
+  ]);
+
+  files.set(key(path), "profiles: []\nunknown-key: true\n");
+  await ctx.reloadProfile();
+  assertEquals(published.get(uri)?.map((d) => d.code), ["MARKSPEC-YAML-001"]);
+  ctx.clearPublishedDiagnostics();
+  assertEquals(published.get(uri), []);
+});
+
+Deno.test("ProjectContext: logs only errors without an absolute config diagnostic location", async () => {
+  // A relative root makes the tool-config warning's path unusable by LSP.
+  const relativeRoot = "proj";
+  const { warnings, published } = await fixture({
+    [join(relativeRoot, ".markspec.yaml")]:
+      "profiles: [./profiles/cycle]\nunknown-key: true\n",
+    [resolve(relativeRoot, "profiles", "cycle", "markspec.yaml")]:
+      `id: "@acme/cycle"
+version: 1.0.0
+markspec-schema: "1"
+extends: ../cycle
+`,
+  }, relativeRoot);
+  assertEquals(warnings.map((message) => message.split(":")[0]), [
+    "PROFILE-LOAD-004",
+  ]);
+  assertEquals(published.size, 0);
+});
+
+Deno.test("ProjectContext: readsProfileFile recognizes a config diagnostic outside the manifest chain", async () => {
+  const path = join(ROOT, ".markspec.yaml");
+  const { ctx, published } = await fixture({
+    [path]: "profiles: [\n  unclosed",
+  });
+  assertEquals(published.get(pathToUri(path))?.map((diag) => diag.code), [
+    "MARKSPEC-YAML-002",
+  ]);
+  assertEquals(ctx.readsProfileFile(path), true);
+});
+
+Deno.test("ProjectContext: closing a file clears entry diagnostics and keeps config diagnostics", async () => {
+  const path = join(ROOT, ".markspec.yaml");
+  const uri = pathToUri(path);
+  const { ctx, published } = await fixture({
+    [path]:
+      "profiles: []\nunknown-key: true\ndefault-attributes:\n  Unknown: value\n",
+  });
+  try {
+    ctx.publishAllDiagnostics();
+    assertEquals(published.get(uri)?.map((d) => d.code).sort(), [
+      "MARKSPEC-YAML-001",
+      "MSL-A061",
+    ]);
+    await ctx.closeFile(path);
+    assertEquals(published.get(uri)?.map((d) => d.code), ["MARKSPEC-YAML-001"]);
+  } finally {
+    ctx.dispose();
+  }
+});
+
+Deno.test("ProjectContext: publishes a merge conflict on the child manifest", async () => {
+  const child = join(ROOT, "profiles", "child", "markspec.yaml");
+  const { warnings, published } = await fixture({
+    [join(ROOT, ".markspec.yaml")]: "profiles: [./profiles/child]\n",
+    [join(ROOT, "profiles", "parent", "markspec.yaml")]: `id: "@acme/parent"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Example
+      type: integer
+`,
+    [child]: `id: "@acme/child"
+version: 1.0.0
+markspec-schema: "1"
+extends: ../parent
+profile:
+  attributes:
+    - name: Example
+      type: text
+`,
+  });
+  assertEquals(published.get(pathToUri(child))?.map((diag) => diag.code), [
+    "PROFILE-MERGE-011",
+  ]);
+  assertEquals(warnings, []);
+});
+
+Deno.test("ProjectContext: publishes a merged default error on the manifest that declares the default", async () => {
+  const parent = join(ROOT, "profiles", "parent", "markspec.yaml");
+  const child = join(ROOT, "profiles", "child", "markspec.yaml");
+  const { ctx, files, published } = await fixture({
+    [join(ROOT, ".markspec.yaml")]: "profiles: [./profiles/child]\n",
+    [parent]: `id: "@acme/parent"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [draft, reviewed]
+      default: draft
+`,
+    [child]: `id: "@acme/child"
+version: 1.0.0
+markspec-schema: "1"
+extends: ../parent
+`,
+  });
+  files.set(
+    key(child),
+    files.get(key(child))! + `profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [reviewed]
+`,
+  );
+  await ctx.reloadProfile();
+  assertEquals(published.get(pathToUri(parent))?.map((d) => d.code), [
+    "PROFILE-DEFAULT-001",
+  ]);
+  assertEquals(published.has(pathToUri(child)), false);
+  assertEquals(ctx.profile, undefined);
+});
 
 Deno.test("ProjectContext: an unresolved trace target is MSL-L006 without declared upstreams", async () => {
   const codes = await publishedCodes({

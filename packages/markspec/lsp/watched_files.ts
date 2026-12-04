@@ -1,18 +1,21 @@
 /**
  * @module lsp/watched_files
  *
- * Classifier for the watched-files dispatcher (#771). The server
- * watches three files — `.markspec.yaml`, `project.yaml`, and
- * `markspec.lock`. A change batch touching only `markspec.lock` (a
+ * Classifier for watched project configuration and profile files.
+ * A change batch touching only `markspec.lock` (a
  * bare `markspec lock` re-run) must not trigger a full profile-chain
  * re-resolve, delivered-corpus re-seed, or `markspec/profileChanged`
  * push — only a lockfile reload + upstream corpus re-seed. Pure and
  * connection-free for unit testing.
  */
 
-/** The three basenames the watched-files dispatcher owns. */
+/** The profile manifest basename recognized by the language server. */
+export const PROFILE_MANIFEST_FILENAME = "markspec.yaml";
+
+/** The basenames that can trigger a project reload. */
 const WATCHED_BASENAMES: ReadonlySet<string> = new Set([
   ".markspec.yaml",
+  PROFILE_MANIFEST_FILENAME,
   "project.yaml",
   "markspec.lock",
 ]);
