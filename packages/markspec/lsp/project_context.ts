@@ -649,7 +649,7 @@ export class ProjectContext {
     this.publishedDiagnosticsFiles = new Set();
     for (const [file, diags] of grouped) {
       if (this.corpusFilePaths.has(file)) continue;
-      this.sendFileDiagnostics(file, diags, this.configDiagnosticsFor(file));
+      this.sendFileDiagnosticsWithConfig(file, diags);
       this.publishedDiagnosticsFiles.add(file);
     }
 
@@ -662,7 +662,7 @@ export class ProjectContext {
     ) {
       if (this.corpusFilePaths.has(file)) continue;
       if (!grouped.has(file)) {
-        this.sendFileDiagnostics(file, this.configDiagnosticsFor(file));
+        this.sendFileDiagnosticsWithConfig(file);
       }
     }
 
@@ -680,17 +680,34 @@ export class ProjectContext {
     parseDiagnostics: readonly CoreDiagnostic[],
   ): void {
     if (this.disposed || this.corpusFilePaths.has(file)) return;
-    this.sendFileDiagnostics(
+    this.sendFileDiagnosticsWithConfig(
       file,
       parseDiagnostics.filter((diag) => diag.location?.file === file),
       this.lastDiagnostics.filter((diag) => diag.location?.file === file),
-      this.configDiagnosticsFor(file),
     );
+  }
+
+  /** Clear a file's entry diagnostics while keeping its config diagnostics. */
+  clearFileEntryDiagnostics(file: string): void {
+    if (this.disposed || this.corpusFilePaths.has(file)) return;
+    this.sendFileDiagnosticsWithConfig(file);
   }
 
   private configDiagnosticsFor(file: string): CoreDiagnostic[] {
     return this.configDiagnostics.filter((diag) =>
       diag.location?.file === file
+    );
+  }
+
+  private sendFileDiagnosticsWithConfig(
+    file: string,
+    ...entryDiagnostics: readonly (readonly CoreDiagnostic[])[]
+  ): void {
+    this.sendFileDiagnostics(
+      file,
+      ...entryDiagnostics,
+      this.configDiagnosticsFor(file),
+      ...this.peerConfigDiagnosticsFor(file),
     );
   }
 
@@ -708,7 +725,7 @@ export class ProjectContext {
     );
   }
 
-  /** Diagnostics that must remain visible when this context clears its own. */
+  /** Config diagnostics already published by other contexts for this file. */
   private peerConfigDiagnosticsFor(file: string): CoreDiagnostic[][] {
     const lists: CoreDiagnostic[][] = [];
     for (const peer of this.diagnosticPeers()) {
@@ -723,25 +740,22 @@ export class ProjectContext {
 
   private publishConfigDiagnostics(): void {
     if (this.disposed) return;
-    const grouped = groupDiagnosticsByFile(this.configDiagnostics.filter(
-      (diag) => {
-        if (diag.location && isAbsolute(diag.location.file)) return true;
+    const files = new Set<string>();
+    for (const diag of this.configDiagnostics) {
+      if (diag.location && isAbsolute(diag.location.file)) {
+        files.add(diag.location.file);
+      } else {
         this.host.warn(`${diag.code}: ${diag.message}`);
-        return false;
-      },
-    ));
-    for (
-      const file of new Set([...grouped.keys(), ...this.publishedConfigFiles])
-    ) {
-      this.sendFileDiagnostics(
+      }
+    }
+    for (const file of new Set([...files, ...this.publishedConfigFiles])) {
+      this.sendFileDiagnosticsWithConfig(
         file,
         this.index.getParseDiagnostics(file),
         this.lastDiagnostics.filter((diag) => diag.location?.file === file),
-        grouped.get(file) ?? [],
-        ...this.peerConfigDiagnosticsFor(file),
       );
     }
-    this.publishedConfigFiles = new Set(grouped.keys());
+    this.publishedConfigFiles = files;
   }
 
   /** Upstream ids declared in `project.yaml` `dependencies:` and
@@ -821,9 +835,7 @@ export class ProjectContext {
       if (this.corpusFilePaths.has(file) || owns(file)) continue;
       this.index.removeFile(file);
       this.publishedDiagnosticsFiles.delete(file);
-      if (!this.disposed) {
-        this.sendFileDiagnostics(file, this.configDiagnosticsFor(file));
-      }
+      this.clearFileEntryDiagnostics(file);
       evicted.push(file);
     }
     return evicted;
@@ -840,10 +852,10 @@ export class ProjectContext {
         ...this.publishedConfigFiles,
       ])
     ) {
-      if (this.publishedConfigFiles.has(file)) {
+      if (
+        this.publishedConfigFiles.has(file) || !this.corpusFilePaths.has(file)
+      ) {
         this.sendFileDiagnostics(file, ...this.peerConfigDiagnosticsFor(file));
-      } else if (!this.corpusFilePaths.has(file)) {
-        this.host.sendDiagnostics(pathToUri(file), []);
       }
     }
     this.publishedConfigFiles.clear();

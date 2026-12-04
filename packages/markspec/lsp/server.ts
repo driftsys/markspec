@@ -763,8 +763,11 @@ documents.onDidClose((event) => {
   pendingContent.delete(filePath);
   debouncedFileParses.get(filePath)?.cancel();
   debouncedFileParses.delete(filePath);
-  connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
-  if (!ctx) return;
+  if (!ctx) {
+    connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
+    return;
+  }
+  ctx.clearFileEntryDiagnostics(filePath);
   // A file on disk that the project walk indexed or would index now is
   // parsed again from disk; any other file is removed, so stale entries
   // do not affect cross-file validation after the buffer closes (#938).

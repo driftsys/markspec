@@ -7,8 +7,9 @@
 
 import { assert, assertEquals, assertExists } from "@std/assert";
 import { dirname, join, normalize, resolve } from "@std/path";
+import { serializeEntry } from "../core/compiler/schema.ts";
 import type { DiscoveryDirEntry } from "../core/mod.ts";
-import { parseFile, serializeEntry } from "../core/mod.ts";
+import { parseFile } from "../core/mod.ts";
 import type { LspDiagnostic } from "./diagnostics.ts";
 import { ProjectContext, type ProjectContextHost } from "./project_context.ts";
 import {
@@ -996,6 +997,61 @@ Deno.test("ProjectRegistry: one project switching profiles leaves another projec
   fx.files.set(abs("b/.markspec.yaml"), "profiles: []\n");
   await fx.change([["b/.markspec.yaml", 2]]);
   assertEquals(fx.published.get(uri), []);
+});
+
+Deno.test("ProjectRegistry: keeps both projects' config diagnostics when an indexed manifest is republished", async (t) => {
+  const manifest = "a/profiles/pa/markspec.yaml";
+  const path = abs(manifest);
+  const uri = pathToUri(path);
+  const fx = new Fixture({
+    "a/.markspec.yaml": "profiles: [./profiles/pa]\n",
+    "b/.markspec.yaml": "profiles: [../a/profiles/pa]\n",
+    [manifest]: PROFILE_DECLARING_ALPHA.replace(
+      "type: text",
+      "type: integer\n      default: many",
+    ),
+  });
+  await fx.start("");
+  const a = fx.registry.contextFor(path);
+  const b = fx.registry.contextFor(abs("b/x.md"));
+  assertExists(a);
+  assertExists(b);
+
+  // Reload one project first so the two projects report distinct diagnostics.
+  fx.files.set(path, "[");
+  await b.reloadProfile();
+  const configCodes = ["PROFILE-DEFAULT-001", "PROFILE-LOAD-002"];
+  const publishedCodes = () => fx.published.get(uri)?.map((d) => d.code).sort();
+  assertEquals(publishedCodes(), configCodes);
+
+  await t.step(
+    "cross-file validation of a file without entry diagnostics",
+    async () => {
+      await a.index.parseAndUpdateFile(path, "[");
+      a.publishAllDiagnostics();
+      assertEquals(publishedCodes(), configCodes);
+    },
+  );
+
+  const parseDiagnostics = await a.index.parseAndUpdateFile(
+    path,
+    "- [] Title\n",
+  );
+  const combinedCodes = ["MSL-P001", ...configCodes];
+  await t.step("cross-file validation of a file with entry diagnostics", () => {
+    a.publishAllDiagnostics();
+    assertEquals(publishedCodes(), combinedCodes);
+  });
+
+  await t.step("single-file publish", () => {
+    a.publishFileDiagnostics(path, parseDiagnostics);
+    assertEquals(publishedCodes(), combinedCodes);
+  });
+
+  await t.step("clearing entry diagnostics after eviction", () => {
+    a.evictForeignFiles((file) => file !== path);
+    assertEquals(publishedCodes(), configCodes);
+  });
 });
 
 Deno.test("ProjectRegistry: reloads a failed profile when its child corrects an extends path", async () => {

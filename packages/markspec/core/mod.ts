@@ -366,7 +366,6 @@ export {
   generateInverses,
   serializeCompileResult,
 } from "./compiler/mod.ts";
-export { serializeEntry } from "./compiler/schema.ts";
 export type {
   CompileOptions,
   CompileResult,
