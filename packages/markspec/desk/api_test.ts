@@ -189,7 +189,7 @@ Deno.test("desk api: tree reads the product as nodes and edges", async () => {
   const tree = await res.json() as ProductTree;
   await assertMatchesSchema("ProductTree", tree);
 
-  assertEquals(tree.apiVersion, 3);
+  assertEquals(tree.apiVersion, 4);
   assertEquals(tree.project.name, "io.example.braking");
   // Nodes are sorted by display ID even though the fixture compiles in file
   // order.
@@ -267,6 +267,55 @@ Deno.test("desk api: entry is also addressable by its Id", async () => {
   );
   assertEquals(res.status, 200);
   assertEquals((await res.json()).displayId, "HAZ_BRK_0001");
+});
+
+Deno.test("desk api: entry attributes include inherited sources and Discipline", async () => {
+  const { h, state } = await editableHandler();
+  const path = join(FIXTURE_ROOT, "docs", "system.md");
+  const markdown = `---
+default-attributes:
+  Rationale: Review note
+---
+
+${state.text}`;
+  state.compiled = await compile([path], {
+    readFile: () => Promise.resolve(markdown),
+    profile: (await fixture).profile,
+    defaults: {
+      projectRoot: FIXTURE_ROOT,
+      project: {
+        file: join(FIXTURE_ROOT, ".markspec.yaml"),
+        values: new Map([["Discipline", "software"]]),
+      },
+    },
+  });
+  const res = await h(get("/api/v1/entries/SYS_BRK_0001"));
+  assertEquals(res.status, 200);
+  const entry = await res.json();
+  assertEquals(entry.attributes, [
+    { key: "Id", value: "01JBRK00000000000000000003" },
+    { key: "Satisfies", value: "STK_BRK_0001" },
+    {
+      key: "Rationale",
+      value: "Review note",
+      inherited: {
+        kind: "front-matter",
+        file: "docs/system.md",
+        label: "docs/system.md",
+      },
+    },
+    {
+      key: "Discipline",
+      value: "software",
+      inherited: {
+        kind: "config",
+        file: ".markspec.yaml",
+        label: ".markspec.yaml",
+      },
+    },
+  ]);
+  assertEquals(entry.apiVersion, 4);
+  await assertMatchesSchema("EntryView", entry);
 });
 
 Deno.test("desk api: unknown entry is 404 entry-not-found", async () => {

@@ -18,7 +18,7 @@ const tree = (
   nodes = ids.map((id) => node(id)),
 ): ProductTree =>
   ({
-    apiVersion: 3,
+    apiVersion: 4,
     project: {},
     roots,
     nodes,

@@ -25,7 +25,7 @@ const tree = (
   nodes: Record<string, unknown>[],
   edges: { from: string; to: string; relation: string }[],
   roots: string[],
-) => ({ apiVersion: 3, project: {}, roots, nodes, edges }) as ProductTree;
+) => ({ apiVersion: 4, project: {}, roots, nodes, edges }) as ProductTree;
 
 const cachedTree = (t: ProductTree, etag = '"t"'): CachedTree => ({
   view: t,

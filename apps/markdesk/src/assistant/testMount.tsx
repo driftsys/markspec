@@ -46,7 +46,7 @@ export function entryFixture(
   overrides: Partial<EntryView> = {},
 ): EntryView {
   return {
-    apiVersion: 3,
+    apiVersion: 4,
     displayId: id,
     id: "01JAAAAAAAAAAAAAAAAAAAAAAA",
     title: "Brake latency",
@@ -65,7 +65,7 @@ export function fakePromptClient(
   return {
     tree: vi.fn(async () => ({
       view: {
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         project: { name: "Brakes" },
         roots: [],
         nodes: [],
@@ -75,13 +75,13 @@ export function fakePromptClient(
     entry: vi.fn(async (id: string) => entryFixture(id)),
     entryHtml: vi.fn(),
     document: vi.fn(async (path: string) => ({
-      view: { apiVersion: 3 as const, path, html: "", entries: [] },
+      view: { apiVersion: 4 as const, path, html: "", entries: [] },
       etag: '"e1"',
     })),
     file: vi.fn(),
     previewProposal: vi.fn(
       async (_etag: string, changes: ProposalChange[]) => ({
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         changes: changes.map((change) => ({
           ...change,
           currentBody: "The system shall brake within 200 ms.",
@@ -89,7 +89,7 @@ export function fakePromptClient(
       }),
     ),
     applyProposal: vi.fn(async () => ({
-      apiVersion: 3 as const,
+      apiVersion: 4 as const,
       path: "docs/system.md",
       etag: '"e2"',
     })),
@@ -128,7 +128,7 @@ export function mountApp(options: {
     openProduct: vi.fn(async (path: string) => ({
       url: "http://127.0.0.1:1",
       token: "t",
-      apiVersion: 3,
+      apiVersion: 4,
       root: path,
     })),
     listRecents: vi.fn(async () => [{ root: "/p", name: null, exists: true }]),

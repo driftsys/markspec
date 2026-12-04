@@ -116,7 +116,9 @@ stays TypeScript. Everything lives in this repository.
 
   The desk backend shall send an `ETag` header with every HTTP status 200
   response to `GET /api/v1/documents`, with a value that changes when the
-  document text changes or when an entry is added to or removed from the graph.
+  document text changes, when an inherited attribute value or its source changes
+  for an entry in the document, or when an entry is added to or removed from the
+  graph.
 
       Id: 01M684SWWG8YV437XGYAX63E0Q
 
@@ -513,22 +515,29 @@ built: the first prompt" below).
   for the session of an opened product, and never reuses one without asking the
   server (SAD_DESK_0013 to SAD_DESK_0015 and SAD_DESK_0033). The tag is a quoted
   SHA-256 digest of the API version, the path, the display IDs of the file's
-  entries, a digest of all known display IDs (computed once per compiled graph),
-  and the text. All known IDs are hashed, not only the IDs found in the raw
-  text, because the renderer links an ID after Markdown unescaping (`STK\_0001`
-  renders as `STK_0001`); adding or removing any entry therefore re-renders
-  every document once. Titles from other files are not inputs, because the
-  renderer does not read them. The profile is loaded once per server session, so
-  an edit to the profile shows only after the product is opened again. The
-  server reads the file on each request, so a 304 costs one file read and no
-  render. The UI reads the selection again when the selection changes and when
-  the window receives focus; an edit made in another application shows when the
-  author returns to MarkDesk. The scroll position moves only when the rendered
-  HTML or the selection changes, so a 304 leaves the view as it is. Preflight
-  responses allow the `If-None-Match` request header (and, since #837,
-  `Content-Type` and `If-Match`; see SAD_DESK_0011), and responses to an allowed
-  origin carry `Access-Control-Expose-Headers: ETag`. The change is additive, so
-  `apiVersion` stays 3.
+  entries, the inherited attribute values and sources of those entries, a digest
+  of all known display IDs (computed once per compiled graph), and the text. All
+  known IDs are hashed, not only the IDs found in the raw text, because the
+  renderer links an ID after Markdown unescaping (`STK\_0001` renders as
+  `STK_0001`); adding or removing any entry therefore re-renders every document
+  once. Titles from other files are not inputs, because the renderer does not
+  read them. The profile is loaded once per server session, so an edit to the
+  profile shows only after the product is opened again. The server reads the
+  file on each request, so a 304 costs one file read and no render. The UI reads
+  the selection again when the selection changes and when the window receives
+  focus; an edit made in another application shows when the author returns to
+  MarkDesk. The scroll position moves only when the rendered HTML or the
+  selection changes, so a 304 leaves the view as it is. Preflight responses
+  allow the `If-None-Match` request header (and, since #837, `Content-Type` and
+  `If-Match`; see SAD_DESK_0011), and responses to an allowed origin carry
+  `Access-Control-Expose-Headers: ETag`. Revalidation shipped with
+  `apiVersion` 3.
+- **Inherited attributes (#1100).** Rendered documents and entries show each
+  inherited attribute value with its source. Inherited labels show the source in
+  a tooltip. API version 4 adds an optional `inherited` object to each attribute
+  item in `GET /api/v1/entries/{id}`. It carries the source kind, the file and
+  profile when available, and a display label. An inherited `Discipline` appears
+  when the entry uses it as a fallback.
 - **Navigator refresh (#842).** `GET /api/v1/tree` carries a strong `ETag` too:
   the quoted SHA-256 digest of the serialized tree, which embeds `apiVersion`
   (SAD_DESK_0016). Each tree node holds the display ID, title, type, core kind,
@@ -550,7 +559,8 @@ built: the first prompt" below).
   stays in the history (SAD_DESK_0020). A failed check after a successful load
   keeps the tree shown and logs a warning; a successful check clears an earlier
   load failure. The held tree is tied to the client of the open product, so a
-  tree from another product is never sent. `apiVersion` stays 3.
+  tree from another product is never sent. Navigator refresh shipped with
+  `apiVersion` 3.
 
 ### As built: the first prompt
 
@@ -573,7 +583,7 @@ built: the first prompt" below).
   body, an assistant that is not installed, needs sign-in or has no prompts, and
   while a Test runs. The proposal wire format is a list of changes
   `{ displayId, kind: "body", body }`; this story accepts exactly one change of
-  kind `body`. The change is additive, so `apiVersion` stays 3.
+  kind `body`. Proposal preview shipped with `apiVersion` 3.
 - **UI details.** A proposal belongs to one entry: selecting another entry
   cancels the run or discards the proposal, and nothing is written. A write in
   progress is the exception: it survives a selection change, the box stays busy

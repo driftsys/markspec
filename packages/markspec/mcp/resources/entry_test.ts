@@ -101,6 +101,31 @@ Deno.test("renderEntry: includes non-Id attributes", () => {
   assertStringIncludes(md, "- **Labels**: ASIL-B");
 });
 
+Deno.test("renderEntry: attributes name the source of each inherited value", () => {
+  const entry: Entry = {
+    ...ENTRY,
+    rawAttributes: [...ENTRY.rawAttributes, { key: "Labels", value: "review" }],
+    inheritedAttributes: [
+      {
+        key: "Labels",
+        values: ["review"],
+        source: { kind: "front-matter", file: "docs/requirements.md" },
+      },
+      {
+        key: "Discipline",
+        values: ["software"],
+        source: { kind: "profile", profile: "@test/defaults" },
+      },
+    ],
+  };
+  assertStringIncludes(
+    renderEntry(entry, [], [], TITLES),
+    "## Attributes\n\n- **Labels**: ASIL-B\n" +
+      "- **Labels**: review (inherited from docs/requirements.md)\n" +
+      "- **Discipline**: software (inherited from profile @test/defaults)\n",
+  );
+});
+
 Deno.test("renderEntry: includes outgoing links with target titles", () => {
   const md = renderEntry(ENTRY, FORWARD, [], TITLES);
   assertStringIncludes(md, "## Outgoing links");

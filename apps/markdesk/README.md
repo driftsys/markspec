@@ -4,6 +4,11 @@ Desktop authoring app for MarkSpec. This directory holds the web UI (React and
 Vite). It talks to the `markspec desk --serve` loopback API described in
 `schemas/desk-api.json`.
 
+Rendered documents and entries show effective attributes. Inherited values name
+their source, with a tooltip on inherited label pills. API version 4 includes an
+`inherited` object on each inherited item in the entry response, with the source
+kind, display label, and file or profile when available.
+
 ## Prerequisites
 
 - Node 22 or newer

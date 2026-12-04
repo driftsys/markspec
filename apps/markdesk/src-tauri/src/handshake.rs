@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Desk API version this shell speaks. A sidecar that reports another
 /// version is stopped before it replaces the live sidecar.
-pub const EXPECTED_API_VERSION: u32 = 3;
+pub const EXPECTED_API_VERSION: u32 = 4;
 
 /// The sidecar handshake: where the desk API listens, the bearer token it
 /// expects, the API version it speaks, and the product root it serves.
@@ -46,12 +46,12 @@ pub fn parse(line: &str) -> Result<Handshake, String> {
 mod tests {
     use super::*;
 
-    const LINE: &str = r#"{"url":"http://127.0.0.1:53211","token":"abc123","apiVersion":3,"root":"/home/me/product"}"#;
+    const LINE: &str = r#"{"url":"http://127.0.0.1:53211","token":"abc123","apiVersion":4,"root":"/home/me/product"}"#;
 
     #[test]
     fn parse_rejects_an_empty_url() {
         assert!(
-            super::parse(r#"{"url":"","token":"t","apiVersion":3,"root":"/p"}"#)
+            super::parse(r#"{"url":"","token":"t","apiVersion":4,"root":"/p"}"#)
                 .unwrap_err()
                 .contains("empty url")
         );
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn parse_rejects_an_empty_root() {
         assert!(super::parse(
-            r#"{"url":"http://127.0.0.1:1","token":"t","apiVersion":3,"root":""}"#
+            r#"{"url":"http://127.0.0.1:1","token":"t","apiVersion":4,"root":""}"#
         )
         .unwrap_err()
         .contains("empty root"));
@@ -73,7 +73,7 @@ mod tests {
             Handshake {
                 url: "http://127.0.0.1:53211".into(),
                 token: "abc123".into(),
-                api_version: 3,
+                api_version: 4,
                 root: "/home/me/product".into(),
             }
         );
@@ -86,19 +86,19 @@ mod tests {
 
     #[test]
     fn parse_rejects_a_missing_token() {
-        let line = r#"{"url":"http://127.0.0.1:1","apiVersion":3,"root":"/p"}"#;
+        let line = r#"{"url":"http://127.0.0.1:1","apiVersion":4,"root":"/p"}"#;
         assert!(parse(line).is_err());
     }
 
     #[test]
     fn parse_rejects_a_missing_root() {
-        let line = r#"{"url":"http://127.0.0.1:1","token":"t","apiVersion":3}"#;
+        let line = r#"{"url":"http://127.0.0.1:1","token":"t","apiVersion":4}"#;
         assert!(parse(line).is_err());
     }
 
     #[test]
     fn parse_rejects_an_empty_token() {
-        let line = r#"{"url":"http://127.0.0.1:1","token":"","apiVersion":3,"root":"/p"}"#;
+        let line = r#"{"url":"http://127.0.0.1:1","token":"","apiVersion":4,"root":"/p"}"#;
         assert!(parse(line).is_err());
     }
 
@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn handshake_serializes_with_camel_case_keys() {
         let value = serde_json::to_value(parse(LINE).unwrap()).unwrap();
-        assert_eq!(value["apiVersion"], 3);
+        assert_eq!(value["apiVersion"], 4);
         assert_eq!(value["root"], "/home/me/product");
     }
 }

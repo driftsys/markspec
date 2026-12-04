@@ -49,7 +49,7 @@ function entryView(
   extra: Partial<EntryView> = {},
 ): EntryView {
   return {
-    apiVersion: 3,
+    apiVersion: 4,
     displayId,
     title: displayId,
     body: "",
@@ -73,7 +73,7 @@ const DOC_HTML = `<h1>Brakes</h1>
 
 function documentView(path: string): DocumentView {
   return {
-    apiVersion: 3,
+    apiVersion: 4,
     path,
     html: DOC_HTML,
     entries: [
@@ -125,7 +125,7 @@ function fakeClient(overrides: Partial<DeskClient> = {}): DeskClient {
       return found;
     }),
     entryHtml: vi.fn(async (id: string) => ({
-      apiVersion: 3 as const,
+      apiVersion: 4 as const,
       displayId: id,
       html:
         `<div class="req-block" data-display-id="${id}">html of ${id}</div>`,
@@ -133,7 +133,7 @@ function fakeClient(overrides: Partial<DeskClient> = {}): DeskClient {
     })),
     document: documentServer().document,
     file: vi.fn(async (path: string) => ({
-      apiVersion: 3 as const,
+      apiVersion: 4 as const,
       path,
       text: "line one\nline two\nline three\nline four\nline five",
     })),
@@ -400,7 +400,7 @@ describe("DocumentPane", () => {
     const client = fakeClient({
       document: server.document,
       file: vi.fn(async (path: string) => ({
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         path,
         text: source,
       })),
@@ -424,7 +424,7 @@ describe("DocumentPane", () => {
     let source = "old text";
     const client = fakeClient({
       file: vi.fn(async (path: string) => ({
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         path,
         text: source,
       })),

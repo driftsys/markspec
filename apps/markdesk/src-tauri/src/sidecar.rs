@@ -334,7 +334,7 @@ mod tests {
     use super::*;
 
     const LINE: &str =
-        r#"{"url":"http://127.0.0.1:4000","token":"t0k","apiVersion":3,"root":"/srv/product"}"#;
+        r#"{"url":"http://127.0.0.1:4000","token":"t0k","apiVersion":4,"root":"/srv/product"}"#;
 
     fn sh(script: &str) -> Command {
         let mut command = Command::new("sh");
@@ -425,18 +425,21 @@ mod tests {
     #[test]
     fn check_api_version_accepts_the_expected_version() {
         let handshake = handshake::parse(LINE).unwrap();
-        assert_eq!(check_api_version(&handshake, 3), Ok(()));
+        assert_eq!(
+            check_api_version(&handshake, handshake::EXPECTED_API_VERSION),
+            Ok(())
+        );
     }
 
     #[test]
     fn check_api_version_rejects_another_version_with_the_reported_one() {
         let mut handshake = handshake::parse(LINE).unwrap();
-        handshake.api_version = 2;
+        handshake.api_version = 3;
         assert_eq!(
-            check_api_version(&handshake, 3),
+            check_api_version(&handshake, handshake::EXPECTED_API_VERSION),
             Err(OpenError {
                 kind: OpenErrorKind::VersionMismatch,
-                details: "2".into(),
+                details: "3".into(),
             })
         );
     }
@@ -447,7 +450,7 @@ mod tests {
         slot.open(sh(&running_sidecar_script()), timeout())
             .expect("first open");
         let first = slot.pid().expect("first pid");
-        let old_line = LINE.replace(r#""apiVersion":3"#, r#""apiVersion":2"#);
+        let old_line = LINE.replace(r#""apiVersion":4"#, r#""apiVersion":3"#);
         let pid_file =
             std::env::temp_dir().join(format!("markdesk-version-{}-{}", std::process::id(), first));
         let script = format!(
@@ -456,7 +459,7 @@ mod tests {
         );
         let err = slot.open(sh(&script), timeout()).expect_err("mismatch");
         assert_eq!(err.kind, OpenErrorKind::VersionMismatch);
-        assert_eq!(err.details, "2");
+        assert_eq!(err.details, "3");
         assert_eq!(slot.pid(), Some(first));
         assert!(process_exists(first));
         let second: u32 = std::fs::read_to_string(&pid_file)
@@ -511,7 +514,7 @@ mod tests {
         let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let command = markspec_command(repo.to_str().unwrap()).unwrap();
         let (sidecar, handshake) = start(command, HANDSHAKE_TIMEOUT).expect("started");
-        assert_eq!(handshake.api_version, 3);
+        assert_eq!(handshake.api_version, 4);
         assert!(handshake.url.starts_with("http://127.0.0.1:"));
         sidecar.stop();
     }

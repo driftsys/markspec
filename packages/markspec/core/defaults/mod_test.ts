@@ -162,6 +162,25 @@ Deno.test("effectiveAttributeRows: preserves authored order and identifies each 
   ]);
 });
 
+Deno.test("effectiveAttributeRows: keeps a label authored when a default repeats it", () => {
+  const authored = entry("REQ-0001", "      Labels: shared\n");
+  assert(authored.id);
+  const active = profile(PROFILE.replaceAll(/^\s+default: .*\n/gm, "\n"));
+  const defaults = applyDefaultAttributes([authored], active, {
+    project: project({ Labels: ["shared", "project"] }),
+  });
+  assertEquals(defaults.diagnostics, []);
+  assertEquals(effectiveAttributeRows(defaults.entries[0]), [
+    { key: "Id", value: authored.id },
+    { key: "Labels", value: "shared" },
+    {
+      key: "Labels",
+      value: "project",
+      inherited: { kind: "config", file: ".markspec.yaml" },
+    },
+  ]);
+});
+
 Deno.test("effectiveAttributeRows: includes the inherited Discipline without removing authored rows", () => {
   const authored = entry("REQ-0001", "      Labels: entry\n");
   assert(authored.id);

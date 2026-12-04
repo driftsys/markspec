@@ -1307,6 +1307,9 @@ markspec doc build -o output/spec.pdf docs/spec.md
 
 Generate a multi-chapter static HTML site from a SUMMARY.md.
 
+Entry blocks show authored and inherited attribute values. Inherited values show
+their source next to the value or, for label pills, in a tooltip.
+
 Not currently used to build the published MarkSpec docs site — that still builds
 via mdBook until the native renderer reaches chrome parity (sidebar navigation,
 search, syntax highlighting, a print stylesheet, and a light/dark theme toggle).
@@ -1588,8 +1591,9 @@ markspec mcp --root /path/to/your/markspec-project
 - `markspec://profile` — distilled profile manifest (types, attributes, link
   kinds, labels).
 - `markspec://entries` — index of all project entries, grouped by type.
-- `markspec://entry/{displayId}` — one entry per resource, with attributes,
-  body, outgoing/incoming links.
+- `markspec://entry/{displayId}` — one entry per resource, with effective
+  attributes, body, and outgoing and incoming links. Each inherited attribute
+  value names its source.
 
 ##### Tools
 

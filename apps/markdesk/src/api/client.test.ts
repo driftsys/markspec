@@ -17,7 +17,7 @@ const json = (body: unknown, status = 200) =>
 
 describe("createDeskClient", () => {
   it("exposes the expected API version", () => {
-    expect(EXPECTED_API_VERSION).toBe(3);
+    expect(EXPECTED_API_VERSION).toBe(4);
   });
 
   it("sends the bearer token", async () => {
@@ -158,7 +158,7 @@ describe("createDeskClient", () => {
   });
 
   it("posts a preview with If-Match and a JSON body", async () => {
-    const f = stub(json({ apiVersion: 3, changes: [] }));
+    const f = stub(json({ apiVersion: 4, changes: [] }));
     await createDeskClient("http://127.0.0.1:1", "t", f).previewProposal(
       '"e1"',
       [{ displayId: "A_1", kind: "body", body: "x" }],
@@ -173,7 +173,7 @@ describe("createDeskClient", () => {
   });
 
   it("posts an apply to the apply route", async () => {
-    const f = stub(json({ apiVersion: 3, path: "d.md", etag: '"e2"' }));
+    const f = stub(json({ apiVersion: 4, path: "d.md", etag: '"e2"' }));
     const applied = await createDeskClient("http://127.0.0.1:1", "t", f)
       .applyProposal('"e1"', [{ displayId: "A_1", kind: "body", body: "x" }]);
     const req = f.mock.calls[0][0];
