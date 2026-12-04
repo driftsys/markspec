@@ -19,7 +19,10 @@ import type {
   InheritedAttribute,
 } from "../model/mod.ts";
 import { CORE_DISCIPLINE_REGISTRY, emittableEntries } from "../model/mod.ts";
-import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
+import {
+  defaultLabelVocabulary,
+  disciplineDefaultForEntry,
+} from "../model/default_attributes.ts";
 import { validate } from "./mod.ts";
 import {
   classifyEntriesStage,
@@ -32,7 +35,11 @@ import { validateCaptions } from "./captions.ts";
 import { validateModalKeywords } from "./modal_keywords.ts";
 import { validatePerTypeAttributes } from "./per_type_attrs.ts";
 import { validateTraceTargetTypes } from "./trace_types.ts";
-import { effectiveScope, validateAttributesForEntry } from "./attributes.ts";
+import {
+  effectiveScope,
+  validateAttributesForEntry,
+  validateAuthoredLabels,
+} from "./attributes.ts";
 import { normalizeListValues } from "./normalize.ts";
 import { validateTraceabilityForEntry } from "./traceability.ts";
 import { validateFeatureAc } from "./feature_ac.ts";
@@ -228,13 +235,17 @@ export function runPipeline(
   // partition, but they remain in `finalEntries` for Stage 4's resolution
   // maps below.
   if (profile !== null) {
+    const labelVocabulary = defaultLabelVocabulary(profile);
     for (const entry of finalEmittable) {
       const stage3 = validateAttributesForEntry(
         entry,
         profile,
         disciplineDefaultForEntry(entry, opts.disciplineDefaults) !== undefined,
       );
-      diagnostics.push(...stage3);
+      diagnostics.push(
+        ...stage3,
+        ...validateAuthoredLabels(entry, labelVocabulary),
+      );
     }
   }
 

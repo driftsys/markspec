@@ -9,6 +9,7 @@
  *   - Cardinality (MSL-A002 upper / MSL-A003 lower)
  *   - Value-type conformance (MSL-A004, delegated to value_types.ts)
  *   - Unknown attributes (MSL-A005 warning)
+ *   - Authored labels outside the profile vocabulary (MSL-A063 warning)
  */
 
 import type {
@@ -17,7 +18,13 @@ import type {
   EffectiveProfile,
   Entry,
 } from "../model/mod.ts";
-import { CORE_RELATION_KEYS, UNIVERSAL_ATTRIBUTE_KEYS } from "../model/mod.ts";
+import {
+  CORE_RELATION_KEYS,
+  isCorpusEntry,
+  UNIVERSAL_ATTRIBUTE_KEYS,
+} from "../model/mod.ts";
+import { effectiveAttributeRows } from "../model/default_attributes.ts";
+import { collateAttributes } from "../parser/attributes.ts";
 import { validateValue } from "../util/value_types.ts";
 import { traceTarget } from "../refs/split.ts";
 
@@ -210,4 +217,34 @@ export function validateAttributesForEntry(
 
 function formatUpper(u: number): string {
   return u === Infinity ? "N" : String(u);
+}
+
+/** Warn once per unknown authored label, at its first trailer occurrence. */
+export function validateAuthoredLabels(
+  entry: Entry,
+  vocabulary: ReadonlySet<string>,
+): Diagnostic[] {
+  if (vocabulary.size === 0 || isCorpusEntry(entry)) return [];
+
+  const diagnostics: Diagnostic[] = [];
+  const reported = new Set<string>();
+  for (const [index, row] of effectiveAttributeRows(entry).entries()) {
+    if (row.key !== "Labels" || row.inherited !== undefined) continue;
+
+    const labels = collateAttributes([row]).get("Labels") ?? [];
+    for (const label of labels) {
+      if (vocabulary.has(label) || reported.has(label)) continue;
+      reported.add(label);
+      const line = entry.attributeLines?.[index];
+      diagnostics.push({
+        code: "MSL-A063",
+        severity: "warning",
+        message: `label '${label}' is not declared in the profile`,
+        location: line === undefined
+          ? entry.location
+          : { file: entry.location.file, line, column: 1 },
+      });
+    }
+  }
+  return diagnostics;
 }
