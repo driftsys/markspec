@@ -1,6 +1,6 @@
 # #1103 plan — `doctor` checks default attributes
 
-Spec: `docs/wip/2026-12-04-1103-doctor-defaults-spec.md`.
+Spec: `docs/archive/specs/2026-12-04-1103-doctor-defaults-spec.md`.
 
 ## Task 1 — core: `CompileResult.defaultDiagnostics`
 

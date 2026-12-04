@@ -1571,7 +1571,9 @@ Deno.test("compile: reports default diagnostics separately by origin", async () 
     readFile: reader({
       ...TRACE_FILES,
       "/r/req.md": `---
+labels: [document]
 default-attributes:
+  Labels: [base]
   Undeclared: value
 ---
 
@@ -1620,6 +1622,7 @@ ${TRACE_FILES["/r/req.md"]}`,
     [
       ["MSL-A061", "/r/.markspec.yaml"],
       ["MSL-A061", "/r/req.md"],
+      ["MSL-A065", "/r/req.md"],
       ["MSL-L006", "/r/.markspec.yaml"],
     ],
   );

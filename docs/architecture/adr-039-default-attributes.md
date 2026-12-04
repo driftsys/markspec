@@ -193,11 +193,12 @@ resolve.
   `markspec check` finds, with `projectWide: true`. Target resolution
   (`MSL-L006`, `MSL-T014`, `MSL-R083`) needs every entry.
 - **Report only default diagnostics.** `CompileResult.defaultDiagnostics` holds
-  the diagnostics that `applyDefaultAttributes` produced in that compile.
-  `doctor` reports that list and does not print other compile diagnostics,
-  because it is a health report and not `check`. Selecting by code or by message
-  text was rejected because `MSL-L006` and `MSL-R083` also apply to authored
-  trailers and message matching is fragile.
+  the diagnostics that `applyDefaultAttributes` produces and the parser's
+  `MSL-A065`. The compiler selects `MSL-A065` by code because it applies only to
+  a default source. This amendment rejects selection by code for `MSL-L006` and
+  `MSL-R083` because those codes also apply to authored trailers. It also
+  rejects message matching because changes to diagnostic wording could affect
+  the selection. `doctor` reports only this list from compilation.
 - **Report shape.** Text output has a `Default attributes` section. JSON adds
   the issues to `diagnostics` and adds `defaults: { issues: N }`. A warning or
   error makes `doctor` exit 2.
@@ -214,6 +215,6 @@ syntax and diagnostics.
 Diagnostics: `MSL-A060` to `MSL-A065` for invalid defaults at their source,
 `MSL-L006`, `MSL-T014` and `MSL-R083` for default trace targets, and
 `PROFILE-DEFAULT-001` for a profile `default:` that does not fit its own
-declaration. `markspec doctor` reports default resolution diagnostics (#1103).
+declaration.
 
 Satisfies: issue #1097 acceptance criteria. Amends ADR-007 and ADR-017.

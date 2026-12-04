@@ -87,6 +87,24 @@ Deno.test("doctor: clean project reports defaults and counts entries", async () 
   assertStringIncludes(stderr, "Entries by discipline: system: 1");
 });
 
+Deno.test("doctor: a lockfile issue leaves the default issue count at zero", async () => {
+  const files = {
+    ...BASE,
+    "markspec.lock": "this is not valid toml {{{",
+  };
+  const report = await markspec(["doctor"], files);
+  assertEquals(report.code, 2, report.stderr);
+  assertStringIncludes(report.stderr, "Default attributes: ok");
+  assertStringIncludes(report.stderr, "warning[MSL-L001]");
+
+  const json = await markspec(["doctor", "--format", "json"], files);
+  assertEquals(json.code, 2, json.stderr);
+  const output = JSON.parse(json.stdout);
+  assertEquals(output.defaults.issues, 0);
+  assertEquals(output.diagnostics.length, 1);
+  assertEquals(output.diagnostics[0].code, "MSL-L001");
+});
+
 Deno.test("doctor: skips a nested project's defaults without a warning", async () => {
   const files = {
     ...BASE,
@@ -116,6 +134,23 @@ ${REQUIREMENT}`,
     compiled.stderr,
     "warning: skipped the files of the nested project",
   );
+});
+
+Deno.test("doctor: invalid nested project configuration exits 1 before the report", async () => {
+  const files = {
+    ...BASE,
+    "nested/project.yaml": "name: nested\nversion: 0.1.0\n",
+    "nested/.markspec.yaml": "exclude: 42\n",
+    "nested/requirements.md": REQUIREMENT,
+  };
+  const { code, stdout, stderr } = await markspec(["doctor"], files);
+  assertEquals(code, 1, stderr);
+  assertEquals(stdout, "");
+  assertStringIncludes(
+    stderr,
+    "error: .markspec.yaml: 'exclude' expected array, got number",
+  );
+  assertNotMatch(stderr, /Default attributes:/);
 });
 
 Deno.test("doctor: JSON includes default issues and their source", async () => {

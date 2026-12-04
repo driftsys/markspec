@@ -268,7 +268,8 @@ markspec compile docs/
 Files of a nested project, a folder below the directory with its own
 `.markspec.yaml` or `project.yaml`, are skipped with a warning on stderr: they
 belong to the nested project and its profile. `doctor` skips them without the
-warning.
+warning. An invalid `.markspec.yaml` in a nested project stops both `doctor` and
+bare `check` with exit code `1`.
 
 A path that cannot be read ends the command with exit code `1`.
 
@@ -1480,9 +1481,9 @@ Default attributes: 1 issue(s)
 JSON output lists these issues in `diagnostics` and gives their count in
 `defaults.issues`. A default warning or error causes exit `2`. The health report
 includes only default resolution diagnostics from compilation. Run
-`markspec check` for other validation diagnostics. A `default-attributes` value
-in front matter that is not a mapping is reported by `check` as `MSL-D001`, not
-by `doctor`.
+`markspec check` for other validation diagnostics. For a `default-attributes`
+value in front matter, `check` reports `MSL-D001` unless the value maps
+attribute keys to strings or lists of strings. `doctor` omits this diagnostic.
 
 When the active profile delivers documents (ADR-030), `doctor` reports the
 document count, corpus entry count, and any health issue (declared-but-missing
@@ -1501,9 +1502,10 @@ and `sources`.
 
 Warnings and errors in the health report cause exit `2`. Informational notes
 leave the exit code unchanged. Setup errors cause exit `1` before a report. This
-includes errors loading the active profile during initial compilation, such as a
-`PROFILE-SYNC-003` error in its manifest. Mapping-file read, parse, and merge
-errors appear in the health report and cause exit `2`.
+includes an invalid `.markspec.yaml` in a nested project and errors loading the
+active profile during initial compilation, such as a `PROFILE-SYNC-003` error in
+its manifest. Mapping-file read, parse, and merge errors appear in the health
+report and cause exit `2`.
 
 If the lock root is an enclosing project, for example when it excludes the
 nested project where the command runs, `doctor` uses local or cached profiles
