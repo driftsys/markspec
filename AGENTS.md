@@ -280,7 +280,7 @@ Or via `just` (preferred):
 ```bash
 just check                      # lint + test + type-check (all three)
 just test                       # test only
-just lint                       # deno lint + prim format check
+just lint                       # deno lint + prim format check + skills gate
 just build                      # check (lint+test+typecheck) + compile binary → dist/markspec
 just pre-push                   # fast gates the pre-push hook runs (see below)
 just fmt                        # deno fmt (TS) + prim fmt (MD/JSON/YAML/TOML)
@@ -322,6 +322,14 @@ pass. A third job, `fmt-parity` (`scripts/check_fmt_parity.sh`), runs bare
 backticks; pair the backtick or use `<!-- dprint-ignore -->` in committed files.
 `.primignore` excludes `CHANGELOG.md` and `docs/examples/`. `prim lint .` runs
 its always-on Markdown rules (links, images, anchors); strict mode is off.
+
+**Skills CI gate:** the `skills` job and `just lint` run
+`scripts/check_skills.sh`. It runs `upskill lint --strict skills`, and fails
+when a skill names an `MSL-` code that no non-test source file under
+`packages/markspec` creates as a quoted string literal; a line that only reads a
+code (`case`, `===`, `startsWith`) does not count. Codes with a lowercase
+letter, such as `MSL-Xnnn`, are placeholders and are skipped. The `skills` job
+also runs `scripts/test_check_skills.sh`, which tests the gate on fixtures.
 
 **Design tokens CI gate:** Editing `theme/tokens.yaml` requires running
 `just tokens` and committing the generated files
@@ -1104,8 +1112,8 @@ severity/effort/priority, and review flow.
 
 Run `./bootstrap` after `git clone` or `git worktree add`.
 
-`./bootstrap` installs `git-std` and the pinned `prim` formatter and fetches
-tree-sitter grammars — it does not install
+`./bootstrap` installs `git-std`, the pinned `prim` formatter and the pinned
+`upskill` linter, and fetches tree-sitter grammars — it does not install
 [`mdbook`](https://rust-lang.github.io/mdBook/) (or Typst). To run
 `just book`/`just book-dev` for local docs preview, install `mdbook` separately
 (e.g. `cargo install mdbook --version <pinned>`, or a platform package manager
