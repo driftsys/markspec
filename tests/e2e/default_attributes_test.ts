@@ -117,6 +117,82 @@ function attributes(
   );
 }
 
+Deno.test("defaults CLI: inherited and authored display IDs generate allocation inverses", async () => {
+  const componentId = ulid();
+  const inheritedId = ulid();
+  const authoredId = ulid();
+  const compiled = await markspec(["compile", "--format", "json", "doc.md"], {
+    ...BASE,
+    ".markspec.yaml": CONFIG +
+      "default-attributes:\n  Allocated-to: SWC-0001\n",
+    "profile/markspec.yaml": `id: "@test/allocation-inverses"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      display-id-pattern: "REQ-{n:04d}"
+      attributes:
+        - name: Allocated-to
+          type: id-list
+          inverse:
+            name: Allocated
+            category: software-component
+      traceability:
+        Allocated-to:
+          target: [software-component]
+    software-component:
+      extends: SoftwareComponent
+      display-id-pattern: "SWC-{n:04d}"
+`,
+    "doc.md": `- [SWC-0001] Software component
+
+  This component processes commands.
+
+      Id: ${componentId}
+
+- [REQ-0001] Inherited allocation
+
+  The system shall record each command.
+
+      Id: ${inheritedId}
+
+- [REQ-0002] Authored allocation
+
+  The system shall report the actuator position.
+
+      Id: ${authoredId}
+      Allocated-to: SWC-0001
+`,
+  });
+  assertEquals(compiled.code, 0, compiled.stderr);
+  const { entries, links, diagnostics } = JSON.parse(compiled.stdout);
+  assertEquals(diagnostics, []);
+  assertEquals(entries["REQ-0001"].typedAttributes["Allocated-to"], [
+    "SWC-0001",
+  ]);
+  assertEquals(entries["REQ-0002"].typedAttributes["Allocated-to"], [
+    "SWC-0001",
+  ]);
+  assertEquals(entries["SWC-0001"].typedAttributes.Allocated, [
+    inheritedId,
+    authoredId,
+  ]);
+  assertEquals(
+    links.filter((link: { origin?: string }) => link.origin === "generated")
+      .map(({ from, to, kind }: { from: string; to: string; kind: string }) => [
+        from,
+        to,
+        kind,
+      ]),
+    [
+      ["SWC-0001", "REQ-0001", "allocated-to"],
+      ["SWC-0001", "REQ-0002", "allocated-to"],
+    ],
+  );
+});
+
 Deno.test("defaults CLI: precedence, effective allocations and provenance agree across commands", async () => {
   const fmt = await markspecPersist(["fmt"], { ...BASE, ...ENTRIES });
   try {

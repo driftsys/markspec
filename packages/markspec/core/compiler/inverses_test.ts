@@ -142,6 +142,121 @@ Deno.test("generateInverses: basic inverse — Verifies → Verified-by", () => 
   );
 });
 
+const displayIdProfile = makeProfile({
+  requirement: {},
+  test: {
+    Verifies: attrDecl({
+      name: "Verifies",
+      inverse: { name: "Verified-by", category: "requirement" },
+    }),
+  },
+});
+
+const requirementId = "01AAAAAAAAAAAAAAAAAAAAAAAA";
+const verificationId = "01BBBBBBBBBBBBBBBBBBBBBBBB";
+
+const requirement = entry({
+  displayId: "REQ-0001",
+  id: requirementId,
+  type: "requirement",
+});
+
+const verification = entry({
+  displayId: "TST-0001",
+  id: verificationId,
+  type: "test",
+  typedAttributes: new Map([["Verifies", [requirement.displayId]]]),
+});
+
+const generatedLink = {
+  from: requirement.displayId,
+  to: verification.displayId,
+  kind: "verifies",
+  location: LOC,
+  origin: "generated",
+} as const;
+
+Deno.test("generateInverses: a display ID and a ULID produce the same inverse and link", () => {
+  for (const target of [requirement.displayId, requirementId]) {
+    const source = {
+      ...verification,
+      typedAttributes: new Map([["Verifies", [target]]]),
+    };
+    const result = generateInverses([requirement, source], displayIdProfile);
+    assertEquals(result.entries[0].typedAttributes.get("Verified-by"), [
+      verificationId,
+    ]);
+    assertEquals(result.links, [generatedLink]);
+  }
+});
+
+Deno.test("generateInverses: naming a target by both IDs produces one inverse and link", () => {
+  const source = {
+    ...verification,
+    typedAttributes: new Map([
+      ["Verifies", [requirement.displayId, requirementId]],
+    ]),
+  };
+  const result = generateInverses([requirement, source], displayIdProfile);
+  assertEquals(result.entries[0].typedAttributes.get("Verified-by"), [
+    verificationId,
+  ]);
+  assertEquals(result.links, [generatedLink]);
+});
+
+Deno.test("generateInverses: a duplicate display ID resolves to the first entry", () => {
+  const duplicate = { ...requirement, id: "01CCCCCCCCCCCCCCCCCCCCCCCC" };
+  const result = generateInverses(
+    [requirement, duplicate, verification],
+    displayIdProfile,
+  );
+  assertEquals(result.entries[0].typedAttributes.get("Verified-by"), [
+    verificationId,
+  ]);
+  assertEquals(result.entries[1], duplicate);
+  assertEquals(result.links, [generatedLink]);
+});
+
+Deno.test("generateInverses: a matching authored display ID is preserved without MSL-L005", () => {
+  const target = {
+    ...requirement,
+    typedAttributes: new Map([["Verified-by", [verification.displayId]]]),
+  };
+  const source = {
+    ...verification,
+    typedAttributes: new Map([["Verifies", [requirementId]]]),
+  };
+  const result = generateInverses([target, source], displayIdProfile);
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.entries[0], target);
+  assertEquals(result.links, [generatedLink]);
+});
+
+Deno.test("generateInverses: a differing authored inverse warns and adds only missing ULIDs", () => {
+  const target = {
+    ...requirement,
+    typedAttributes: new Map([
+      ["Verified-by", [verification.displayId, "TST-0003"]],
+    ]),
+  };
+  const otherSourceId = "01CCCCCCCCCCCCCCCCCCCCCCCC";
+  const otherSource = entry({
+    ...verification,
+    displayId: "TST-0002",
+    id: otherSourceId,
+  });
+  const result = generateInverses(
+    [target, verification, otherSource],
+    displayIdProfile,
+  );
+  assertEquals(result.diagnostics.map(({ code }) => code), ["MSL-L005"]);
+  assertEquals(result.entries[0].typedAttributes.get("Verified-by"), [
+    verification.displayId,
+    "TST-0003",
+    otherSourceId,
+  ]);
+});
+
 Deno.test("generateInverses: category filter — skips non-matching target type", () => {
   const profile = makeProfile({
     test: {

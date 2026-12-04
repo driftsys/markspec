@@ -38,9 +38,9 @@ interface InverseSpec {
 /**
  * Generate inverse (back-link) attributes from forward link declarations.
  *
- * Walks every identified entry's `typedAttributes` for attributes that match
- * an `inverse:` declaration in the effective profile, then accumulates
- * back-links on target entries.
+ * Reads `typedAttributes` on authored entries with an Id and follows values
+ * whose profile declarations define an inverse. Resolves targets by ULID,
+ * then by display ID. Each generated inverse value is the source entry's ULID.
  */
 export function generateInverses(
   entries: readonly Entry[],
@@ -56,13 +56,20 @@ export function generateInverses(
     return { entries: [...entries], links: [], diagnostics: [] };
   }
 
-  // Step 2: Index entries by id
+  // Step 2: Index entries by ULID and display ID.
   const byId = new Map<string, Entry>();
+  const byDisplayId = new Map<string, Entry>();
   for (const e of entries) {
     if (e.id !== undefined) {
       byId.set(e.id, e);
     }
+    if (!byDisplayId.has(e.displayId)) {
+      byDisplayId.set(e.displayId, e);
+    }
   }
+
+  const resolveTarget = (value: string): Entry | undefined =>
+    byId.get(value) ?? byDisplayId.get(value);
 
   // Step 3–5: Walk entries, accumulate back-links
   // Map: targetId → Map<inverseAttrName, Set<sourceId>>
@@ -91,14 +98,13 @@ export function generateInverses(
       if (!forwardValues) continue;
 
       for (const forwardValue of forwardValues) {
-        // A value may carry a locator (`<ULID> [Scenario name]`); the
-        // target is the part before it and the locator is copied to the
-        // generated link.
-        const parsed = parseTraceValue(forwardValue);
-        const locator = parsed.locator;
-        const targetId = parsed.target;
-        const target = byId.get(targetId);
-        if (!target || target.type !== spec.inverse.category) continue;
+        // Resolve the target before the locator and copy the locator to the link.
+        const { target: targetValue, locator } = parseTraceValue(forwardValue);
+        const target = resolveTarget(targetValue);
+        if (target?.id === undefined || target.type !== spec.inverse.category) {
+          continue;
+        }
+        const targetId = target.id;
 
         let targetMap = generated.get(targetId);
         if (!targetMap) {
@@ -152,10 +158,11 @@ export function generateInverses(
       const authored = e.typedAttributes.get(inverseName);
 
       if (authored && authored.length > 0) {
-        const authoredSet = new Set(authored);
-        const genSet = generatedIds;
-        const match = authoredSet.size === genSet.size &&
-          [...authoredSet].every((v) => genSet.has(v));
+        const authoredIds = new Set(
+          authored.map((value) => resolveTarget(value)?.id ?? value),
+        );
+        const match = authoredIds.size === generatedIds.size &&
+          generatedArr.every((id) => authoredIds.has(id));
 
         if (!match) {
           diagnostics.push({
@@ -165,8 +172,8 @@ export function generateInverses(
               `authored "${inverseName}" on ${e.displayId} differs from generated inverse values`,
             location: e.location,
           });
-          // Union authored + generated
-          const union = new Set([...authored, ...generatedArr]);
+          const missingIds = generatedArr.filter((id) => !authoredIds.has(id));
+          const union = new Set([...authored, ...missingIds]);
           newAttrs.set(inverseName, [...union]);
           changed = true;
         }
