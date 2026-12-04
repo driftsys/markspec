@@ -753,7 +753,13 @@ Deno.test("lsp project resolution: shutdown during indexing prevents watcher reg
     });
     await client.initialized();
     await client.request("shutdown", null);
-    assertEquals(client.receivedParams("markspec/indexed"), []);
+    // The test is meaningful only when shutdown arrives while the startup
+    // index is still running.
+    assertEquals(
+      client.receivedParams("markspec/indexed"),
+      [],
+      "startup index finished before shutdown; the test proves nothing",
+    );
 
     await client.waitForNotification("markspec/version", 15000);
     // The registration starts synchronously after the version notification.

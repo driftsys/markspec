@@ -725,7 +725,8 @@ connection.onDidChangeWatchedFiles((params: { changes: FileEvent[] }) => {
   // dynamic registration (the VS Code extension synchronizes every Markdown
   // file), so filter first: without it every .md save escalated to a full
   // profile reload (#799 review). Debounce 500ms (design doc §4.1).
-  // An `.editorconfig` change only drops the cached formatting style.
+  // An `.editorconfig` change only drops the cached formatting style; it
+  // never reloads a project.
   if (params.changes.some((c) => isEditorConfigUri(c.uri))) {
     editorConfigCache = undefined;
   }
