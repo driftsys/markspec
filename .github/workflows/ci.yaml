@@ -31,6 +31,15 @@ jobs:
       - run: ~/.local/bin/prim fmt --check .
       - run: ~/.local/bin/prim lint .
 
+  skills:
+    name: Skills
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: scripts/install_upskill.sh
+      - run: scripts/test_check_skills.sh
+      - run: scripts/check_skills.sh
+
   fmt-parity:
     name: Format parity (markspec fmt vs prim fmt)
     runs-on: ubuntu-latest

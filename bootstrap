@@ -125,9 +125,12 @@ else
   printf 'run "deno task fetch-grammars" after installing deno\n' >&2
 fi
 
-# Install the pinned prim formatter (Markdown, JSON, YAML, TOML). Last, so a
-# failed download cannot skip the grammar fetch above.
+# Install the pinned prim formatter (Markdown, JSON, YAML, TOML). The installs
+# run last, so a failed download cannot skip the grammar fetch above.
 "$(dirname "$0")/scripts/install_prim.sh"
+
+# Install the pinned upskill (lints the skills in skills/).
+"$(dirname "$0")/scripts/install_upskill.sh"
 
 # mdbook (like Typst) is a local-preview dependency this script does not
 # install — see AGENTS.md's "Post-clone setup" for install pointers.
