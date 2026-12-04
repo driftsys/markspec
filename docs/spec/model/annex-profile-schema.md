@@ -46,7 +46,7 @@ id: "@myorg/safety"
 version: 1.2.0
 description: "ISO 26262 safety vocabulary"
 license: MIT
-extends: "npm:@markspec/profile-default@^1"
+extends: "npm:@acme/profile-core@^1"
 markspec-schema: "1"
 
 profile:

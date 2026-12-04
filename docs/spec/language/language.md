@@ -2050,8 +2050,8 @@ Summary rules (MSL-S\*) activate only on `summary` documents.
 
 ### MarkSpec normalization
 
-- **Attribute blocks** — sorted to canonical order, trailing backslashes
-  normalized.
+- **Attribute blocks** — sorted to canonical order; trailing continuation
+  backslashes removed.
 - **Entry titles** — wrapped at the line width, with continuation lines indented
   at the list item's content column (§1). A wrap that starts a continuation with
   an `Id:`-like line is skipped.

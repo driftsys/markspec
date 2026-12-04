@@ -220,17 +220,9 @@ Install it with [upskill](https://github.com/driftsys/upskill):
 upskill add driftsys/markspec:skills/markspec-core.bundle.yaml
 ```
 
-This registers the following skills under `.claude/`, `.github/`, `.opencode/`,
-and `.agents/`:
-
-| Skill                               | Purpose                                  |
-| ----------------------------------- | ---------------------------------------- |
-| `markspec-entry-authoring`          | Entry block syntax, shapes, attributes   |
-| `markspec-core-rules`               | Validation rules and diagnostic codes    |
-| `markspec-write-loop`               | The `insert → fmt → check` agent loop    |
-| `markspec-gherkin`                  | GWT / Gherkin pattern for test entries   |
-| `markspec-traceability-review`      | Cross-file link review agent             |
-| `markspec-profile-bundle-authoring` | Writing and publishing profile manifests |
+This registers the bundle's always-on rule, skills and agent under `.claude/`,
+`.github/`, `.opencode/`, and `.agents/`. The
+[skillset table](ai-agents.md#skillset) lists each item and when it activates.
 
 > See [AI agents and skillset](ai-agents.md) for MCP server setup and how to use
 > the skills from Claude Code or Claude Desktop.

@@ -146,6 +146,11 @@ Merging at the consumer is too error-prone for compliance use.
 distribution) and **content** (the `profile:` subtree that participates in
 `extends:` merging).
 
+Amended 2026-12-04 by #1120. No `@markspec/profile-default` npm package exists.
+The default profile is built into the binary and is the root of the chain when
+`extends:` is omitted (unless the project sets `default-profile: false`), so the
+`extends:` value in the example below is illustrative only.
+
 ```yaml
 # Manifest — identity, versioning, distribution
 id: "@markspec/profile-aspice-4"
