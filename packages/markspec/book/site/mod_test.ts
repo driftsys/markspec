@@ -1,7 +1,7 @@
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
 import { assertSnapshot } from "@std/testing/snapshot";
 import { spy } from "@std/testing/mock";
-import { type Entry, parse } from "../../core/mod.ts";
+import { compile, type Entry, makeDisplayId, parse } from "../../core/mod.ts";
 import { renderChapterHtml, renderEntryHtml } from "./mod.ts";
 
 Deno.test("renderChapterHtml: rewrites a same-directory chapter link's .md extension to .html", () => {
@@ -177,6 +177,26 @@ Deno.test("renderEntryHtml: shows an inherited meta row with its escaped source 
     '<span class="inherited">Allocated-to: <code>' +
       '<span class="cross-ref" data-display-id="SWC-0001">SWC-0001</span></code>' +
       " (inherited from profile &lt;base&gt;)</span>",
+  );
+});
+
+Deno.test("renderEntryHtml: renders a separate inherited pill for each compiled label value", async () => {
+  const compiled = await compile(["a.md"], {
+    readFile: () => Promise.resolve(ANCHOR_FIXTURE),
+    defaults: {
+      project: {
+        file: ".markspec.yaml",
+        values: new Map([["Labels", ["Review", "Safety"]]]),
+      },
+    },
+  });
+  const entry = compiled.entries.get(makeDisplayId("SRS_BRK_0001"));
+  assertExists(entry);
+  assertStringIncludes(
+    renderEntryHtml(entry),
+    '<span class="pill">ASIL-B</span>' +
+      '<span class="pill inherited" title="inherited from .markspec.yaml">Review</span>' +
+      '<span class="pill inherited" title="inherited from .markspec.yaml">Safety</span>',
   );
 });
 

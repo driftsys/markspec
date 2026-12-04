@@ -47,24 +47,35 @@ export interface EffectiveAttributeRow extends Attribute {
   readonly inherited?: InheritedSource;
 }
 
-/** Return authored rows in source order, followed by inherited rows with their sources. */
+/**
+ * Return authored rows in source order, followed by inherited rows with their
+ * sources. If the appended rows do not match, keep all raw rows as authored
+ * and include only inherited Discipline, which is stored separately.
+ */
 export function effectiveAttributeRows(
   entry: Entry,
 ): readonly EffectiveAttributeRow[] {
   if (!entry.inheritedAttributes?.length) return entry.rawAttributes;
 
-  let appendedCount = 0;
+  const { rawAttributes } = entry;
   const inheritedRows = entry.inheritedAttributes.flatMap(
-    ({ key, values, source }) => {
-      // The discipline classifier records the fallback separately from rawAttributes.
-      if (key !== "Discipline") appendedCount += values.length;
-      return values.map((value) => ({ key, value, inherited: source }));
-    },
+    ({ key, values, source }) =>
+      values.map((value) => ({ key, value, inherited: source })),
   );
-  return [
-    ...entry.rawAttributes.slice(0, entry.rawAttributes.length - appendedCount),
-    ...inheritedRows,
-  ];
+  const appendedRows = inheritedRows.filter(({ key }) => key !== "Discipline");
+  const authoredCount = rawAttributes.length - appendedRows.length;
+  const tailMatches = authoredCount >= 0 &&
+    appendedRows.every(({ key, value }, index) => {
+      const raw = rawAttributes[authoredCount + index];
+      return raw.key === key && raw.value === value;
+    });
+  if (!tailMatches) {
+    return [
+      ...rawAttributes,
+      ...inheritedRows.filter(({ key }) => key === "Discipline"),
+    ];
+  }
+  return [...rawAttributes.slice(0, authoredCount), ...inheritedRows];
 }
 
 /** Return the source label, with the front-matter file path when requested. */

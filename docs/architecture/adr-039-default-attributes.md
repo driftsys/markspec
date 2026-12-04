@@ -93,7 +93,9 @@ the default at its source.
 
 Amended by #1100. Rendered views show effective attributes: the authored values
 followed by the inherited values. An inherited value names its source with the
-label of `markspec show` and the traceability report (`formatInheritedSource`).
+same label as the traceability report (`formatInheritedSource(source, true)`).
+For a front-matter default, this label names the file. `markspec show` prints
+`front matter`.
 
 - **One core helper.** `effectiveAttributeRows(entry)` in `core/defaults`
   returns `{ key, value, inherited? }` rows: the authored `rawAttributes` in
@@ -102,7 +104,9 @@ label of `markspec show` and the traceability report (`formatInheritedSource`).
   entry views, and the MCP entry resource all use it; none recomputes the split.
 - **Tail order, no per-value flag.** Compiled entries append inherited values to
   the end of `rawAttributes` in `inheritedAttributes` order, so the helper
-  identifies them by position. The core model and compiled output gain no flag.
+  identifies them by matching keys and values in that order. If the rows do not
+  match, the helper keeps all raw rows as authored and includes only inherited
+  `Discipline`. The core model and compiled output gain no flag.
 - **Effective entries for re-parsed views.** The book site and the MarkDesk
   document view parse Markdown again. `RenderChapterOptions.effectiveEntry` maps
   a parsed entry to the compiled entry of the same file, matched by
@@ -112,11 +116,12 @@ label of `markspec show` and the traceability report (`formatInheritedSource`).
   duplicates, so a second `Labels` trailer is no longer lost. An inherited pill
   has the classes `pill inherited` and a `title` naming the source. An inherited
   meta row has the class `inherited` and the text `(inherited from <source>)`.
-- **MarkDesk.** The document ETag also depends on the inherited values and
-  sources of the document's entries. Entry attribute items may carry
-  `inherited: { kind, file?, profile?, label }`, and `DESK_API_VERSION` is 4
-  (see [ADR-035](adr-035-markdesk.md)). The MCP entry resource writes an
-  inherited item as `- **Key**: value (inherited from <source>)`.
+- **MarkDesk.** The document ETag also depends on the effective attribute rows
+  and inherited sources of the document's compiled entries. Entry attribute
+  items may carry `inherited: { kind, file?, profile?, label }`, and
+  `DESK_API_VERSION` is 4 (see [ADR-035](adr-035-markdesk.md)). The MCP entry
+  resource writes an inherited item as
+  `- **Key**: value (inherited from <source>)`.
 - **Not in scope.** `markspec doc build` (PDF) never compiles, so it shows
   authored values only (#1122).
 

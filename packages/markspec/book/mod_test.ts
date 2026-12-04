@@ -1,5 +1,47 @@
-import { assertEquals } from "@std/assert";
-import { detectSlugCollisions, slugForChapterPath } from "./mod.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import { ulid } from "@std/ulid";
+import { compile } from "../core/mod.ts";
+import { buildBook, detectSlugCollisions, slugForChapterPath } from "./mod.ts";
+import { parseSummary } from "./summary/mod.ts";
+
+Deno.test("buildBook: matches a chapter with a './' prefix to its compiled entries", async () => {
+  const file = "docs/requirements.md";
+  const chapterPath = `./${file}`;
+  const markdown = `- [STK_SYS_0001] Requirement
+
+  The system shall record each command.
+
+      Id: ${ulid()}
+`;
+  const compiled = await compile([file], {
+    readFile: () => Promise.resolve(markdown),
+    defaults: {
+      project: {
+        file: ".markspec.yaml",
+        values: new Map([["Rationale", "Project rationale"]]),
+      },
+    },
+  });
+  const { chapters } = buildBook(
+    parseSummary(`# Summary\n\n- [Requirements](${chapterPath})\n`),
+    {
+      files: new Map([[chapterPath, markdown]]),
+      compiled,
+      config: {
+        name: "io.test.book",
+        version: "1.0.0",
+        dependencies: [],
+        references: [],
+      },
+    },
+  );
+  assertEquals(chapters.length, 1);
+  assertStringIncludes(
+    chapters[0].html,
+    '<span class="inherited">Rationale: <code>Project rationale</code>' +
+      " (inherited from .markspec.yaml)</span>",
+  );
+});
 
 Deno.test("slugForChapterPath: strips .md extension", () => {
   assertEquals(slugForChapterPath("index.md"), "index");

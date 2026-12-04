@@ -20,6 +20,7 @@ import {
   buildProductTree,
   coreKindOf,
   createDeskHandler,
+  DESK_API_VERSION,
   type DeskSource,
   type EntryView,
   type ProductTree,
@@ -1166,6 +1167,66 @@ Deno.test("desk api: documents revalidates when a default changes with the same 
   );
 });
 
+Deno.test("desk api: documents revalidates when the compiled authored rows catch up to the file text", async () => {
+  const { h, state } = await editableHandler();
+  const oldText = state.text.replace(
+    "      Satisfies: STK_BRK_0001",
+    "      Satisfies: STK_BRK_0001\n      Rationale: Old note",
+  );
+  state.text = oldText.replace("Old note", "New note");
+  state.compiled = await compileSystemWithRationale(oldText, "Default note");
+  const first = await h(get(SYSTEM_DOC));
+  assertEquals(first.status, 200);
+  assertStringIncludes(
+    (await first.json()).html,
+    "Rationale: <code>Old note</code>",
+  );
+  const etag = first.headers.get("etag");
+  assertExists(etag);
+
+  state.compiled = await compileSystemWithRationale(state.text, "Default note");
+  const second = await h(
+    get(SYSTEM_DOC, { headers: { "if-none-match": etag } }),
+  );
+  assertEquals(second.status, 200);
+  assertNotEquals(second.headers.get("etag"), etag);
+  assertStringIncludes(
+    (await second.json()).html,
+    "Rationale: <code>New note</code>",
+  );
+});
+
+Deno.test("desk api: documents revalidates when only a default's source changes", async () => {
+  const { h, state } = await editableHandler();
+  const projectDefault = "# The project supplies the rationale.";
+  const oldText =
+    `---\ntitle: Braking\n${projectDefault}\n---\n\n${state.text}`;
+  state.text = oldText.replace(
+    projectDefault,
+    "default-attributes: { Rationale: Review note }",
+  );
+  state.compiled = await compileSystemWithRationale(oldText, "Review note");
+  const first = await h(get(SYSTEM_DOC));
+  assertEquals(first.status, 200);
+  assertStringIncludes(
+    (await first.json()).html,
+    "Rationale: <code>Review note</code> (inherited from .markspec.yaml)",
+  );
+  const etag = first.headers.get("etag");
+  assertExists(etag);
+
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  const second = await h(
+    get(SYSTEM_DOC, { headers: { "if-none-match": etag } }),
+  );
+  assertEquals(second.status, 200);
+  assertNotEquals(second.headers.get("etag"), etag);
+  assertStringIncludes(
+    (await second.json()).html,
+    "Rationale: <code>Review note</code> (inherited from docs/system.md)",
+  );
+});
+
 Deno.test("desk api: documents carries a strong ETag", async () => {
   const { h } = await editableHandler();
   const res = await h(get(SYSTEM_DOC));
@@ -1303,6 +1364,20 @@ Deno.test("desk api: entries html renders one entry", async () => {
   assertEquals(body.displayId, "SYS_BRK_0001");
   assertStringIncludes(body.html, 'data-display-id="SYS_BRK_0001"');
   assertEquals(body.origin, undefined);
+});
+
+Deno.test("desk api: entries html renders an inherited value and its source", async () => {
+  const { h, state } = await editableHandler();
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  const res = await h(get("/api/v1/entries/SYS_BRK_0001/html"));
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.apiVersion, DESK_API_VERSION);
+  assertStringIncludes(
+    body.html,
+    '<span class="inherited">Rationale: <code>Review note</code>' +
+      " (inherited from .markspec.yaml)</span>",
+  );
 });
 
 Deno.test("desk api: entries html resolves a percent-encoded id with a slash", async () => {
@@ -2570,7 +2645,12 @@ Deno.test("desk render: multi-value Satisfies links each known ID", async () => 
     "- [A_0001] One\n\n  One body.\n\n- [A_0002] Two\n\n  Two body.\n\n- [X_0001] Child\n\n      Satisfies: A_0001, A_0002\n",
   );
   const entry = compiled.entries.get(makeDisplayId("X_0001"))!;
-  const { html } = buildEntryHtmlView(3, compiled, undefined, entry);
+  const { html } = buildEntryHtmlView(
+    DESK_API_VERSION,
+    compiled,
+    undefined,
+    entry,
+  );
   for (const id of ["A_0001", "A_0002"]) {
     assertStringIncludes(
       html,

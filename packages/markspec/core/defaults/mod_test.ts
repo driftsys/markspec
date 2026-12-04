@@ -205,6 +205,46 @@ Deno.test("effectiveAttributeRows: includes the inherited Discipline without rem
   );
 });
 
+const configSource = { kind: "config", file: ".markspec.yaml" } as const;
+for (
+  const [reason, key, values] of [
+    ["a different value", "Labels", ["project"]],
+    ["a different key", "Tags", ["second"]],
+    ["a different order", "Labels", ["second", "first"]],
+    ["more values than raw rows", "Labels", [
+      "first",
+      "second",
+      "third",
+      "fourth",
+    ]],
+  ] as const
+) {
+  Deno.test(`effectiveAttributeRows: keeps raw rows authored with ${reason}`, () => {
+    const authored = entry(
+      "REQ-0001",
+      "      Labels: first\n      Labels: second\n",
+    );
+    assertEquals(
+      effectiveAttributeRows({
+        ...authored,
+        inheritedAttributes: [{
+          key: "Discipline",
+          values: ["software"],
+          source: configSource,
+        }, {
+          key,
+          values,
+          source: configSource,
+        }],
+      }),
+      [
+        ...authored.rawAttributes,
+        { key: "Discipline", value: "software", inherited: configSource },
+      ],
+    );
+  });
+}
+
 Deno.test("applyDefaultAttributes: skips classification when all sources are empty", () => {
   const active = profile(PROFILE.replaceAll(/^\s+default: .*\n/gm, "\n"));
   let typeReads = 0;
