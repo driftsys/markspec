@@ -17,6 +17,7 @@
  * a live LSP connection.
  */
 
+import { join } from "@std/path";
 import {
   DEFAULT_PROJECT_CONFIG,
   DEFAULT_TOOL_CONFIG,
@@ -24,6 +25,7 @@ import {
   type Diagnostic as CoreDiagnostic,
   discoverFiles,
   type DiscoveryDirEntry,
+  type DisplayId,
   type DisplayIdPatternShape,
   displayIdScope,
   displayIdScopeFilter,
@@ -42,6 +44,7 @@ import {
   loadToolConfig,
   type Lockfile,
   MARKDOWN_EXTENSIONS,
+  MARKSPEC_YAML_FILENAME,
   parseDisplayIdPattern,
   parseLockfile,
   type ProjectConfig,
@@ -147,6 +150,9 @@ export class ProjectContext {
    * `markspec/entryRanges`) so they don't re-run `validateAll()` on every
    * keystroke. */
   lastDiagnostics: readonly CoreDiagnostic[] = [];
+  private validatedByFile = new Map<string, Entry[]>();
+  private validatedById = new Map<DisplayId, Entry>();
+  private publishedDiagnosticsFiles = new Set<string>();
   /** `true` once {@linkcode indexProject} has run. */
   indexed = false;
   /** `true` once {@linkcode dispose} has run. A disposed context was
@@ -530,19 +536,55 @@ export class ProjectContext {
   // Diagnostics
   // -------------------------------------------------------------------------
 
+  /** Return validated entries for this file while they match its current parse. */
+  getEffectiveEntriesForFile(path: string): readonly Entry[] {
+    const parsed = this.index.getEntriesForFile(path);
+    const validated = this.validatedByFile.get(path);
+    // Pipeline transforms preserve the parsed location object.
+    return validated?.length === parsed.length &&
+        validated.every((entry, i) => entry.location === parsed[i].location)
+      ? validated
+      : parsed;
+  }
+
+  /** Resolve a display ID, using effective attributes from its current parse. */
+  getEffectiveEntry(id: DisplayId): Entry | undefined {
+    const parsed = this.index.getEntryByDisplayId(id);
+    const validated = this.validatedById.get(id);
+    return validated && validated.location === parsed?.location
+      ? validated
+      : parsed;
+  }
+
   /** Run cross-file validation and publish diagnostics for all files. */
   publishAllDiagnostics(): void {
     if (this.disposed) return;
     const entryCount = this.index.getAllEntries().length;
-    const allDiags = time(
+    const { entries, diagnostics: allDiags } = time(
       `validateAll/${entryCount}`,
       () =>
         this.index.validateAll(this.profile ?? null, {
           captionConventions: this.toolConfig.captionConventions,
+          projectRoot: this.root,
+          projectDefaults: {
+            file: join(this.root, MARKSPEC_YAML_FILENAME),
+            values: this.toolConfig.defaultAttributes,
+          },
           declaredUpstreamIds: this.declaredUpstreamIds(),
         }),
     );
     this.lastDiagnostics = allDiags;
+    this.validatedByFile.clear();
+    this.validatedById.clear();
+    for (const entry of entries) {
+      const file = entry.location.file;
+      const inFile = this.validatedByFile.get(file) ?? [];
+      inFile.push(entry);
+      this.validatedByFile.set(file, inFile);
+      if (!this.validatedById.has(entry.displayId)) {
+        this.validatedById.set(entry.displayId, entry);
+      }
+    }
 
     // Emit a per-validateAll histogram of MSL codes that fired. Always
     // emitted (zero diagnostics is a valid analytics signal — "the
@@ -566,13 +608,21 @@ export class ProjectContext {
     // Send diagnostics for files that have issues. Delivered corpus files
     // (ADR-030) are never published — they are read-only, sourced from a
     // profile, not the author's own work.
+    const previouslyPublished = this.publishedDiagnosticsFiles;
+    this.publishedDiagnosticsFiles = new Set();
     for (const [file, diags] of grouped) {
       if (this.corpusFilePaths.has(file)) continue;
       this.host.sendDiagnostics(pathToUri(file), diags.map(toLspDiagnostic));
+      this.publishedDiagnosticsFiles.add(file);
     }
 
-    // Clear diagnostics for tracked files with no issues
-    for (const file of this.index.getFilePaths()) {
+    // Defaults can report diagnostics on config files outside the entry index.
+    for (
+      const file of new Set([
+        ...this.index.getFilePaths(),
+        ...previouslyPublished,
+      ])
+    ) {
       if (this.corpusFilePaths.has(file)) continue;
       if (!grouped.has(file)) this.host.sendDiagnostics(pathToUri(file), []);
     }
@@ -661,6 +711,7 @@ export class ProjectContext {
     for (const file of this.index.getFilePaths()) {
       if (this.corpusFilePaths.has(file) || owns(file)) continue;
       this.index.removeFile(file);
+      this.publishedDiagnosticsFiles.delete(file);
       if (!this.disposed) this.host.sendDiagnostics(pathToUri(file), []);
       evicted.push(file);
     }
@@ -672,7 +723,12 @@ export class ProjectContext {
    * another context does not keep stale diagnostics. This is the one send
    * still allowed after {@linkcode dispose}: it is the final cleanup. */
   clearPublishedDiagnostics(): void {
-    for (const file of this.index.getFilePaths()) {
+    for (
+      const file of new Set([
+        ...this.index.getFilePaths(),
+        ...this.publishedDiagnosticsFiles,
+      ])
+    ) {
       if (this.corpusFilePaths.has(file)) continue;
       this.host.sendDiagnostics(pathToUri(file), []);
     }

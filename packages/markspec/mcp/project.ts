@@ -17,6 +17,7 @@ import {
   compile,
   type CompileResult,
   createProjectRootResolver,
+  type DefaultAttributeSources,
   type DeliveredDocument,
   deliveredPathIsContained,
   deriveUpstreamId,
@@ -31,6 +32,7 @@ import {
   loadProjectUpstreams,
   loadToolConfig,
   type Lockfile,
+  MARKSPEC_YAML_FILENAME,
   parseLockfile,
   type ProfileChain,
   type ProjectConfig,
@@ -654,12 +656,11 @@ function buildProject(
     return parts.join("|");
   }
 
-  /** Read the validator inputs `check` uses: caption conventions from
-   * `.markspec.yaml` and upstream ids declared in `project.yaml`. A missing
-   * or malformed file gives the defaults; `check` is the command that
-   * reports them. */
+  /** Read caption conventions and attribute defaults from `.markspec.yaml`
+   * and upstream IDs from `project.yaml`. */
   async function readValidatorInputs(): Promise<{
     captionConventions: CaptionConventions;
+    projectDefaults?: DefaultAttributeSources["project"];
     declaredUpstreamIds: string[];
     mtimeKey: string;
   }> {
@@ -683,6 +684,10 @@ function buildProject(
       .filter((id): id is string => id !== undefined);
     return {
       captionConventions: toolConfig.captionConventions,
+      projectDefaults: {
+        file: join(projectRoot, MARKSPEC_YAML_FILENAME),
+        values: toolConfig.defaultAttributes,
+      },
       declaredUpstreamIds,
       mtimeKey,
     };
@@ -703,9 +708,11 @@ function buildProject(
       // Validator inputs, read again on each compile so an edit of
       // `project.yaml` or `.markspec.yaml` is picked up (see `isStale`).
       const inputs = await readValidatorInputs();
-      const { captionConventions, declaredUpstreamIds } = inputs;
+      const { captionConventions, declaredUpstreamIds, projectDefaults } =
+        inputs;
       const result = await compile(paths, {
         captionConventions,
+        defaults: { project: projectDefaults, projectRoot },
         declaredUpstreamIds,
         readFile: async (p: string) => {
           const content = await env.readFile(p);

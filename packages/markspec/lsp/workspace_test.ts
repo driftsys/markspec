@@ -351,11 +351,11 @@ Deno.test("WorkspaceIndex: validateAll suppresses MSL-R010 for profile-declared 
   index.updateFile("t.md", parsed.entries);
 
   // Without a profile the core check still flags the unknown attribute.
-  const bare = index.validateAll();
+  const bare = index.validateAll().diagnostics;
   assertEquals(bare.some((d) => d.code === "MSL-R010"), true);
 
   // With the profile loaded, the declared attribute is suppressed.
-  const withProfile = index.validateAll(profile);
+  const withProfile = index.validateAll(profile).diagnostics;
   assertEquals(withProfile.some((d) => d.code === "MSL-R010"), false);
 });
 
@@ -409,7 +409,7 @@ Deno.test("WorkspaceIndex: validateAll reports a project/corpus collision as MSL
   );
   await index.parseAndUpdateFile("/repo/a.md", PROJECT_MD_WITH_SAME_ID);
 
-  const diags = index.validateAll();
+  const diags = index.validateAll().diagnostics;
 
   // The collision surfaces as MSL-R014, located at the project entry that
   // re-declared the corpus-owned display ID.
@@ -506,11 +506,11 @@ Deno.test("WorkspaceIndex: validateAll runs the uxil family when designated (#72
   };
 
   // No profile → the family is inert.
-  const bare = index.validateAll();
+  const bare = index.validateAll().diagnostics;
   assertEquals(bare.some((d) => d.code === "UXIL-009"), false);
 
   // Designated profile → UXIL-009 surfaces in the editor path.
-  const withProfile = index.validateAll(profile);
+  const withProfile = index.validateAll(profile).diagnostics;
   assertEquals(withProfile.some((d) => d.code === "UXIL-009"), true);
 });
 
@@ -709,7 +709,9 @@ Deno.test("WorkspaceIndex: validateAll reports an unresolved scenario locator on
   // The LSP index holds unclassified entries: validateAll classifies them
   // against the profile before resolving the locator.
   assertEquals(parsed.entries.every((e) => e.type === undefined), true);
-  const l007 = index.validateAll(profile).filter((d) => d.code === "MSL-L007");
+  const l007 = index.validateAll(profile).diagnostics.filter((d) =>
+    d.code === "MSL-L007"
+  );
   assertEquals(l007.length, 1);
   assertEquals(l007[0].location?.line, 18);
 });
@@ -775,7 +777,9 @@ Deno.test("WorkspaceIndex: validateAll reports MSL-B063 for an entry typed only 
   const index = new WorkspaceIndex();
   index.updateFile("t.md", parsed.entries);
   assertEquals(parsed.entries.every((e) => e.type === undefined), true);
-  const b063 = index.validateAll(profile).filter((d) => d.code === "MSL-B063");
+  const b063 = index.validateAll(profile).diagnostics.filter((d) =>
+    d.code === "MSL-B063"
+  );
   assertEquals(b063.length, 1);
   assertEquals(b063[0].location?.line, 7);
 });
@@ -800,7 +804,7 @@ Deno.test("WorkspaceIndex: validateAll reports no MSL-B063 for a Requirement ent
   });
   const index = new WorkspaceIndex();
   index.updateFile("t.md", parsed.entries);
-  const b063 = index.validateAll(testProfile()).filter((d) =>
+  const b063 = index.validateAll(testProfile()).diagnostics.filter((d) =>
     d.code === "MSL-B063"
   );
   assertEquals(b063, []);
@@ -810,7 +814,9 @@ Deno.test("WorkspaceIndex: validateAll reports no MSL-B063 without a profile", a
   const parsed = await parseFile(PROCEDURE_ENTRY("Test"), { file: "t.md" });
   const index = new WorkspaceIndex();
   index.updateFile("t.md", parsed.entries);
-  const b063 = index.validateAll(null).filter((d) => d.code === "MSL-B063");
+  const b063 = index.validateAll(null).diagnostics.filter((d) =>
+    d.code === "MSL-B063"
+  );
   assertEquals(b063, []);
 });
 
@@ -879,7 +885,7 @@ Deno.test("WorkspaceIndex (fresh process): validateAll reports a Gherkin block t
   const result = await inFreshProcess(`
 const index = new WorkspaceIndex();
 await index.parseAndUpdateFile("/p/r.md", ${JSON.stringify(text)});
-const hits = index.validateAll().filter((d) => d.code === "MSL-B062");
+const hits = index.validateAll().diagnostics.filter((d) => d.code === "MSL-B062");
 console.log(JSON.stringify(hits.map((d) => d.location?.line)));
 `);
   assertEquals(result, [8]);
@@ -915,7 +921,9 @@ Deno.test("WorkspaceIndex: validateAll reports MSL-B064 for an entry typed only 
   const index = new WorkspaceIndex();
   index.updateFile("t.md", parsed.entries);
   assertEquals(parsed.entries.every((e) => e.type === undefined), true);
-  const b064 = index.validateAll(profile).filter((d) => d.code === "MSL-B064");
+  const b064 = index.validateAll(profile).diagnostics.filter((d) =>
+    d.code === "MSL-B064"
+  );
   assertEquals(b064.length, 1);
   assertEquals(b064[0].location?.line, 6);
 });
@@ -1009,7 +1017,7 @@ Deno.test("WorkspaceIndex: validateAll reports MSL-L006 for a Satisfies target t
   const parsed = await parseFile(MISSING_TARGET_MD, { file: "t.md" });
   const index = new WorkspaceIndex();
   index.updateFile("t.md", parsed.entries);
-  const l006 = index.validateAll(traceProfile()).filter((d) =>
+  const l006 = index.validateAll(traceProfile()).diagnostics.filter((d) =>
     d.code === "MSL-L006"
   );
   assertEquals(l006.length, 1);
@@ -1022,7 +1030,7 @@ Deno.test("WorkspaceIndex: validateAll reports MSL-T014 instead of MSL-L006 when
   index.updateFile("t.md", parsed.entries);
   const diags = index.validateAll(traceProfile(), {
     declaredUpstreamIds: ["acme/upstream"],
-  });
+  }).diagnostics;
   assertEquals(diags.filter((d) => d.code === "MSL-T014").length, 1);
   assertEquals(diags.filter((d) => d.code === "MSL-L006").length, 0);
 });
@@ -1044,7 +1052,7 @@ Deno.test("WorkspaceIndex: validateAll reports pipeline-owned codes exactly once
   const parsed = await parseFile(md, { file: "t.md" });
   const index = new WorkspaceIndex();
   index.updateFile("t.md", parsed.entries);
-  const diags = index.validateAll(profile);
+  const diags = index.validateAll(profile).diagnostics;
   const keys = diags.map((d) =>
     `${d.code}@${d.location?.file}:${d.location?.line}:${d.message}`
   );
@@ -1077,7 +1085,7 @@ Deno.test("WorkspaceIndex: validateAll reports a uxil diagnostic exactly once (#
   const parsed = await parseFile(md, { file: "t.md" });
   const index = new WorkspaceIndex();
   index.updateFile("t.md", parsed.entries);
-  const diags = index.validateAll(profile);
+  const diags = index.validateAll(profile).diagnostics;
   assertEquals(diags.filter((d) => d.code === "UXIL-009").length, 1);
 });
 
@@ -1093,4 +1101,76 @@ Deno.test("WorkspaceIndex: validateAll leaves the indexed entries unclassified (
   index.updateFile("t.md", parsed.entries);
   index.validateAll(traceProfile());
   assertEquals(index.getEntriesForFile("t.md")[0].type, undefined);
+});
+
+Deno.test("WorkspaceIndex: validateAll trims whitespace-only typed trailers before default resolution", async () => {
+  const profile: EffectiveProfile = {
+    ...traceProfile(),
+    attributes: new Map([["Priority", {
+      origin: "p",
+      value: {
+        name: "Priority",
+        type: "integer",
+        cardinality: { lower: 1, upper: 1 },
+        required: true,
+      },
+    }]]),
+  };
+  const index = new WorkspaceIndex();
+  await index.parseAndUpdateFile(
+    "req.md",
+    `---
+default-attributes:
+  Priority: "3"
+---
+
+- [REQ_0001] Brake
+
+      Id: 01REQ00000000000000000010A
+      Priority: \u00a0\\
+`,
+  );
+  const result = index.validateAll(profile);
+  assertEquals(result.entries[0].typedAttributes.get("Priority"), ["3"]);
+  assertEquals(
+    result.diagnostics.filter((d) => /^MSL-A00[1-4]$/.test(d.code)),
+    [],
+  );
+});
+
+Deno.test("WorkspaceIndex: only the discipline fallback carries Discipline provenance", async () => {
+  const index = new WorkspaceIndex();
+  await index.parseAndUpdateFile(
+    "/project/docs/req.md",
+    `---
+default-attributes:
+  Discipline: software
+---
+
+- [REQ_0001] Fallback
+
+      Id: 01REQ00000000000000000010A
+
+- [HWC_0001] Component
+
+      Id: 01REQ00000000000000000010B
+      Type: HardwareComponent
+`,
+  );
+  const { entries } = index.validateAll(null, {
+    projectRoot: "/project",
+    projectDefaults: {
+      file: "/project/.markspec.yaml",
+      values: new Map([["Labels", ["project"]]]),
+    },
+  });
+  assertEquals(
+    entries.map((entry) =>
+      entry.inheritedAttributes?.map(({ key, source }) => [key, source.file])
+    ),
+    [
+      [["Labels", ".markspec.yaml"], ["Discipline", "docs/req.md"]],
+      [["Labels", ".markspec.yaml"]],
+    ],
+  );
 });

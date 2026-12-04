@@ -1038,7 +1038,7 @@
           },
           "attributes": {
             "type": "array",
-            "description": "Trailer attributes in authored order.",
+            "description": "Authored trailer attributes in source order, followed by inherited values appended by default resolution.",
             "items": {
               "type": "object",
               "additionalProperties": false,

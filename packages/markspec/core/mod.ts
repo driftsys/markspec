@@ -266,6 +266,18 @@ export {
   parseSource,
 } from "./parser/mod.ts";
 export {
+  applyDefaultAttributes,
+  formatInheritedSource,
+} from "./defaults/mod.ts";
+export type {
+  DefaultAttributeOptions,
+  DefaultAttributeSources,
+  InheritedAttribute,
+  InheritedSource,
+} from "./defaults/mod.ts";
+export { classifyDisciplineDefaults } from "./compiler/discipline_classifier.ts";
+export { frontMatterDefaults } from "./parser/frontmatter.ts";
+export {
   findIdLikeIndex,
   findIdLikeLine,
   parseAttributeLine,

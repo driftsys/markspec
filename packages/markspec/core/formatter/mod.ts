@@ -115,6 +115,7 @@ const FRONT_MATTER_CORE_ORDER: readonly string[] = [
   "document-id",
   "document-type",
   "labels",
+  "default-attributes",
   "deprecated",
   "external-id",
   "supersedes",
@@ -1356,8 +1357,10 @@ function formatEntries(
   }
 
   if (fm.hadFrontMatter) {
-    const canonicalFm = renderFrontMatter(fm.attributes);
-    const outputLf = canonicalFm + formattedBody;
+    const frontMatter = fm.preserveFrontMatter
+      ? normalisedMarkdown.slice(0, normalisedMarkdown.length - rawBody.length)
+      : renderFrontMatter(fm.attributes);
+    const outputLf = frontMatter + formattedBody;
     if (outputLf !== normalisedMarkdown) changed = true;
     const output = applyLineEnding(outputLf, sourceLineEnding);
     return { output, diagnostics, changed };

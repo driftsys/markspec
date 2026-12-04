@@ -8,21 +8,29 @@
 
 import type {
   CaptionConventions,
+  DefaultAttributeSources,
   Diagnostic,
   DisplayId,
   DisplayIdPatternShape,
   EffectiveProfile,
   Entry,
+  ParseFileResult,
 } from "../core/mod.ts";
 import {
   applyCorpusPostPass,
+  applyDefaultAttributes,
+  buildEffectiveDisciplineRegistry,
+  classifyDisciplineDefaults,
   classifyEntry,
   emittableEntries,
   firstFreeDisplayIdNumber,
   formatEntryOrigin,
+  frontMatterDefaults,
   isCorpusEntry,
   parseFile,
+  profileTypedKeys,
   runPipeline,
+  trimProfileTypedValues,
   uxilDeclaringTypes,
 } from "../core/mod.ts";
 import { buildTypeRegistry, type TypeRegistry } from "../core/typl/mod.ts";
@@ -38,8 +46,12 @@ export interface DisplayIdEntry {
 
 /** Inputs to {@linkcode WorkspaceIndex.validateAll} besides the profile. */
 export interface ValidateAllOptions {
+  /** Project root for relative provenance paths. */
+  readonly projectRoot?: string;
   /** Caption conventions from `.markspec.yaml`. */
   readonly captionConventions?: CaptionConventions;
+  /** Attribute defaults from the project's `.markspec.yaml`. */
+  readonly projectDefaults?: DefaultAttributeSources["project"];
   /** Upstream ids declared in `project.yaml`. */
   readonly declaredUpstreamIds?: readonly string[];
 }
@@ -60,6 +72,12 @@ const NO_RESERVATIONS: ReadonlySet<number> = new Set<number>();
 export class WorkspaceIndex {
   /** Per-file entry storage. Key is the file path. */
   private fileEntries = new Map<string, Entry[]>();
+
+  /** Document metadata from the last parse of each Markdown file. */
+  private fileDocuments = new Map<
+    string,
+    NonNullable<ParseFileResult["document"]>
+  >();
 
   /** Global lookup by display ID. Rebuilt on mutation. */
   private byDisplayId = new Map<DisplayId, Entry>();
@@ -86,6 +104,7 @@ export class WorkspaceIndex {
     // Entries set without a parse (corpus seeding) have no parse
     // diagnostics; parseAndUpdateFile sets them after this call.
     this.fileParseDiagnostics.delete(filePath);
+    this.fileDocuments.delete(filePath);
     // Remove old entries for this file from the global index.
     const oldEntries = this.fileEntries.get(filePath);
     if (oldEntries) {
@@ -130,6 +149,7 @@ export class WorkspaceIndex {
     const oldEntries = this.fileEntries.get(filePath);
     this.fileEntries.delete(filePath);
     this.fileParseDiagnostics.delete(filePath);
+    this.fileDocuments.delete(filePath);
     if (!oldEntries) return;
 
     // Incrementally remove deleted entries from the global index.
@@ -355,23 +375,23 @@ export class WorkspaceIndex {
   async parseOnly(
     filePath: string,
     content: string,
-  ): Promise<{ entries: Entry[]; diagnostics: readonly Diagnostic[] }> {
-    const result = await parseFile(content, { file: filePath });
-    return { entries: result.entries, diagnostics: result.diagnostics };
+  ): Promise<ParseFileResult> {
+    return await parseFile(content, { file: filePath });
   }
 
   /** Store the result of {@linkcode parseOnly} in the index (synchronous). */
   applyParsed(
     filePath: string,
-    result: { entries: Entry[]; diagnostics: readonly Diagnostic[] },
+    result: ParseFileResult,
   ): void {
     this.updateFile(filePath, result.entries);
     this.fileParseDiagnostics.set(filePath, result.diagnostics);
+    if (result.document) this.fileDocuments.set(filePath, result.document);
   }
 
   /**
    * Run cross-file validation on all indexed entries.
-   * Returns the full set of validation diagnostics.
+   * Returns the classified entries with defaults and the validation diagnostics.
    *
    * When `profile` is supplied, core-only MSL-R010 "unknown attribute"
    * warnings are suppressed for attributes the profile declares — matching
@@ -393,8 +413,8 @@ export class WorkspaceIndex {
    * typed attributes (MSL-A0xx), traceability (MSL-L006, MSL-T014 and the
    * other Stage 4 rules), Gherkin and locator checks, and the uxil family.
    * Without a profile, classification, typed attributes and traceability
-   * (Stages 2 to 4) do not run. The classified entries the pipeline returns
-   * are used for diagnostics only; the index keeps the parsed entries.
+   * (Stages 2 to 4) do not run. The index keeps the parsed entries for
+   * operations on authored text.
    *
    * @param profile - The project's effective profile, or `null`.
    * @param opts - `captionConventions` from `.markspec.yaml` (MSL-C072) and
@@ -405,18 +425,44 @@ export class WorkspaceIndex {
   validateAll(
     profile: EffectiveProfile | null = null,
     opts: ValidateAllOptions = {},
-  ): readonly Diagnostic[] {
+  ): { entries: readonly Entry[]; diagnostics: readonly Diagnostic[] } {
     const allEntries = this.getAllEntries();
+    const documents = new Map<string, ReturnType<typeof frontMatterDefaults>>();
+    for (const [file, document] of this.fileDocuments) {
+      const defaults = frontMatterDefaults(document.attributes);
+      if (defaults.size > 0) documents.set(file, defaults);
+    }
+    const validationScope = {
+      projectWide: true,
+      declaredUpstreamIds: opts.declaredUpstreamIds,
+    };
+    const trimmedEntries = profile
+      ? trimProfileTypedValues(allEntries, profileTypedKeys(profile))
+      : allEntries;
+    const effective = applyDefaultAttributes(trimmedEntries, profile, {
+      projectRoot: opts.projectRoot,
+      project: opts.projectDefaults,
+      documents,
+    }, validationScope);
     const result = runPipeline(
-      allEntries,
+      effective.entries,
       profile,
       opts.captionConventions ?? {},
-      {
-        projectWide: true,
-        declaredUpstreamIds: opts.declaredUpstreamIds ?? [],
-      },
+      { ...validationScope, disciplineDefaults: effective.disciplineDefaults },
     );
-    return applyCorpusPostPass(result.diagnostics, allEntries);
+    return {
+      entries: effective.disciplineDefaults.size > 0
+        ? classifyDisciplineDefaults(
+          result.entries,
+          effective.disciplineDefaults,
+          buildEffectiveDisciplineRegistry(profile),
+        )
+        : result.entries,
+      diagnostics: [
+        ...effective.diagnostics,
+        ...applyCorpusPostPass(result.diagnostics, allEntries),
+      ],
+    };
   }
 
   // -----------------------------------------------------------------------

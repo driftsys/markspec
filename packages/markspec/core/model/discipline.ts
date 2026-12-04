@@ -6,15 +6,12 @@
  * (`software`, `hardware`, `system`, plus profile-declared extensions).
  *
  * The {@linkcode CORE_DISCIPLINE_REGISTRY} maps the six core SW/HW
- * Component / Interface / Unit subtypes to their kind. Profiles will later
- * extend this registry with their own type → kind mappings (Slice 2; not in
- * this module — Slice 2 will introduce a merge function on top).
+ * Component, Interface and Unit subtypes to their kind. Profiles can
+ * extend this registry with their own type to kind mappings.
  *
- * Authors never type a kind name directly. Discipline is resolved by the
- * classifier (see `core/compiler/discipline_classifier.ts`) via four
- * channels in precedence order: override → freeze → type-based →
- * allocation-based → default `system`. This module supports channels 3
- * (type-based) and 4 (allocation-based); override and freeze are Slice 3.
+ * The classifier checks the authored override, the authored freeze, the
+ * entry type and the allocation in that order. If none yields a kind, it
+ * uses the inherited `Discipline` or `system`.
  */
 
 /**
@@ -69,3 +66,31 @@ export const CORE_DISCIPLINE_REGISTRY: DisciplineRegistry = new Map<
   ["SoftwareUnit", "software"],
   ["HardwareUnit", "hardware"],
 ]);
+
+/**
+ * Parse a `Discipline-frozen:` value. Accepts `<kind>` or `<kind> @
+ * <YYYY-MM-DD>` with optional whitespace around `@`. The date component,
+ * when present, must be calendar-valid (rejects `2026-02-30`, etc.).
+ *
+ * Returns `{ kind }` on success or `undefined` when the value doesn't
+ * match the grammar. The classifier and validators use this same grammar.
+ */
+export function parseFrozenValue(
+  value: string,
+): { readonly kind: string; readonly date?: string } | undefined {
+  const m = /^([a-z][a-z0-9-]*)(?:\s*@\s*(\d{4}-\d{2}-\d{2}))?\s*$/.exec(
+    value.trim(),
+  );
+  if (!m) return undefined;
+  const kind = m[1];
+  const date = m[2];
+  if (date !== undefined) {
+    // Calendar-validity round-trip: parsing and reformatting must yield
+    // the exact same string. Rejects 2026-02-30 / 2026-13-99 / 2026-00-15.
+    const d = new Date(`${date}T00:00:00Z`);
+    if (isNaN(d.getTime())) return undefined;
+    const round = d.toISOString().slice(0, 10);
+    if (round !== date) return undefined;
+  }
+  return date !== undefined ? { kind, date } : { kind };
+}

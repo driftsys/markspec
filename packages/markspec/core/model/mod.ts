@@ -57,6 +57,7 @@ export {
   CORE_DISCIPLINE_REGISTRY,
   CORE_KINDS,
   MIXED_DISCIPLINE,
+  parseFrozenValue,
 } from "./discipline.ts";
 export type { Discipline, DisciplineRegistry } from "./discipline.ts";
 
@@ -584,8 +585,10 @@ export interface Entry {
    */
   readonly criteria?: readonly Criterion[];
   /**
-   * Source-order raw attribute array. Used by the formatter for round-trip
-   * fidelity (preserving key casing, line order, and trailing backslashes).
+   * Authored trailer attributes in source order, followed by values appended
+   * by default resolution. The formatter uses the authored attributes for
+   * round-trip fidelity (preserving key casing, line order, and trailing
+   * backslashes).
    * For lookup-oriented access, use `typedAttributes` — the collated,
    * CSV-split Map view of the same data.
    */
@@ -688,12 +691,14 @@ export interface Entry {
    */
   readonly contentAfterTrailerLine?: number;
   /**
-   * 1-based file line of each element of {@linkcode Entry.rawAttributes},
-   * in the same order. Diagnostics about one trailer value point at its
-   * line. Optional: entries built without the parser leave it unset, and
-   * readers fall back to the entry location.
+   * 1-based file lines for the authored elements of
+   * {@linkcode Entry.rawAttributes}, in the same order. Diagnostics about one
+   * trailer value point at its line. Entries built without the parser may omit
+   * this field.
    */
   readonly attributeLines?: readonly number[];
+  /** Default values inherited by this entry and their sources. */
+  readonly inheritedAttributes?: readonly InheritedAttribute[];
   /** Whether this came from a Markdown file or a doc comment. */
   readonly source: EntrySource;
   /**
@@ -721,7 +726,7 @@ export interface Entry {
   readonly types?: TyplBlock;
   /**
    * Discipline kind resolved by the classifier per ADR-017 Invariant 1
-   * (channels 1–4 with default `system`).
+   * (channels 1–4 with an inherited discipline or `system` as fallback).
    *
    * **Always set on entries returned from `compile()` after Phase 4** —
    * external consumers reading the compiled output (reporter, serializer,
@@ -1031,6 +1036,26 @@ export const KNOWN_LINK_KINDS: readonly string[] = CORE_RELATIONS
   .filter((r) => r.linkKind)
   .map((r) => r.linkKind!);
 
+/** The declaration that supplied an inherited attribute value. */
+export interface InheritedSource {
+  /** Scope in which the default was declared. */
+  readonly kind: "profile" | "config" | "front-matter";
+  /** Project-relative path to the default declaration, when available. */
+  readonly file?: string;
+  /** Profile tier that supplied the default, when known. */
+  readonly profile?: string;
+}
+
+/** Effective attribute values contributed by one default declaration. */
+export interface InheritedAttribute {
+  /** Canonical attribute key. */
+  readonly key: string;
+  /** Values contributed by this source, in declaration order. */
+  readonly values: readonly string[];
+  /** Source of these values. */
+  readonly source: InheritedSource;
+}
+
 /** A directional link between two entries in the traceability graph. */
 export interface Link {
   readonly from: DisplayId;
@@ -1039,6 +1064,8 @@ export interface Link {
   readonly location: SourceLocation;
   /** How this link was produced. Absent means authored (default). */
   readonly origin?: "authored" | "generated";
+  /** Default declaration that supplied this link. */
+  readonly inherited?: InheritedSource;
   /** Normalized locator authored after the target (`A [Brake at 20 m]`).
    * Absent means the link addresses the whole target entry. */
   readonly locator?: string;
@@ -1073,6 +1100,10 @@ export interface DocumentAttributes {
   readonly "document-type"?: string;
   /** Classification tags (`tag-list`). */
   readonly labels?: readonly string[];
+  /** Entry attribute defaults as authored in front matter. */
+  readonly "default-attributes"?: Readonly<
+    Record<string, string | readonly string[]>
+  >;
   /** Retirement reason (free-text). Presence marks the document as retired. */
   readonly deprecated?: string;
   /** Cross-system identifier(s) (`external-id`). */

@@ -1,7 +1,7 @@
 /**
  * @module lsp/inlay_hint
  *
- * Pure helper for the LSP `textDocument/inlayHint` handler. Emits two
+ * Pure helper for the LSP `textDocument/inlayHint` handler. Emits three
  * kinds of hints per entry, positioned at the end of the title line:
  *
  *   - `: <type>` (`InlayHintKind.Type` = 1) — when the entry has no
@@ -14,7 +14,9 @@
  *     decides whether to render it (suppress when the dependents-codeLens
  *     is on, per `markspec.lsp.codeLens.dependents` setting in VS Code).
  *
- * Both hints render at end-of-title-line. The caller supplies a
+ *   - `Key: value (from source)` for each inherited attribute.
+ *
+ * All hints render at the end of the title line. The caller supplies a
  * `lineLength(line: number) => number` callback (1-based input) so the
  * helper stays decoupled from `@std/path` and the document text.
  *
@@ -24,7 +26,7 @@
  * Spec: `docs/spec/internal/markspec-lsp-feature-additions.md` §5.2.
  */
 
-import type { Entry } from "../core/mod.ts";
+import { type Entry, formatInheritedSource } from "../core/mod.ts";
 import { buildIncomingCount } from "./incoming_index.ts";
 
 /** LSP `InlayHintKind` numeric constants per spec 3.17. */
@@ -92,6 +94,15 @@ export function buildInlayHints(
         position,
         label: depCount === 1 ? "(1 dependent)" : `(${depCount} dependents)`,
         kind: InlayHintKindParameter,
+        paddingLeft: true,
+      });
+    }
+    for (const { key, values, source } of entry.inheritedAttributes ?? []) {
+      out.push({
+        position,
+        label: `${key}: ${values.join(", ")} (from ${
+          formatInheritedSource(source)
+        })`,
         paddingLeft: true,
       });
     }

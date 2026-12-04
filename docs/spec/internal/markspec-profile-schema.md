@@ -303,9 +303,12 @@ A type's effective attribute set is the **union** of:
    type.
 
 Each profile attribute declaration uses the ADR-008 §4 attribute schema (`name`,
-`type`, `required`, `cardinality`, `values`, `inverse`) unchanged. The
-default-cardinality inference (ADR-008 §4 "default cardinality" — singular types
-→ `0..1`, list types → `0..N`) is unchanged.
+`type`, `required`, `cardinality`, `values`, `inverse`) and accepts an optional
+`default` for
+[entry default resolution](../language/language.md#26-default-attributes). A
+type-level default takes precedence over a profile-level default for the same
+attribute. The default-cardinality inference (ADR-008 §4 "default cardinality" —
+singular types → `0..1`, list types → `0..N`) is unchanged.
 
 **Inherited attributes may be tightened, never relaxed** (§5 merge rule applied
 within a single profile across the `extends:` edge): a profile type may mark an

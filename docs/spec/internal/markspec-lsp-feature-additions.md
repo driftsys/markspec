@@ -309,13 +309,17 @@ vscode-authoring §10).
 
 For each entry, the server emits inline hints positioned after the title:
 
-| Hint             | Displayed                                                                                                |
-| ---------------- | -------------------------------------------------------------------------------------------------------- |
-| `: <type>`       | When the entry has no explicit `Type:` attribute and the parser resolved one from the display-ID prefix. |
-| `(N dependents)` | When N > 0 and the dependents code lens is disabled (avoids duplication).                                |
+| Hint                       | Displayed                                                                                                                     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `: <type>`                 | When the entry has no explicit `Type:` attribute and the parser resolved one from the display-ID prefix.                      |
+| `(N dependents)`           | When N > 0 and the dependents code lens is disabled (avoids duplication).                                                     |
+| `Key: value (from source)` | For each inherited attribute and its contributing default declaration. Lists show the contributed values separated by commas. |
 
 Hints are tooltip-clickable to drill into details. Same backing as code lens —
 no separate computation.
+
+Hover on a display ID also lists the resolved entry's inherited values with
+their sources.
 
 ### 5.3 `textDocument/documentLink`
 

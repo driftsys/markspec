@@ -7,7 +7,12 @@
  * and verifies hint emission for the two kinds defined by spec §5.2.
  */
 
-import { assert, assertEquals, assertExists } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertExists,
+  assertStringIncludes,
+} from "@std/assert";
 import { join, toFileUrl } from "@std/path";
 import { LspTestClient } from "./lsp_helpers.ts";
 
@@ -197,6 +202,115 @@ Deno.test("lsp inlayHint: isolated entry yields no hints", async () => {
     }) as InlayHint[];
 
     assertEquals(hints, []);
+  } finally {
+    await client.shutdown();
+  }
+});
+
+Deno.test("lsp defaults: hints and hover show inherited values and refresh on config change", async () => {
+  const md = `---
+labels: [document]
+---
+
+- [STK_AEB_0001] Requirement
+
+  The controller shall record each command.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`;
+  const config = (discipline: string) =>
+    `default-profile: false
+profiles: [./profile]
+default-attributes:
+  Discipline: ${discipline}
+`;
+  const client = await LspTestClient.create({
+    "project.yaml": "name: test-project\n",
+    ".markspec.yaml": config("software") + "  Unknown: ignored\n",
+    "profile/markspec.yaml": `id: "@test/defaults"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Status
+      type: text
+      default: draft
+`,
+    "reqs.md": md,
+  });
+  try {
+    await client.initialize();
+    await client.waitForNotification("markspec/indexed", 15000);
+    const uri = toFileUrl(join(client.workDir, "reqs.md")).href;
+    const configPath = join(client.workDir, ".markspec.yaml");
+    const configUri = toFileUrl(configPath).href;
+    assertEquals(client.latestDiagnosticsFor(configUri)?.map((d) => d.code), [
+      "MSL-A061",
+    ]);
+    const initialPublishes = client.publishCountFor(uri);
+    await client.notify("textDocument/didOpen", {
+      textDocument: { uri, languageId: "markdown", version: 1, text: md },
+    });
+    await client.waitUntil(
+      () =>
+        client.publishCountFor(uri) > initialPublishes &&
+        client.latestPublishIsCrossFile(uri),
+      "cross-file validation of the opened buffer",
+    );
+    const hints = async () =>
+      await client.request("textDocument/inlayHint", {
+        textDocument: { uri },
+        range: {
+          start: { line: 0, character: 0 },
+          end: { line: 7, character: 0 },
+        },
+      }) as InlayHint[];
+    const hover = async () =>
+      await client.request("textDocument/hover", {
+        textDocument: { uri },
+        position: { line: 4, character: 5 },
+      }) as { contents: { value: string } };
+
+    const labels = [
+      "Discipline: software (from .markspec.yaml)",
+      "Labels: document (from front matter)",
+      "Status: draft (from profile @test/defaults)",
+    ];
+    const initialHints = await hints();
+    const initialHover = (await hover()).contents.value;
+    for (const label of labels) {
+      const hint = initialHints.find((h) => h.label === label);
+      assertExists(hint, JSON.stringify(initialHints));
+      assertEquals(hint.position, {
+        line: 4,
+        character: md.split("\n")[4].length,
+      });
+      assertStringIncludes(initialHover, label);
+    }
+
+    const initialRefreshes =
+      client.receivedParams("workspace/inlayHint/refresh").length;
+    await Deno.writeTextFile(configPath, config("hardware"));
+    await client.notify("workspace/didChangeWatchedFiles", {
+      changes: [{ uri: configUri, type: 2 }],
+    });
+    await client.waitUntil(
+      () =>
+        client.latestDiagnosticsFor(configUri)?.length === 0 &&
+        client.receivedParams("workspace/inlayHint/refresh").length >
+          initialRefreshes,
+      "config diagnostic cleared and inlay hints refreshed",
+    );
+    const updated = (await hints()).map((hint) => hint.label);
+    assert(
+      updated.includes("Discipline: hardware (from .markspec.yaml)"),
+      JSON.stringify(updated),
+    );
+    assert(!updated.includes(labels[0]));
+    assertStringIncludes(
+      (await hover()).contents.value,
+      "Discipline: hardware (from .markspec.yaml)",
+    );
   } finally {
     await client.shutdown();
   }

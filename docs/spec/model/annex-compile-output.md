@@ -110,7 +110,7 @@ Each entry record appears as one JSON object — either as a line in
   "bodyTokens": [
     { "kind": "modal", "value": "shall", "line": 42, "column": 22 }
   ],
-  "derivedDiscipline": ["software"],
+  "derivedDiscipline": "software",
   "source": { "kind": "markdown" },
   "rawAttributes": [
     { "key": "Id", "value": "01HGW2Q8MNP3RSTVWXYZABCDEF" },
@@ -143,20 +143,21 @@ For an in-source entry (Rust `///`, Kotlin `/**`, etc.), `source` is the
 }
 ```
 
-| Field               | Type                          | Notes                                                                                                                                                                                                                                                                       |
-| ------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `displayId`         | string                        | Human-readable ID, e.g. `SRS_BRK_0107`                                                                                                                                                                                                                                      |
-| `id`                | string \| null                | ULID or URI; `null` if no `Id:` trailer                                                                                                                                                                                                                                     |
-| `shape`             | `"Authored"` \| `"Reference"` | Determined by `Id:` format                                                                                                                                                                                                                                                  |
-| `type`              | string \| null                | Resolved type name; `null` if unresolved                                                                                                                                                                                                                                    |
-| `title`             | string                        | Entry title text                                                                                                                                                                                                                                                            |
-| `body`              | string                        | Entry body text. An entry with a trailer block loses its trailing empty and whitespace-only lines but keeps spaces and tabs at the end of the last body line. An entry without a trailer block loses all trailing whitespace except a final U+FEFF or U+00A0, which is kept |
-| `bodyTokens`        | `BodyToken[]`                 | Flat token stream — modal verbs, EARS triggers, Gherkin keywords, `$Identifier` entity refs, inline code. ADR-016.                                                                                                                                                          |
-| `derivedDiscipline` | string[] \| undefined         | Disciplines reached by walking `Allocated-to` edges. ADR-017.                                                                                                                                                                                                               |
-| `source`            | `EntrySource`                 | Tagged union: `{kind:"markdown"}`, `{kind:"doc-comment", language, function, rule}` or `{kind:"feature-file", node}` (`node` is `feature`, `rule` or `scenario`). Pre-0.6.0 was a plain string.                                                                             |
-| `rawAttributes`     | `{key, value}[]`              | All trailer attributes in source order                                                                                                                                                                                                                                      |
-| `location`          | `{file, line, column}`        | Source file path, 1-based line and column                                                                                                                                                                                                                                   |
-| `properties`        | object                        | Observed facts (see Properties namespaces)                                                                                                                                                                                                                                  |
+| Field                 | Type                                 | Notes                                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `displayId`           | string                               | Human-readable ID, e.g. `SRS_BRK_0107`                                                                                                                                                                                                                                      |
+| `id`                  | string \| null                       | ULID or URI; `null` if no `Id:` trailer                                                                                                                                                                                                                                     |
+| `shape`               | `"Authored"` \| `"Reference"`        | Determined by `Id:` format                                                                                                                                                                                                                                                  |
+| `type`                | string \| null                       | Resolved type name; `null` if unresolved                                                                                                                                                                                                                                    |
+| `title`               | string                               | Entry title text                                                                                                                                                                                                                                                            |
+| `body`                | string                               | Entry body text. An entry with a trailer block loses its trailing empty and whitespace-only lines but keeps spaces and tabs at the end of the last body line. An entry without a trailer block loses all trailing whitespace except a final U+FEFF or U+00A0, which is kept |
+| `bodyTokens`          | `BodyToken[]`                        | Flat token stream — modal verbs, EARS triggers, Gherkin keywords, `$Identifier` entity refs, inline code. ADR-016.                                                                                                                                                          |
+| `derivedDiscipline`   | string                               | One discipline kind, or `mixed` for multiple allocation kinds. If no ADR-017 channel yields a kind, use the inherited `Discipline`, then `system`.                                                                                                                          |
+| `source`              | `EntrySource`                        | Tagged union: `{kind:"markdown"}`, `{kind:"doc-comment", language, function, rule}` or `{kind:"feature-file", node}` (`node` is `feature`, `rule` or `scenario`). Pre-0.6.0 was a plain string.                                                                             |
+| `rawAttributes`       | `{key, value}[]`                     | Authored trailer attributes in source order, followed by values appended by default resolution                                                                                                                                                                              |
+| `inheritedAttributes` | `{key, values, source}[]` (optional) | Values contributed by each default declaration. `values` is a list of strings                                                                                                                                                                                               |
+| `location`            | `{file, line, column}`               | Source file path, 1-based line and column                                                                                                                                                                                                                                   |
+| `properties`          | object                               | Observed facts (see Properties namespaces)                                                                                                                                                                                                                                  |
 
 ## Properties namespaces
 
@@ -181,12 +182,17 @@ or in the `edges` array in `compiled.json` (inline form).
 { "from": "SYS_BRK_0042", "to": "SRS_BRK_0107", "kind": "satisfied-by", "generated": true  }
 ```
 
-| Field       | Type    | Notes                                        |
-| ----------- | ------- | -------------------------------------------- |
-| `from`      | string  | Source display ID                            |
-| `to`        | string  | Target display ID                            |
-| `kind`      | string  | Relation name in lowercase-with-hyphens      |
-| `generated` | boolean | `true` for inverse edges written by MarkSpec |
+| Field       | Type                                 | Notes                                                             |
+| ----------- | ------------------------------------ | ----------------------------------------------------------------- |
+| `from`      | string                               | Source display ID                                                 |
+| `to`        | string                               | Target display ID                                                 |
+| `kind`      | string                               | Relation name in lowercase-with-hyphens                           |
+| `generated` | boolean                              | `true` for inverse edges written by MarkSpec                      |
+| `inherited` | `{kind, file?, profile?}` (optional) | `Link.inherited` names the source of an inherited allocation link |
+
+An inherited attribute's `source` uses the same shape. `kind` is `profile`,
+`config`, or `front-matter`. The optional `file` is a project-relative path. The
+optional `profile` identifies the supplying profile tier.
 
 The `kind` field uses lowercase-with-hyphens form (`satisfies`, not
 `Satisfies`). This matches the display ID convention used in `entries.idx`.

@@ -233,3 +233,54 @@ Deno.test("compileAcquiredTree: a changed non-relation attribute value changes t
   const json = JSON.parse(new TextDecoder().decode(a.compiledBytes));
   assertEquals(json.links, []);
 });
+
+Deno.test("compileAcquiredTree: default provenance is relative to the acquired tree", async () => {
+  const files = {
+    ...PROJECT,
+    "/dep/.markspec.yaml": `default-profile: false
+profiles: [./profile]
+default-attributes:
+  Labels: [project]
+`,
+    "/dep/profile/markspec.yaml": `id: "@test/dependency"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Status
+      type: text
+      default: draft
+`,
+  };
+  const first = await compileAcquiredTree("/dep", fixtureIO(files), "1.2.0");
+  if ("error" in first) throw new Error(first.error);
+  const compiled = JSON.parse(new TextDecoder().decode(first.compiledBytes));
+  assertEquals(compiled.entries.STK_ICD_0001.inheritedAttributes, [
+    {
+      key: "Status",
+      values: ["draft"],
+      source: {
+        kind: "profile",
+        profile: "@test/dependency",
+        file: "profile/markspec.yaml",
+      },
+    },
+    {
+      key: "Labels",
+      values: ["project"],
+      source: { kind: "config", file: ".markspec.yaml" },
+    },
+  ]);
+  const relocated = Object.fromEntries(
+    Object.entries(files).map((
+      [path, text],
+    ) => [path.replace("/dep/", "/other/"), text]),
+  );
+  const second = await compileAcquiredTree(
+    "/other",
+    fixtureIO(relocated),
+    "1.2.0",
+  );
+  if ("error" in second) throw new Error(second.error);
+  assertEquals(second.snapshot, first.snapshot);
+});

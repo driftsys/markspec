@@ -5,6 +5,7 @@
 - [Installation](installation.md)
 - [Quickstart](quickstart.md)
 - [Concepts](concepts.md)
+- [Configuration](configuration.md)
 
 # Authoring
 

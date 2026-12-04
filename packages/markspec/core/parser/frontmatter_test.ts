@@ -2,8 +2,13 @@
  * @module parser/frontmatter_test
  */
 
-import { assert, assertEquals, assertExists } from "@std/assert";
-import { extractFrontMatter } from "./frontmatter.ts";
+import {
+  assert,
+  assertEquals,
+  assertExists,
+  assertStringIncludes,
+} from "@std/assert";
+import { extractFrontMatter, frontMatterDefaults } from "./frontmatter.ts";
 
 Deno.test("extractFrontMatter: no front matter returns input unchanged", () => {
   const md = "# Title\n\nBody.\n";
@@ -32,6 +37,109 @@ deprecated: "Replaced by v2"
   assertEquals(result.attributes["document-type"], "requirements");
   assertEquals(result.attributes.deprecated, "Replaced by v2");
   assertEquals(result.markdown, "# Title\n");
+});
+
+Deno.test("extractFrontMatter: preserves scalar and list default attribute values", () => {
+  const result = extractFrontMatter(`---
+default-attributes:
+  Status: reviewed
+  Labels: [one, two]
+---
+
+# Title
+`);
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.attributes["default-attributes"], {
+    Status: "reviewed",
+    Labels: ["one", "two"],
+  });
+  assertEquals(result.markdown, "# Title\n");
+});
+
+Deno.test("extractFrontMatter: reports malformed default attributes at line 1", () => {
+  const file = "requirements.md";
+  for (
+    const value of [
+      "null",
+      "draft",
+      "[draft]",
+      "!!timestamp 2026-12-03",
+      "{Status: 42}",
+      "{Labels: [one, false]}",
+    ]
+  ) {
+    const result = extractFrontMatter(
+      `---\ndefault-attributes: ${value}\n---\n`,
+      { file },
+    );
+    assertEquals(result.attributes["default-attributes"], undefined, value);
+    assertStringIncludes(result.diagnostics[0].message, "must be a mapping");
+    assertEquals(
+      result.diagnostics.map(({ code, severity, location }) => ({
+        code,
+        severity,
+        location,
+      })),
+      [{
+        code: "MSL-D001",
+        severity: "error",
+        location: { file, line: 1, column: 1 },
+      }],
+      value,
+    );
+  }
+});
+
+Deno.test("extractFrontMatter: reports both label sources as a conflict at line 1", () => {
+  const file = "requirements.md";
+  const result = extractFrontMatter(
+    `---
+default-attributes:
+  Labels: []
+  Status: reviewed
+labels: [one]
+---
+`,
+    { file },
+  );
+  assertEquals(
+    result.diagnostics.map(({ code, severity, location }) => ({
+      code,
+      severity,
+      location,
+    })),
+    [{
+      code: "MSL-A065",
+      severity: "error",
+      location: { file, line: 1, column: 1 },
+    }],
+  );
+  assertEquals(
+    frontMatterDefaults(result.attributes),
+    new Map([["Status", "reviewed"]]),
+  );
+});
+
+Deno.test("frontMatterDefaults: preserves default shapes and folds in document labels", () => {
+  for (
+    const labels of [
+      "labels: [one, two]\ndefault-attributes:",
+      "default-attributes:\n  Labels: [one, two]",
+    ]
+  ) {
+    const { attributes, diagnostics } = extractFrontMatter(
+      `---\n${labels}\n  Status: reviewed\n---\n`,
+    );
+    assertEquals(diagnostics, []);
+    assertEquals(
+      frontMatterDefaults(attributes),
+      new Map<string, string | readonly string[]>([["Status", "reviewed"], [
+        "Labels",
+        ["one", "two"],
+      ]]),
+    );
+  }
+  assertEquals(frontMatterDefaults({}), new Map());
 });
 
 Deno.test("extractFrontMatter: preserves metadata map verbatim", () => {
@@ -193,4 +301,26 @@ status: draft
   assertEquals(d002.severity, "warning");
   assert(d002.message.includes("status"));
   assert(d002.message.includes("Labels: DRAFT"));
+});
+
+Deno.test("extractFrontMatter: rejects labels that are not strings", () => {
+  for (const labels of ["42", "[valid, false]", "{key: value}"]) {
+    const result = extractFrontMatter(
+      `---\nlabels: ${labels}\n---\n\nBody.\n`,
+      { file: "req.md" },
+    );
+    assertEquals(
+      result.diagnostics.map(({ code, severity, location }) => ({
+        code,
+        severity,
+        location,
+      })),
+      [{
+        code: "MSL-D001",
+        severity: "error",
+        location: { file: "req.md", line: 1, column: 1 },
+      }],
+    );
+    assertEquals(frontMatterDefaults(result.attributes), new Map());
+  }
 });

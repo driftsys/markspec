@@ -39,7 +39,8 @@ export const doctorCmd = new Command()
     // helper happens to surface (none, for an empty path list). When a
     // future iteration adds project-wide discovery, the second value
     // becomes meaningful for real-world projects.
-    const { result, chain } = await compileProject([]);
+    // No project files are compiled here, so target resolution is partial.
+    const { result, chain } = await compileProject([], { projectWide: false });
     // requireProjectConfig is invoked twice (once via compileProject,
     // once here) so doctor can report `config.name` + `projectRoot`
     // without refactoring the shared helper's return shape. Both reads

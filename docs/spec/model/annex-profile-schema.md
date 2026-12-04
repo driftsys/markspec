@@ -221,10 +221,33 @@ profile:
 | `required`    | No       | Boolean; `true` makes the attribute mandatory (default `false`)              |
 | `cardinality` | No       | `"lower..upper"`, e.g. `"0..1"`, `"1..1"`, `"1..N"`. Defaults per value type |
 | `values`      | enum     | Required for `type: enum`; the closed value list (see grouping note)         |
+| `default`     | No       | Entry default as a string, or a list of strings for a multi-value attribute. |
 | `inverse`     | No       | Only for `id` / `id-list`: `{name, category}` — the generated reverse edge   |
 | `description` | No       | Human-readable purpose                                                       |
 
 Any unrecognised attribute key is a `PROFILE-LOAD-003` error.
+
+### Attribute defaults
+
+Declare `default:` on a profile-level or type-level attribute. A scalar is
+required when the attribute's maximum cardinality is one or less. The profile
+loader checks the default against the declaration's type, allowed values and
+maximum cardinality. A default that fails these checks is a
+`PROFILE-DEFAULT-001` error.
+
+During merge, a child tier's default replaces a parent's default for the same
+declaration. If the child omits the key, the parent's default is retained. The
+merge checks retained defaults against the merged declarations, so tightening an
+enum or its cardinality can invalidate an inherited default. The merge reports
+forbidden defaults and defaults invalidated by a merge as `PROFILE-DEFAULT-001`
+errors. It reports `MSL-A063` at the declaring tier if a `Labels` default names
+a label absent from the merged label vocabulary, when that vocabulary contains
+labels. The resolver skips that label default.
+
+For an entry, an applicable type-level default takes precedence over the
+profile-level default for the same key. See the language specification's
+[default attributes](../language/language.md#26-default-attributes) for entry
+resolution and the list of forbidden defaults.
 
 ### Value types (`type:`)
 
@@ -540,6 +563,7 @@ markspec profile publish --dir ./my-profile
 
 - YAML / schema errors (`PROFILE-LOAD-002`, `PROFILE-LOAD-003`, the
   `PROFILE-TYPE-*` and `PROFILE-DISCIPLINE-*` families, …)
+- Attribute defaults that fail their declaration checks (`PROFILE-DEFAULT-001`)
 - `markspec-schema` mismatch (`PROFILE-SCHEMA-001`) or absence
   (`PROFILE-SCHEMA-002`)
 - Missing `description` (`PROFILE-PUB-001`) and `license` (`PROFILE-PUB-002`) as
@@ -551,6 +575,11 @@ tag) or npm (`npm publish` with `markspec.yaml` at the package root and a
 `package.json` whose `files` includes it). See
 [Authoring and publishing a profile](../../guide/profiles.md#authoring-and-publishing-a-profile)
 in the guide for the end-to-end workflow.
+
+To check the effective profile, activate the profile in a project and run
+`markspec check`. It prints `PROFILE-DEFAULT-001` for invalid profile defaults
+detected during loading or merging, and `MSL-A063` for default labels absent
+from a non-empty merged label vocabulary.
 
 ## B.15 Delivered documents (`profile.delivers`)
 

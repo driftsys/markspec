@@ -62,6 +62,10 @@ export interface AttrDecl {
   readonly required: boolean;
   readonly cardinality: Cardinality; // inferred from type if unspecified
   readonly values?: readonly string[]; // required when type === "enum"
+  /** Default values supplied by this declaration. */
+  readonly default?: readonly string[];
+  /** Tier that supplied a default inherited through a declaration override. */
+  readonly defaultOrigin?: ProfileId;
   readonly inverse?: InverseDecl; // only valid when type is "id" or "id-list"
   readonly description?: string;
 }
@@ -408,6 +412,8 @@ export interface EffectiveTypeDef {
  * per-rule provenance so a diagnostic can blame the right tier.
  */
 export interface EffectiveProfile {
+  /** Manifest paths indexed by the origin identifiers used in this profile. */
+  readonly sourcePaths?: ReadonlyMap<ProfileId, string>;
   readonly attributes: ProvenancedMap<AttrDecl>;
   readonly labels: ProvenancedMap<LabelConcern>;
   readonly conventions: ProvenancedMap<ProfileConvention>;

@@ -23,11 +23,18 @@ import type {
   DisciplineRegistry,
   DisplayId,
   Entry,
+  InheritedAttribute,
 } from "../model/mod.ts";
-import { CORE_KINDS, makeDisplayId, MIXED_DISCIPLINE } from "../model/mod.ts";
+import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
 import {
-  classifyDerivationOnly,
+  CORE_KINDS,
+  MIXED_DISCIPLINE,
   parseFrozenValue,
+  URI_SCHEME_RE,
+} from "../model/mod.ts";
+import {
+  allocationTarget,
+  classifyDerivationOnly,
 } from "../compiler/discipline_classifier.ts";
 
 /**
@@ -85,6 +92,7 @@ function channel4Kind(
   entry: Entry,
   entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
   registry: DisciplineRegistry,
+  inheritedTargets?: ReadonlyMap<string, Entry>,
 ): string | undefined {
   const seen = new Set<string>();
   for (const attr of entry.rawAttributes) {
@@ -92,7 +100,11 @@ function channel4Kind(
     for (const raw of attr.value.split(",")) {
       const token = raw.trim();
       if (token.length === 0) continue;
-      const target = entriesByDisplayId.get(makeDisplayId(token));
+      const target = allocationTarget(
+        token,
+        entriesByDisplayId,
+        inheritedTargets,
+      );
       if (!target) continue;
       const targetType = target.type ??
         target.rawAttributes.find((a) => a.key === "Type")?.value.trim();
@@ -108,28 +120,36 @@ function channel4Kind(
 
 /**
  * Validate the `Discipline:` and `Discipline-frozen:` attributes across
- * every entry. Pure function: takes the entries, a lookup map (used by
- * later tasks for channel-4 derivation), and the effective registry.
+ * every entry using the allocation target lookup and effective registry.
  *
  * @param entries Emittable entries to walk — the caller passes the #771
  *   partition (upstream entries are exempt emitters, ADR-031 §4.7).
- * @param entriesByDisplayId Lookup map for channel-4 derivation, built from
- *   the FULL entry set (upstream included) so Allocated-to targets in
- *   upstream entries still resolve. Tasks 5–8 will use this; Task 4
- *   ignores it but keeps the parameter to fix the signature now.
+ * @param entriesByDisplayId Allocation targets, including upstream entries.
  * @param registry Effective discipline registry from Slice 2's
  *   `buildEffectiveDisciplineRegistry()`, or `CORE_DISCIPLINE_REGISTRY` in
  *   core-only mode.
+ * @param projectWide Whether the lookup covers the whole project. A partial
+ *   lookup may omit the target needed to check an inherited allocation.
+ * @param disciplineDefaults Validated fallback candidates at entry locations.
+ * @param entriesById ULID index for resolving inherited allocations.
  */
 export function validateDiscipline(
   entries: readonly Entry[],
   entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
   registry: DisciplineRegistry,
+  projectWide = true,
+  disciplineDefaults?: ReadonlyMap<string, InheritedAttribute>,
+  entriesById?: ReadonlyMap<string, Entry>,
 ): Diagnostic[] {
   const out: Diagnostic[] = [];
   const knownKinds = effectiveKindSet(registry);
 
   for (const entry of entries) {
+    const allocation = entry.inheritedAttributes?.find(({ key }) =>
+      key === "Allocated-to"
+    );
+    const inheritedTargets = allocation ? entriesById : undefined;
+    // Channel 1 reads authored trailers. A fallback cannot produce an override conflict.
     const override = singleAttrValue(entry, "Discipline");
     if (override !== undefined && !knownKinds.has(override)) {
       out.push({
@@ -183,7 +203,12 @@ export function validateDiscipline(
           location: entry.location,
         });
       }
-      const c4 = channel4Kind(entry, entriesByDisplayId, registry);
+      const c4 = channel4Kind(
+        entry,
+        entriesByDisplayId,
+        registry,
+        inheritedTargets,
+      );
       if (c4 !== undefined && c4 !== override) {
         out.push({
           code: "MSL-T029",
@@ -206,8 +231,16 @@ export function validateDiscipline(
           entry,
           entriesByDisplayId,
           registry,
+          disciplineDefaultForEntry(entry, disciplineDefaults)?.values[0],
+          inheritedTargets,
         );
-        if (current !== parsedF.kind) {
+        const incompleteAllocation = !projectWide &&
+          channel3Kind(entry, registry) === undefined &&
+          allocation?.values.some((value) =>
+            !URI_SCHEME_RE.test(value) &&
+            !allocationTarget(value, entriesByDisplayId, inheritedTargets)
+          );
+        if (current !== parsedF.kind && !incompleteAllocation) {
           out.push({
             code: "MSL-T030",
             severity: "warning",

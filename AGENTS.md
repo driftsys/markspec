@@ -67,6 +67,7 @@ markspec/
 │       │   │                            B060, B061)
 │       │   │   ├── procedure.ts     ←   MSL-B063 procedure steps with no result
 │       │   │   └── block_role.ts    ←   MSL-B064-B068 block-role checks
+│       │   ├── defaults/            ← validate and resolve authored entry defaults
 │       │   ├── compiler/            ← glob → parsed entries → resolved graph →
 │       │   │   └── mod.ts             compiled JSON
 │       │   └── reporter/            ← compiled JSON → output formats (json, csv,
@@ -244,12 +245,18 @@ parser
   ↑         ↑
 formatter   validator
                ↑
+            defaults
+               ↑
             compiler
                ↑
             reporter
 ```
 
-No cycles. Each module is independently testable with fixtures.
+The defaults module uses validator helpers. Profile loading and validation share
+default declaration helpers in `core/model/` and value validators in
+`core/util/`. Profile loading does not depend on `core/validator/`. The compiler
+resolves defaults before passing the effective entries to the validation
+pipeline. No cycles. Each module is independently testable with fixtures.
 
 **WASM migration path.** `parser/` and `formatter/` are the primary candidates
 for future Rust/WASM migration. The TypeScript API in `core/mod.ts` stays
@@ -626,6 +633,8 @@ docs/
   entries (`# [ID] Title` header comments, `core/parser/feature_file.ts`,
   `EntrySource` `feature-file`, type step 6a, `fmt` stamps `# Id:`, MSL-B069);
   amends ADR-015/016/037
+- `adr-039-default-attributes.md` — project, document, and profile defaults,
+  allocation applicability, discipline fallback, and provenance
 - `overview.md` — narrative architecture tour
 
 See [docs/architecture/overview.md](docs/architecture/overview.md) for a reading

@@ -1188,3 +1188,29 @@ Deno.test("createWalkScopeCache: reloads a scope only when a config file changes
   await scopes(root);
   assertEquals(loads, 4);
 });
+
+Deno.test("getCompiled: a changed project default refreshes effective entries", async () => {
+  const markspecYaml = join(PROJ, ".markspec.yaml");
+  const config = (discipline: string) =>
+    `default-profile: false\nprofiles: []\ndefault-attributes:\n  Discipline: ${discipline}\n`;
+  const { env, bumpMtime } = makeEnv({
+    [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+    [markspecYaml]: { content: config("software"), mtime: 1 },
+    [REQ_MD_PATH]: { content: REQ_DOC, mtime: 1 },
+  });
+  const project = await createProject(env);
+  const before = await project.getCompiled();
+  assertEquals([...before.entries.values()].map((e) => e.derivedDiscipline), [
+    "software",
+  ]);
+
+  bumpMtime(markspecYaml, config("hardware"), 2);
+  const after = await project.getCompiled();
+  assertEquals([...after.entries.values()].map((e) => e.inheritedAttributes), [[
+    {
+      key: "Discipline",
+      values: ["hardware"],
+      source: { kind: "config", file: ".markspec.yaml" },
+    },
+  ]]);
+});

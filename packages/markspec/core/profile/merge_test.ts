@@ -115,6 +115,60 @@ profile:
   assertEquals(req.value.attributes.get("Rationale")?.origin, "@acme/single");
 });
 
+Deno.test("mergeChain: child defaults replace parent defaults and omitted defaults inherit", () => {
+  const chain = multiTierChain([
+    `
+id: "@acme/base"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [draft, reviewed]
+      default: draft
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Labels
+          type: tag-list
+          default: [base]
+`,
+    `
+id: "@acme/child"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [reviewed]
+      default: reviewed
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Labels
+          type: tag-list
+          cardinality: 0..2
+`,
+  ]);
+  const { diagnostics, effective } = mergeChain(chain);
+  assertEquals(diagnostics, []);
+  assertEquals(effective?.attributes.get("Status")?.value.default, [
+    "reviewed",
+  ]);
+  assertEquals(
+    effective?.types.get("requirement")?.value.attributes.get("Labels")?.value
+      .default,
+    ["base"],
+  );
+  assertEquals(
+    effective?.types.get("requirement")?.value.attributes.get("Labels")?.value
+      .defaultOrigin,
+    "@acme/base",
+  );
+});
+
 /**
  * Build a multi-tier chain from an ordered list of YAMLs (root → leaf).
  */
@@ -1663,4 +1717,169 @@ profile:
     ["1.0.0", "sync/shared.yaml"],
     ["2.0.0", "sync/child.yaml"],
   ]);
+});
+
+Deno.test("mergeChain: rejects a profile default removed by a child enum restriction", () => {
+  const chain = multiTierChain([
+    `
+id: "@acme/base"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [draft, reviewed]
+      default: draft
+`,
+    `
+id: "@acme/child"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [reviewed]
+`,
+  ]);
+  const result = mergeChain(chain);
+  assertEquals(result.effective, null);
+  assertEquals(result.diagnostics.map((d) => d.code), ["PROFILE-DEFAULT-001"]);
+});
+
+Deno.test("mergeChain: rejects a type default exceeding a child cardinality restriction", () => {
+  const chain = multiTierChain([
+    `
+id: "@acme/base"
+version: 1.0.0
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Labels
+          type: tag-list
+          default: [a, b]
+`,
+    `
+id: "@acme/child"
+version: 1.0.0
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Labels
+          type: tag-list
+          cardinality: 0..1
+`,
+  ]);
+  const result = mergeChain(chain);
+  assertEquals(result.effective, null);
+  assertEquals(result.diagnostics.map((d) => d.code), ["PROFILE-DEFAULT-001"]);
+});
+
+Deno.test("mergeChain: checks a profile default inherited by a narrower type declaration", () => {
+  const chain = multiTierChain([
+    `
+id: "@acme/base"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Status
+      type: enum
+      values: [draft, reviewed]
+      default: draft
+`,
+    `
+id: "@acme/child"
+version: 1.0.0
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Status
+          type: enum
+          values: [reviewed]
+`,
+  ]);
+  const result = mergeChain(chain);
+  assertEquals(result.effective, null);
+  assertEquals(result.diagnostics.map((d) => d.code), ["PROFILE-DEFAULT-001"]);
+});
+
+Deno.test("mergeChain: rejects each forbidden default at its declaring tier", () => {
+  for (
+    const key of [
+      "Id",
+      "Type",
+      "Discipline-frozen",
+      "Verified-by",
+      "Satisfies",
+      "Verifies",
+      "Caused-by",
+      "Tracks",
+      "Tracked-by",
+    ]
+  ) {
+    const chain = multiTierChain([
+      `
+id: "@acme/base"
+version: 1.0.0
+profile:
+  attributes:
+    - name: ${key}
+      type: text
+      default: hardware
+`,
+      `
+id: "@acme/child"
+version: 1.0.0
+profile:
+  attributes:
+    - name: Related-items
+      type: id-list
+      inverse: {name: Tracked-by, category: related}
+  types:
+    requirement:
+      extends: Requirement
+      traceability:
+        Tracks: {target: [requirement]}
+`,
+    ]);
+    const { effective, diagnostics } = mergeChain(chain);
+    assertEquals(effective, null, key);
+    assertEquals(
+      diagnostics.map(({ code, severity, location }) => ({
+        code,
+        severity,
+        location,
+      })),
+      [{
+        code: "PROFILE-DEFAULT-001",
+        severity: "error",
+        location: { file: "/fixture/t0/markspec.yaml", line: 1, column: 1 },
+      }],
+      key,
+    );
+  }
+});
+
+Deno.test("mergeChain: rejects a trace default declared on a type", () => {
+  const { effective, diagnostics } = mergeChain(singleTierChain(`
+id: "@acme/base"
+version: 1.0.0
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      attributes:
+        - name: Tracks
+          type: id-list
+          default: REQ-0001
+      traceability:
+        Tracks: {target: [requirement]}
+`));
+  assertEquals(effective, null);
+  assertEquals(diagnostics.map((d) => d.code), ["PROFILE-DEFAULT-001"]);
 });

@@ -168,14 +168,14 @@ collides.
 
 ### .markspec.yaml
 
-`.markspec.yaml` carries markspec's own tool configuration: profile binding
-(covered in the [Profile guide](profiles.md)) plus two file-discovery /
-rendering settings that used to live in `project.yaml`:
+`.markspec.yaml` carries profile binding, file discovery, caption conventions,
+and entry defaults. See the [Profile guide](profiles.md) for profile binding.
 
 | Field                 | Type                      | Default | Description                                                                                                                                                      |
 | --------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `exclude`             | string[]                  | `[]`    | Gitignore-syntax patterns excluded from project-wide file discovery (bare `check`/`lint`/`fmt`), anchored at the project root. Applied after `.gitignore` rules. |
 | `caption-conventions` | map<string, above\|below> | `{}`    | Per-keyword caption-position convention (`Figure`, `Table`, `Listing`, `Feature`, `Equation`, `List`) enforced by `MSL-C072`.                                    |
+| `default-attributes`  | map                       | `{}`    | Maps entry attribute keys to strings or lists of strings for project-wide defaults. See [Configuration](configuration.md).                                       |
 
 Each `exclude:` pattern must be a non-empty string. Editor validation and
 autocomplete use the
@@ -770,6 +770,13 @@ for an entry injected from a profile's delivered corpus (ADR-030) or a locked
 `references:` upstream (see
 [Upstream entries resolve in the graph](#upstream-entries-resolve-in-the-graph)).
 All three formats (`md`, `json`, `csv`) include it.
+
+The traceability matrix has `Satisfies` and `Satisfied-by` columns followed by
+an `Allocated-to` column for outgoing allocations. In JSON, the field is
+`allocatedTo`. Each authored allocation is shown as its target ID. An inherited
+allocation appears as `<target> (inherited from <source>)`, where the source is
+`.markspec.yaml`, the project-relative path to the document with the default, or
+`profile <id>`. Entries without allocations have an empty cell or JSON string.
 
 The coverage report treats a `references:` upstream entry as a traceability leaf
 — it never appears in the orphan/unsatisfied gap lists, since a citation isn't

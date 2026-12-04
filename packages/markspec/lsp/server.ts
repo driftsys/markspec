@@ -1301,7 +1301,7 @@ connection.onHover((params) => {
     isFeatureFile(filePath),
   );
   if (!id) return null;
-  const entry = ctx.index.getEntryByDisplayId(makeDisplayId(id));
+  const entry = ctx.getEffectiveEntry(makeDisplayId(id));
   if (!entry) return null;
 
   return {
@@ -1746,7 +1746,7 @@ connection.onCodeLens((params) => {
 });
 
 // ---------------------------------------------------------------------------
-// Inlay hints — ": <type>" and "(N dependents)" per entry (spec §5.2)
+// Inlay hints for type, dependent count, and inherited attributes
 // ---------------------------------------------------------------------------
 
 connection.languages.inlayHint.on((params) => {
@@ -1757,7 +1757,7 @@ connection.languages.inlayHint.on((params) => {
   if (!isMarkspecFile(filePath)) return [];
   const document = documents.get(params.textDocument.uri);
   if (!document) return [];
-  const entries = ctx.index.getEntriesForFile(filePath);
+  const entries = ctx.getEffectiveEntriesForFile(filePath);
   const allEntries = ctx.index.getAllEntries();
   const lines = document.getText().split("\n");
   const lineLength = (line: number): number => lines[line - 1]?.length ?? 0;

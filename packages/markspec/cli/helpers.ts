@@ -374,6 +374,8 @@ export async function compileProject(
   paths: string[],
   opts: {
     withContributors?: boolean;
+    /** Skip entry defaults when compiling for ID allocation. */
+    applyDefaults?: boolean;
     /**
      * The project root to compile against. Omitted: the `project.yaml`
      * found from the current directory, which must exist. A string: that
@@ -410,6 +412,7 @@ export async function compileProject(
     deriveUpstreamId,
     loadProjectUpstreams,
     loadToolConfig,
+    MARKSPEC_YAML_FILENAME,
     parseLockfile,
   } = await import("../core/mod.ts");
   const corpus = await loadProjectCorpus(chain);
@@ -447,9 +450,9 @@ export async function compileProject(
   // Validator inputs, loaded the way bare `check` loads them. A malformed
   // `.markspec.yaml` yields the default tool config here (caption
   // conventions inactive); `check` is the command that reports it.
-  const captionConventions = projectRoot !== undefined
-    ? (await loadToolConfig(projectRoot, readFile)).config.captionConventions
-    : {};
+  const toolConfig = projectRoot !== undefined
+    ? (await loadToolConfig(projectRoot, readFile)).config
+    : undefined;
   const declaredUpstreamIds = [
     ...configResult.config.dependencies,
     ...configResult.config.references,
@@ -459,7 +462,19 @@ export async function compileProject(
 
   const withContributors = opts.withContributors ?? false;
   const result = await compile(files, {
-    captionConventions,
+    captionConventions: toolConfig?.captionConventions,
+    defaults: opts.applyDefaults === false
+      ? false
+      : toolConfig && projectRoot !== undefined
+      ? {
+        projectRoot,
+        sourceDirectory: Deno.cwd(),
+        project: {
+          file: join(projectRoot, MARKSPEC_YAML_FILENAME),
+          values: toolConfig.defaultAttributes,
+        },
+      }
+      : undefined,
     declaredUpstreamIds,
     projectWide: opts.projectWide,
     readFile: (p) => Deno.readTextFile(p),

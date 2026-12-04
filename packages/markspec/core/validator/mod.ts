@@ -24,7 +24,7 @@ import {
   URI_SCHEME_RE,
 } from "../model/mod.ts";
 import { CORE_TRAILER_ATTRIBUTE_NAMES } from "../model/attribute_names.ts";
-import { HTTP_URL_RE } from "./value_types.ts";
+import { HTTP_URL_RE } from "../util/value_types.ts";
 import { splitTraceValues } from "../refs/split.ts";
 import { findIdLikeLine } from "../parser/attributes.ts";
 import { validateTypl } from "../typl/mod.ts";
@@ -606,8 +606,8 @@ export {
 export { effectiveScope, validateAttributesForEntry } from "./attributes.ts";
 export type { EffectiveAttrScope } from "./attributes.ts";
 
-export { validateValue } from "./value_types.ts";
-export type { ValueValidator } from "./value_types.ts";
+export { validateValue } from "../util/value_types.ts";
+export type { ValueValidator } from "../util/value_types.ts";
 
 export { normalizeListValues } from "./normalize.ts";
 

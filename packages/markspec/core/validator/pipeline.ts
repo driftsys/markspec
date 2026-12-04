@@ -16,12 +16,10 @@ import type {
   Diagnostic,
   EffectiveProfile,
   Entry,
+  InheritedAttribute,
 } from "../model/mod.ts";
-import {
-  CORE_DISCIPLINE_REGISTRY,
-  emittableEntries,
-  makeDisplayId,
-} from "../model/mod.ts";
+import { CORE_DISCIPLINE_REGISTRY, emittableEntries } from "../model/mod.ts";
+import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
 import { validate } from "./mod.ts";
 import {
   classifyEntriesStage,
@@ -39,6 +37,7 @@ import { normalizeListValues } from "./normalize.ts";
 import { validateTraceabilityForEntry } from "./traceability.ts";
 import { validateFeatureAc } from "./feature_ac.ts";
 import { validateCaptionConvention } from "./caption_convention.ts";
+import { entriesByUlid } from "../compiler/discipline_classifier.ts";
 import { validateDiscipline } from "./discipline.ts";
 import { buildEffectiveDisciplineRegistry } from "../profile/discipline_registry.ts";
 import { validateUxilFamily } from "./uxil_family.ts";
@@ -93,6 +92,8 @@ export interface PipelineOptions {
    * Scope-gated identically to `MSL-L006` (see `projectWide` above).
    */
   readonly declaredUpstreamIds?: readonly string[];
+  /** Validated Discipline defaults keyed by source position. */
+  readonly disciplineDefaults?: ReadonlyMap<string, InheritedAttribute>;
 }
 
 /**
@@ -104,6 +105,8 @@ export interface PipelineOptions {
  *
  * When `profile` is `null`, entries pass through unchanged (no `type`
  * assignments).
+ *
+ * Pass entries with any inherited attributes already resolved.
  *
  * @param captionConventions - Optional project-configured caption-position
  *   conventions (from `.markspec.yaml` `caption-conventions:`, via
@@ -120,7 +123,7 @@ export function runPipeline(
   opts: PipelineOptions = {},
 ): PipelineResult {
   const diagnostics: Diagnostic[] = [];
-
+  const projectWide = opts.projectWide !== false;
   // Partition per orchestrator (#771): emit loops here iterate
   // `emittable` / `finalEmittable`; resolution maps build from the full
   // lists so upstream entries stay live link targets (ADR-031 §4.7).
@@ -164,20 +167,6 @@ export function runPipeline(
   // partition.
   diagnostics.push(...validateTraceTargetTypes(emittable, entries));
 
-  // Stage 1.7 — discipline attribute validation (ADR-017 Slice 3).
-  // Runs in both core-only and profile modes. In core-only mode the
-  // registry is CORE_DISCIPLINE_REGISTRY (kinds: system/software/hardware
-  // only) so T025/T027 only accept core kinds.
-  const disciplineRegistry = profile !== null
-    ? buildEffectiveDisciplineRegistry(profile)
-    : CORE_DISCIPLINE_REGISTRY;
-  const entriesByDisplayId = new Map(
-    entries.map((e) => [makeDisplayId(e.displayId), e] as const),
-  );
-  diagnostics.push(
-    ...validateDiscipline(emittable, entriesByDisplayId, disciplineRegistry),
-  );
-
   // Stage 2 — classification (only when a profile is loaded).
   // classifyEntriesStage handles upstream itself (pass-through, never
   // re-classified) — it is a transform, not an emit loop; see types.ts.
@@ -187,6 +176,25 @@ export function runPipeline(
     finalEntries = stage2.entries;
     diagnostics.push(...stage2.diagnostics);
   }
+
+  // Stage 2.3 — discipline validation uses classified types. Keep ULIDs
+  // separate so a default never changes how an authored allocation resolves.
+  const disciplineRegistry = profile !== null
+    ? buildEffectiveDisciplineRegistry(profile)
+    : CORE_DISCIPLINE_REGISTRY;
+  const classifiedEmittable = emittableEntries(finalEntries);
+  diagnostics.push(...validateDiscipline(
+    classifiedEmittable,
+    new Map(finalEntries.map((entry) => [entry.displayId, entry])),
+    disciplineRegistry,
+    projectWide,
+    opts.disciplineDefaults,
+    classifiedEmittable.some((entry) =>
+        entry.inheritedAttributes?.some(({ key }) => key === "Allocated-to")
+      )
+      ? entriesByUlid(finalEntries)
+      : undefined,
+  ));
 
   // Stage 2.4 — late-stage inference warnings (MSL-T021 for steps 5/6)
   // and per-type attribute compatibility (MSL-T022 / MSL-T024). Both run
@@ -198,7 +206,7 @@ export function runPipeline(
   // undefined, so this stage produces the same diagnostics regardless of
   // mode. Partitions inline: `finalEmittable` below is derived from the
   // post-normalization generation, which does not exist yet at this point.
-  for (const entry of emittableEntries(finalEntries)) {
+  for (const entry of classifiedEmittable) {
     diagnostics.push(...inferTypeFromLateStageChain(entry));
     diagnostics.push(...validatePerTypeAttributes(entry, profile ?? undefined));
   }
@@ -221,7 +229,11 @@ export function runPipeline(
   // maps below.
   if (profile !== null) {
     for (const entry of finalEmittable) {
-      const stage3 = validateAttributesForEntry(entry, profile);
+      const stage3 = validateAttributesForEntry(
+        entry,
+        profile,
+        disciplineDefaultForEntry(entry, opts.disciplineDefaults) !== undefined,
+      );
       diagnostics.push(...stage3);
     }
   }
@@ -231,7 +243,6 @@ export function runPipeline(
   // resolve in either form (issue #593). Upstream entries MUST stay in both
   // indexes — a project entry's link targeting an upstream entry must still
   // resolve (design §4.7) — so this map-building loop is never filtered.
-  const projectWide = opts.projectWide !== false;
   if (profile !== null) {
     const graph = new Map<string, Entry>();
     const byDisplayId = new Map<string, Entry>();

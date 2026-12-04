@@ -7,6 +7,8 @@
  */
 
 import { assertEquals } from "@std/assert";
+import { classifyDiscipline } from "../compiler/discipline_classifier.ts";
+import { applyDefaultAttributes } from "../defaults/mod.ts";
 import {
   CORE_DISCIPLINE_REGISTRY,
   type DisplayId,
@@ -31,6 +33,32 @@ function fixture(overrides: Partial<Entry>): Entry {
     ...overrides,
   };
 }
+
+Deno.test("inherited Discipline allows hardware type and allocation without override warnings", () => {
+  const hwc = fixture({
+    displayId: makeDisplayId("HWC_0001"),
+    type: "HardwareComponent",
+  });
+  const req = fixture({
+    displayId: makeDisplayId("REQ_0001"),
+    rawAttributes: [{ key: "Allocated-to", value: hwc.displayId }],
+  });
+  const { entries, diagnostics } = applyDefaultAttributes([req, hwc], null, {
+    documents: new Map([["t.md", new Map([["Discipline", "software"]])]]),
+  });
+  assertEquals(diagnostics, []);
+  const targets = new Map(entries.map((entry) => [entry.displayId, entry]));
+  assertEquals(
+    entries.map((entry) =>
+      classifyDiscipline(entry, targets, CORE_DISCIPLINE_REGISTRY)
+    ),
+    ["hardware", "hardware"],
+  );
+  assertEquals(
+    validateDiscipline(entries, targets, CORE_DISCIPLINE_REGISTRY),
+    [],
+  );
+});
 
 Deno.test("MSL-T025: unknown override kind emits error", () => {
   const e = fixture({
@@ -72,7 +100,7 @@ Deno.test("MSL-T025: upstream entry with unknown override kind is silent (upstre
     origin: { kind: "upstream", upstreamId: "acme/reqs", version: "v1.0" },
   });
   // Since #771 the exemption lives in the caller's partition: compose
-  // `emittableEntries` the way `runPipeline` Stage 1.7 does, so the test
+  // `emittableEntries` the way `runPipeline` Stage 2.3 does, so the test
   // exercises the production caller contract.
   const diags = validateDiscipline(
     emittableEntries([e]),

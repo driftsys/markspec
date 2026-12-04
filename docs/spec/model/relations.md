@@ -88,12 +88,12 @@ also a core relation (it produces a graph edge) and is available without any
 profile. See the [Attributes](attributes.md) chapter.
 
 **`Allocated-to` drives discipline classification.** Per
-[ADR-017](../../architecture/adr-017-discipline-classification.md) the toolchain
-walks `Allocated-to` edges from a requirement to the components it is allocated
-to and tags the requirement with each reached discipline. The result lands on
-`Entry.derivedDiscipline?` in compile output. Authors override the derived value
-with the `Discipline:` trailer attribute and freeze it with
-`Discipline-frozen:`.
+[ADR-017](../../architecture/adr-017-discipline-classification.md), compile
+checks the authored `Discipline:`, `Discipline-frozen:`, the classified type,
+and the types of `Allocated-to` targets in that order. The result is one string
+in `Entry.derivedDiscipline`. The allocation channel yields `mixed` when targets
+resolve to multiple distinct discipline kinds. If all four channels yield no
+kind, compile uses the inherited `Discipline` or falls back to `system`.
 
 ## Cross-shape relations
 

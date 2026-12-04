@@ -5,6 +5,7 @@
  */
 
 import { assertEquals } from "@std/assert";
+import { applyDefaultAttributes } from "../defaults/mod.ts";
 import { runPipeline } from "./pipeline.ts";
 import { resolvedCoreTypeWithProvenance } from "./type_resolution.ts";
 import type {
@@ -30,7 +31,10 @@ function entriesOf(files: Record<string, string>): Entry[] {
 
 /** Build an EffectiveProfile from a compact type-shorthand map (#727). */
 function makeProfile(
-  types: Record<string, { pattern: string; declares?: string }>,
+  types: Record<
+    string,
+    { pattern: string; declares?: string; extends?: string }
+  >,
 ): EffectiveProfile {
   const origin = "@test/p";
   const map = new Map<string, ProvenancedMapEntry<EffectiveTypeDef>>();
@@ -38,7 +42,7 @@ function makeProfile(
     map.set(name, {
       value: {
         name,
-        extends: "Requirement",
+        extends: t.extends ?? "Requirement",
         displayIdPattern: { value: t.pattern, origin },
         displayIdPatternEnforcement: { value: "off", origin },
         color: { value: undefined, origin },
@@ -471,6 +475,74 @@ Deno.test("Slice 3 pipeline: validateDiscipline runs and emits MSL-T025 on unkno
 
   const { diagnostics } = runPipeline([entry], null);
   assertEquals(diagnostics.some((d) => d.code === "MSL-T025"), true);
+});
+
+for (
+  const { source, displayId, typeTrailer } of [
+    { source: "display-ID pattern", displayId: "SWC-0001", typeTrailer: "" },
+    {
+      source: "explicit Type trailer",
+      displayId: "COMPONENT-0001",
+      typeTrailer: "      Type: software-component\n",
+    },
+  ]
+) {
+  Deno.test(`runPipeline: MSL-T028 for a software type resolved by ${source}`, () => {
+    const profile = makeProfile({
+      "software-component": {
+        pattern: "SWC-{n:04d}",
+        extends: "SoftwareComponent",
+      },
+    });
+    const entries = entriesOf({
+      "component.md": `- [${displayId}] Software component
+
+  This component processes commands.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCD01
+${typeTrailer}      Discipline: hardware
+`,
+    });
+    const { diagnostics } = runPipeline(entries, profile);
+    assertEquals(
+      diagnostics.filter((d) => d.code === "MSL-T028").map((d) => d.severity),
+      ["warning"],
+    );
+  });
+}
+
+Deno.test("runPipeline: MSL-T029 for an allocation to hardware typed by display-ID pattern", () => {
+  const profile = makeProfile({
+    requirement: { pattern: "REQ-{n:04d}" },
+    "hardware-component": {
+      pattern: "HWC-{n:04d}",
+      extends: "HardwareComponent",
+    },
+  });
+  const entries = entriesOf({
+    "req.md": `- [REQ-0001] Actuate
+
+  The system shall actuate the brakes.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCD01
+      Discipline: software
+      Allocated-to: HWC-0001
+`,
+    "component.md": `- [HWC-0001] Hardware component
+
+  This component moves the actuator.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCD02
+`,
+  });
+  const { diagnostics } = runPipeline(entries, profile);
+  assertEquals(
+    diagnostics.filter((d) => d.code === "MSL-T029").map((d) => [
+      d.severity,
+      d.location?.file,
+    ]),
+    [["warning", "req.md"]],
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1024,7 +1096,7 @@ Deno.test("runPipeline: upstream entry violating every emit stage stays silent b
   // - Stage 1.5 validateCoreTypeAttribute: unknown Type value (MSL-T020)
   // - Stage 1.6 trace_types: Satisfies target carrying Deprecated
   //   (MSL-R081)
-  // - Stage 1.7 discipline: unknown Discipline kind (MSL-T025)
+  // - Stage 2.3 discipline: unknown Discipline kind (MSL-T025)
   // This is the #765-class regression net: it pins the partition itself,
   // so a future stage that forgets the emittable list fails here.
   const upstream: Entry = {
@@ -1413,4 +1485,77 @@ Deno.test("runPipeline: an untyped .feature Scenario is a Test without a matchin
     assertEquals(codes.includes("MSL-B063"), true, codes.join(","));
     assertEquals(codes.includes("MSL-T003"), false, codes.join(","));
   }
+});
+
+Deno.test("runPipeline: defaults satisfy required attributes before validation", () => {
+  const active = buildProfileWithRequirement();
+  const requirement = active.types.get("requirement")!;
+  const profile: EffectiveProfile = {
+    ...active,
+    types: new Map([["requirement", {
+      ...requirement,
+      value: {
+        ...requirement.value,
+        required: { value: ["Rationale"], origin: requirement.origin },
+      },
+    }]]),
+  };
+  const inputs = entriesOf({
+    "req.md":
+      "- [REQ-0001] Requirement\n\n      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF\n",
+  });
+  const defaults = {
+    project: {
+      file: ".markspec.yaml",
+      values: new Map([["Rationale", "Default rationale"]]),
+    },
+  };
+  const withoutDefaults = runPipeline(inputs, profile);
+  assertEquals(
+    withoutDefaults.diagnostics.some((d) => d.code === "MSL-A001"),
+    true,
+  );
+  const defaulted = applyDefaultAttributes(inputs, profile, defaults);
+  assertEquals(defaulted.diagnostics, []);
+  const result = runPipeline(defaulted.entries, profile);
+  assertEquals(result.diagnostics.some((d) => d.code === "MSL-A001"), false);
+});
+
+Deno.test("runPipeline: merged label cardinality is validated on the entry", () => {
+  const active = makeProfile({ requirement: { pattern: "REQ-{n:04d}" } });
+  const profile: EffectiveProfile = {
+    ...active,
+    attributes: new Map([["Labels", {
+      origin: "@test/p",
+      value: {
+        name: "Labels",
+        type: "tag-list",
+        required: false,
+        cardinality: { lower: 0, upper: 1 },
+      },
+    }]]),
+  };
+  const [entry] = entriesOf({
+    "req.md":
+      "- [REQ-0001] Requirement\n\n      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF\n",
+  });
+  const defaulted = applyDefaultAttributes([entry], profile, {
+    project: {
+      file: ".markspec.yaml",
+      values: new Map([["Labels", "project"]]),
+    },
+    documents: new Map([["req.md", new Map([["Labels", "document"]])]]),
+  });
+  assertEquals(defaulted.diagnostics, []);
+  const result = runPipeline(defaulted.entries, profile);
+  assertEquals(
+    result.diagnostics.filter((d) => d.code === "MSL-A002").map((d) =>
+      d.location
+    ),
+    [entry.location],
+  );
+  assertEquals(result.entries[0].typedAttributes.get("Labels"), [
+    "project",
+    "document",
+  ]);
 });

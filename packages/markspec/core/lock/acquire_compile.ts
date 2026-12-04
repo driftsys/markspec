@@ -17,9 +17,10 @@ import { compile } from "../compiler/mod.ts";
 import { buildManifest, type ManifestJson } from "../compiler/manifest.ts";
 import { serializeCompileResult } from "../compiler/schema.ts";
 import { loadConfig } from "../config/mod.ts";
-import { loadToolConfig } from "../config/markspec.ts";
+import { loadToolConfig, MARKSPEC_YAML_FILENAME } from "../config/markspec.ts";
 import { loadProfileForCommand } from "../profile/load.ts";
 import { discoverFiles, type DiscoveryIO } from "../discovery/mod.ts";
+import { isWithin } from "../discovery/projects.ts";
 import { sha256Bytes } from "./hash.ts";
 
 export interface AcquireCompileIO {
@@ -69,7 +70,19 @@ export async function compileAcquiredTree(
     return { error: "dependency tree has no discoverable project.yaml" };
   }
   const profileResult = await loadProfileForCommand(treeRoot, readFile);
-  const profile = profileResult.chain?.effective;
+  const effective = profileResult.chain?.effective;
+  // Default provenance is serialized with the entries and links. Keep only
+  // tree-relative paths in the snapshot; external profiles retain their IDs.
+  const profile = effective && {
+    ...effective,
+    sourcePaths: new Map(
+      [...effective.sourcePaths ?? []]
+        .filter(([, path]) => isWithin(treeRoot, path))
+        .map((
+          [id, path],
+        ) => [id, relative(treeRoot, path).replaceAll("\\", "/")]),
+    ),
+  };
   const toolConfig = await loadToolConfig(treeRoot, readFile);
 
   // Discover → relativize → normalize to POSIX separators → sort. The
@@ -98,6 +111,13 @@ export async function compileAcquiredTree(
   const result = await compile(rel, {
     readFile: (r) => io.readText(join(treeRoot, r)),
     profile,
+    defaults: {
+      projectRoot: treeRoot,
+      project: {
+        file: MARKSPEC_YAML_FILENAME,
+        values: toolConfig.config.defaultAttributes,
+      },
+    },
   });
 
   // `root` is cosmetic here — manifest.json is not hashed (only compiled.json

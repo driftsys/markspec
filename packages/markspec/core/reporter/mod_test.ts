@@ -5,10 +5,12 @@
  * computation, CSV escaping, scope filtering, and empty-input guards.
  */
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { ulid } from "@std/ulid";
 import { report } from "./mod.ts";
-import type { CompileResult } from "../compiler/mod.ts";
+import { compile, type CompileResult } from "../compiler/mod.ts";
 import type { DisplayId, Entry, Link } from "../model/mod.ts";
+import { loadChain } from "../profile/mod.ts";
 
 // ---------------------------------------------------------------------------
 // Test fixtures
@@ -264,6 +266,131 @@ Deno.test("reporter traceability json: returns valid JSON array", () => {
     (r: { id: string }) => r.id === "REQ_001",
   );
   assertEquals(aRow?.satisfies, "REQ_002");
+});
+
+Deno.test("reporter traceability: allocation targets retain their provenance in every format", async (t) => {
+  const projectRoot = Deno.cwd();
+  const { chain, diagnostics } = await loadChain(
+    { kind: "local", path: "./profile" },
+    projectRoot,
+    projectRoot,
+    () =>
+      Promise.resolve(`id: "@test/allocations"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Allocated-to
+      type: id-list
+      default: SWC-0001
+  types:
+    requirement:
+      extends: Requirement
+      display-id-pattern: "REQ-{n:04d}"
+      traceability:
+        Allocated-to:
+          target: [software-component]
+    software-component:
+      extends: SoftwareComponent
+      display-id-pattern: "SWC-{n:04d}"
+`),
+  );
+  assertEquals(diagnostics, []);
+  assert(chain);
+
+  const files: Record<string, string> = {
+    "requirements.md": `- [REQ-0001] Profile allocation
+
+  The system shall record commands.
+
+      Id: ${ulid()}
+`,
+    "docs/requirements.md": `---
+default-attributes:
+  Allocated-to: SWC-0002
+---
+
+- [REQ-0002] Document allocation
+
+  The system shall record errors.
+
+      Id: ${ulid()}
+
+- [REQ-0003] Authored allocation
+
+  The system shall report errors.
+
+      Id: ${ulid()}
+      Allocated-to: SWC-0001, SWC-0003
+`,
+    "components.md": `- [SWC-0001] Main component
+
+  This component records commands.
+
+      Id: ${ulid()}
+
+- [SWC-0002] Secondary component
+
+  This component records errors.
+
+      Id: ${ulid()}
+
+- [SWC-0003] Auxiliary component
+
+  This component sends reports.
+
+      Id: ${ulid()}
+`,
+  };
+  const result = await compile(Object.keys(files), {
+    profile: chain.effective,
+    defaults: { projectRoot },
+    readFile: (path) => Promise.resolve(files[path]),
+  });
+  assertEquals(result.diagnostics, []);
+
+  await t.step("Markdown appends an allocation column", () => {
+    const output = report(result, { kind: "traceability", format: "md" });
+    const [header, , ...rows] = output.split("\n");
+    assertEquals(
+      header,
+      "| ID | Title | Type | Origin | Satisfies | Satisfied-by | Allocated-to |",
+    );
+    assertEquals(rows.map((row) => row.split("|").at(-2)?.trim()), [
+      "SWC-0001 (inherited from profile @test/allocations)",
+      "SWC-0002 (inherited from docs/requirements.md)",
+      "SWC-0001, SWC-0003",
+      "",
+      "",
+      "",
+    ]);
+  });
+
+  await t.step("CSV quotes multiple allocation targets in one cell", () => {
+    const output = report(result, { kind: "traceability", format: "csv" });
+    assertEquals(output.split("\n"), [
+      "ID,Title,Type,Origin,Satisfies,Satisfied-by,Allocated-to",
+      "REQ-0001,Profile allocation,requirement,project,,,SWC-0001 (inherited from profile @test/allocations)",
+      "REQ-0002,Document allocation,requirement,project,,,SWC-0002 (inherited from docs/requirements.md)",
+      'REQ-0003,Authored allocation,requirement,project,,,"SWC-0001, SWC-0003"',
+      "SWC-0001,Main component,software-component,project,,,",
+      "SWC-0002,Secondary component,software-component,project,,,",
+      "SWC-0003,Auxiliary component,software-component,project,,,",
+    ]);
+  });
+
+  await t.step("JSON includes the same allocation text in each row", () => {
+    const output = report(result, { kind: "traceability", format: "json" });
+    const rows: { allocatedTo: string }[] = JSON.parse(output);
+    assertEquals(rows.map((row) => row.allocatedTo), [
+      "SWC-0001 (inherited from profile @test/allocations)",
+      "SWC-0002 (inherited from docs/requirements.md)",
+      "SWC-0001, SWC-0003",
+      "",
+      "",
+      "",
+    ]);
+  });
 });
 
 // ---------------------------------------------------------------------------

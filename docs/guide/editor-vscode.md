@@ -7,26 +7,26 @@ use on the command line.
 
 ## Features
 
-| Feature                  | Description                                                                                   |
-| ------------------------ | --------------------------------------------------------------------------------------------- |
-| Real-time diagnostics    | Validation errors and warnings inline as you type                                             |
-| Entry block completions  | `- [` → full block scaffold; replaces a `]` that the editor closed after the cursor           |
-| ID reference completions | `Satisfies:` → pick a display ID of the workspace, except the entry's own; adds the space     |
-| Type completions         | `Type:` → core types + profile-declared types                                                 |
-| Hover                    | Hover any display ID to preview the entry's title, type (classified or authored), and body    |
-| Go-to-definition         | `F12` on a display ID jumps to the entry's source location                                    |
-| Find all references      | `Shift+F12` lists every file that references a display ID                                     |
-| Workspace rename         | `F2` renames a display ID across the entire workspace                                         |
-| Document outline         | Outline view lists every entry in the file                                                    |
-| Workspace symbol search  | `Ctrl+T` fuzzy-searches entries by display ID or title                                        |
-| Folding                  | Each entry block is collapsible                                                               |
-| Document highlights      | Cursor on a display ID highlights every occurrence in the file                                |
-| Code lens                | Per-entry inline lenses: "↑ N dependents" and "↓ Satisfies: ID — Title"                       |
-| Inlay hints              | Per-entry inline hints: resolved `: <type>` and `(N dependents)` counters                     |
-| Document links           | A `Source:` file path or `http(s)` URI is clickable (`:<line>` opens that line)               |
-| Document formatting      | `Shift+Alt+F` runs the same code path as `markspec fmt` on the buffer                         |
-| Semantic tokens          | Display IDs, ULIDs, modal verbs, EARS triggers, and typl tokens are syntax-highlighted        |
-| Quick fixes              | One-click fixes for MSL-M060 (uppercase modal), MSL-A030 (generated attr), `.feature` headers |
+| Feature                  | Description                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Real-time diagnostics    | Validation errors and warnings inline as you type                                                           |
+| Entry block completions  | `- [` → full block scaffold; replaces a `]` that the editor closed after the cursor                         |
+| ID reference completions | `Satisfies:` → pick a display ID of the workspace, except the entry's own; adds the space                   |
+| Type completions         | `Type:` → core types + profile-declared types                                                               |
+| Hover                    | Hover a display ID to preview the entry's title, type, body, and inherited values with their sources        |
+| Go-to-definition         | `F12` on a display ID jumps to the entry's source location                                                  |
+| Find all references      | `Shift+F12` lists every file that references a display ID                                                   |
+| Workspace rename         | `F2` renames a display ID across the entire workspace                                                       |
+| Document outline         | Outline view lists every entry in the file                                                                  |
+| Workspace symbol search  | `Ctrl+T` fuzzy-searches entries by display ID or title                                                      |
+| Folding                  | Each entry block is collapsible                                                                             |
+| Document highlights      | Cursor on a display ID highlights every occurrence in the file                                              |
+| Code lens                | Per-entry inline lenses: "↑ N dependents" and "↓ Satisfies: ID — Title"                                     |
+| Inlay hints              | Per-entry hints show the resolved type, dependent count, and inherited values as `Key: value (from source)` |
+| Document links           | A `Source:` file path or `http(s)` URI is clickable (`:<line>` opens that line)                             |
+| Document formatting      | `Shift+Alt+F` runs the same code path as `markspec fmt` on the buffer                                       |
+| Semantic tokens          | Display IDs, ULIDs, modal verbs, EARS triggers, and typl tokens are syntax-highlighted                      |
+| Quick fixes              | One-click fixes for MSL-M060 (uppercase modal), MSL-A030 (generated attr), `.feature` headers               |
 
 ### `.feature` files
 

@@ -12,13 +12,16 @@ import {
   loadConfig,
   loadToolConfig,
   MARKDOWN_EXTENSIONS,
+  MARKSPEC_YAML_FILENAME,
   upstreamCacheRoot,
   validateMappings,
 } from "../../core/mod.ts";
 import type {
   CaptionConventions,
+  DefaultAttributeSources,
   DeliveredDocument,
   Diagnostic,
+  ListingFileContext,
 } from "../../core/mod.ts";
 import {
   loadActiveProfile,
@@ -110,6 +113,7 @@ async function checkGroup(
   // a bad caption-conventions block silently disabling MSL-C072 would be
   // invisible debt (M-1 fix).
   let captionConventions: CaptionConventions = {};
+  let projectDefaults: DefaultAttributeSources["project"];
   if (projectRoot !== undefined) {
     const toolConfigResult = await loadToolConfig(projectRoot, readFile);
     const toolConfigErrors = toolConfigResult.diagnostics.filter(
@@ -122,6 +126,10 @@ async function checkGroup(
       Deno.exit(1);
     }
     captionConventions = toolConfigResult.config.captionConventions;
+    projectDefaults = {
+      file: join(projectRoot, MARKSPEC_YAML_FILENAME),
+      values: toolConfigResult.config.defaultAttributes,
+    };
   }
 
   // Read + parse markspec.lock once, project-wide only, BEFORE
@@ -185,9 +193,13 @@ async function checkGroup(
   }
 
   const {
+    applyDefaultAttributes,
     detectDirectives,
+    frontMatterDefaults,
     parseFile,
+    profileTypedKeys,
     runPipeline,
+    trimProfileTypedValues,
     validateListingDocuments,
   } = await import("../../core/mod.ts");
 
@@ -195,9 +207,12 @@ async function checkGroup(
   allEntries.push(...corpus.entries);
   allEntries.push(...upstreams.entries);
   const parseDiagnostics: Diagnostic[] = [];
-  // deno-lint-ignore no-explicit-any
-  const listingContexts: any[] = [];
+  const listingContexts: (Omit<ListingFileContext, "entries"> & {
+    start: number;
+    end: number;
+  })[] = [];
   const mdContents = new Map<string, string>();
+  const documents = new Map<string, ReturnType<typeof frontMatterDefaults>>();
   // `check` deliberately does not use the shared `collectProjectEntries`
   // collector (`lock`/`compile`/`fmt`/`doctor` do): it needs each file's
   // raw content and per-file directives here (for the fmt-drift `mdContents`
@@ -222,12 +237,18 @@ async function checkGroup(
       mdContents.set(filePath, content);
     }
     const result = await parseFile(content, { file: filePath });
+    const start = allEntries.length;
     allEntries.push(...result.entries);
+    if (result.document) {
+      const defaults = frontMatterDefaults(result.document.attributes);
+      if (defaults.size > 0) documents.set(filePath, defaults);
+    }
     parseDiagnostics.push(...result.diagnostics);
     listingContexts.push({
       file: filePath,
       content,
-      entries: result.entries,
+      start,
+      end: allEntries.length,
       directives: detectDirectives(content, { file: filePath }),
     });
   }
@@ -238,11 +259,22 @@ async function checkGroup(
   // these cross-entry codes because a subset cannot distinguish an invalid
   // reference from a valid target in an unchecked file. Full checks remain
   // available via `markspec compile` or the LSP (which index all files).
+  const profile = chain?.effective ?? null;
+  const trimmedEntries = profile
+    ? trimProfileTypedValues(allEntries, profileTypedKeys(profile))
+    : allEntries;
+  const validationScope = { projectWide, declaredUpstreamIds };
+  const effective = applyDefaultAttributes(trimmedEntries, profile, {
+    project: projectDefaults,
+    projectRoot,
+    sourceDirectory: Deno.cwd(),
+    documents,
+  }, validationScope);
   const result = runPipeline(
-    allEntries,
-    chain?.effective ?? null,
+    effective.entries,
+    profile,
     captionConventions,
-    { projectWide, declaredUpstreamIds },
+    { ...validationScope, disciplineDefaults: effective.disciplineDefaults },
   );
 
   // Corpus-aware post-pass (ADR-030): a project entry re-declaring a
@@ -254,10 +286,15 @@ async function checkGroup(
   const { applyCorpusPostPass } = await import("../../core/mod.ts");
   const pipelineDiagnostics = applyCorpusPostPass(
     result.diagnostics,
-    allEntries,
+    effective.entries,
   );
 
-  const listingDiagnostics = validateListingDocuments(listingContexts);
+  const listingDiagnostics = validateListingDocuments(
+    listingContexts.map(({ start, end, ...context }) => ({
+      ...context,
+      entries: effective.entries.slice(start, end),
+    })),
+  );
 
   // Project-wide-only gates (the composite `check` gate). A file-local
   // `check <file>` stays a fast structural check, and the canonical agent
@@ -312,7 +349,7 @@ async function checkGroup(
 
     fmtDiagnostics = await fmtDriftGate(
       mdContents,
-      allEntries,
+      effective.entries,
       ledger,
       formatMarkdownProse,
       // The same `.editorconfig` resolution as `markspec fmt` (#984).
@@ -329,8 +366,8 @@ async function checkGroup(
       lockParse !== undefined && lockPath !== undefined &&
       cacheRoot !== undefined
     ) {
-      // `markspec lock` pins only the files of this project (nested
-      // projects have their own lockfile), which are exactly `files` here.
+      // `markspec lock` pins this project's files and builds the edge
+      // ledger from authored trailers, before defaults are applied.
       lockDiagnostics = await lockfileDriftGate(
         lockParse,
         lockPath,
@@ -345,7 +382,10 @@ async function checkGroup(
   let proseDiagnostics: Diagnostic[] = [];
   if (projectWide) {
     const { proseLintGate } = await import("../../core/mod.ts");
-    proseDiagnostics = await proseLintGate(allEntries, chain?.effective);
+    proseDiagnostics = await proseLintGate(
+      effective.entries,
+      profile ?? undefined,
+    );
   }
 
   // Merge upstream-load, parse-level (MSL-P0xx), corpus-load, pipeline,
@@ -355,6 +395,7 @@ async function checkGroup(
     ...upstreams.diagnostics,
     ...parseDiagnostics,
     ...corpus.diagnostics,
+    ...effective.diagnostics,
     ...pipelineDiagnostics,
     ...listingDiagnostics,
     ...fmtDiagnostics,

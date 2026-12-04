@@ -269,7 +269,8 @@ Per [ADR-017](../../architecture/adr-017-discipline-classification.md) and
 [ADR-018](../../architecture/adr-018-core-discipline-ssot.md), the toolchain
 derives a software-or-hardware discipline for each `Requirement` by walking the
 `Allocated-to` graph upward from concrete `Component` and `Unit` types. The
-result lands on `Entry.derivedDiscipline?` in compile output.
+result lands on `Entry.derivedDiscipline?` in compile output. The inherited
+`Discipline` default is the last fallback before `system`.
 
 The set of components recognized as the discipline source-of-truth lives in core
 (`Item.discipline`); profiles may **extend** the vocabulary with new components

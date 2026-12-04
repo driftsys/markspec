@@ -2,8 +2,9 @@
  * @module core/compiler/discipline_classifier
  *
  * Pure-function classifier implementing the four-channel discipline
- * resolution from ADR-017 Invariant 1, plus the default fallback to
- * `"system"`. Channels in precedence order:
+ * resolution from ADR-017 Invariant 1. If no channel yields a kind, the
+ * classifier uses the inherited `Discipline` or `"system"`.
+ * Channels in precedence order:
  *
  *   1. Override — `Discipline:` attribute (lenient; emits value verbatim)
  *   2. Freeze   — `Discipline-frozen:` attribute (strict; falls through
@@ -15,13 +16,19 @@
  * @see docs/architecture/adr-018-core-discipline-ssot.md (R3)
  */
 
-import { makeDisplayId, MIXED_DISCIPLINE } from "../mod.ts";
+import {
+  makeDisplayId,
+  MIXED_DISCIPLINE,
+  parseFrozenValue,
+} from "../model/mod.ts";
 import type {
   Discipline,
   DisciplineRegistry,
   DisplayId,
   Entry,
-} from "../mod.ts";
+  InheritedAttribute,
+} from "../model/mod.ts";
+import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
 
 /**
  * Read the first non-empty value of a single-cardinality attribute from an
@@ -36,36 +43,6 @@ function singleAttrValue(entry: Entry, key: string): string | undefined {
     }
   }
   return undefined;
-}
-
-/**
- * Parse a `Discipline-frozen:` value. Accepts `<kind>` or `<kind> @
- * <YYYY-MM-DD>` with optional whitespace around `@`. The date component,
- * when present, must be calendar-valid (rejects `2026-02-30`, etc.).
- *
- * Returns `{ kind }` on success or `undefined` when the value doesn't
- * match the grammar. The classifier uses this in channel 2 (strict — a
- * malformed value falls through to channel 3 rather than emitting
- * garbage). The validator uses the same parse to decide MSL-T026.
- */
-export function parseFrozenValue(
-  value: string,
-): { readonly kind: string; readonly date?: string } | undefined {
-  const m = /^([a-z][a-z0-9-]*)(?:\s*@\s*(\d{4}-\d{2}-\d{2}))?\s*$/.exec(
-    value.trim(),
-  );
-  if (!m) return undefined;
-  const kind = m[1];
-  const date = m[2];
-  if (date !== undefined) {
-    // Calendar-validity round-trip: parsing and reformatting must yield
-    // the exact same string. Rejects 2026-02-30 / 2026-13-99 / 2026-00-15.
-    const d = new Date(`${date}T00:00:00Z`);
-    if (isNaN(d.getTime())) return undefined;
-    const round = d.toISOString().slice(0, 10);
-    if (round !== date) return undefined;
-  }
-  return date !== undefined ? { kind, date } : { kind };
 }
 
 /**
@@ -91,8 +68,7 @@ function resolvedType(entry: Entry): string | undefined {
 /**
  * Resolve the discipline of `entry` against `registry`, using all four
  * channels in precedence order (1 override > 2 freeze > 3 type-based >
- * 4 allocation-based), defaulting to `"system"` when no channel yields
- * a kind.
+ * 4 allocation-based). If no channel yields a kind, return `"system"`.
  *
  * @param entry The entry to classify.
  * @param entriesByDisplayId Lookup map used by channel 4 to resolve
@@ -100,72 +76,137 @@ function resolvedType(entry: Entry): string | undefined {
  * @param registry The discipline registry to consult for type → kind
  *   lookups. Pass {@linkcode CORE_DISCIPLINE_REGISTRY} unless a Slice 2+
  *   profile-extended registry is available.
+ * @param entriesById ULID lookup for inherited allocations.
  */
 export function classifyDiscipline(
   entry: Entry,
   entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
   registry: DisciplineRegistry,
+  entriesById?: ReadonlyMap<string, Entry>,
 ): Discipline {
+  return winningDiscipline(entry, entriesByDisplayId, registry, entriesById) ??
+    "system";
+}
+
+/**
+ * Set the compiled discipline and record the source only when the default wins.
+ */
+export function withClassifiedDiscipline(
+  entry: Entry,
+  entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
+  registry: DisciplineRegistry,
+  fallback: InheritedAttribute | undefined,
+  entriesById: ReadonlyMap<string, Entry>,
+): Entry {
+  if (fallback === undefined) {
+    return {
+      ...entry,
+      derivedDiscipline: classifyDiscipline(
+        entry,
+        entriesByDisplayId,
+        registry,
+        entriesById,
+      ),
+    };
+  }
+  const kind = winningDiscipline(
+    entry,
+    entriesByDisplayId,
+    registry,
+    entriesById,
+  );
+  if (kind !== undefined) return { ...entry, derivedDiscipline: kind };
+  return {
+    ...entry,
+    derivedDiscipline: fallback.values[0],
+    inheritedAttributes: [...entry.inheritedAttributes ?? [], fallback],
+  };
+}
+
+/** Classify entries with a Discipline default and record the fallbacks used. */
+export function classifyDisciplineDefaults(
+  entries: readonly Entry[],
+  defaults: ReadonlyMap<string, InheritedAttribute>,
+  registry: DisciplineRegistry,
+): readonly Entry[] {
+  if (defaults.size === 0) return entries;
+  const byDisplayId = new Map(entries.map((entry) => [entry.displayId, entry]));
+  const byUlid = entriesByUlid(entries);
+  return entries.map((entry) => {
+    const fallback = disciplineDefaultForEntry(entry, defaults);
+    return fallback
+      ? withClassifiedDiscipline(entry, byDisplayId, registry, fallback, byUlid)
+      : entry;
+  });
+}
+
+/** Resolve an allocation target, with ULID lookup for inherited values only. */
+export function allocationTarget(
+  token: string,
+  entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
+  inheritedTargets?: ReadonlyMap<string, Entry>,
+): Entry | undefined {
+  return inheritedTargets?.get(token) ??
+    entriesByDisplayId.get(makeDisplayId(token));
+}
+
+/** Index the first entry for each ULID, matching default validation. */
+export function entriesByUlid(
+  entries: Iterable<Entry>,
+): ReadonlyMap<string, Entry> {
+  const byId = new Map<string, Entry>();
+  for (const entry of entries) {
+    if (entry.id && !byId.has(entry.id)) byId.set(entry.id, entry);
+  }
+  return byId;
+}
+
+function winningDiscipline(
+  entry: Entry,
+  entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
+  registry: DisciplineRegistry,
+  entriesById?: ReadonlyMap<string, Entry>,
+): Discipline | undefined {
   // Channel 1: override (lenient on unknown kinds — emit verbatim).
   const override = singleAttrValue(entry, "Discipline");
   if (override !== undefined) return override;
 
-  // Channel 2: freeze (strict on malformed values — fall through on parse
-  // failure). The validator (MSL-T026) emits the error separately.
+  // Channel 2: freeze. The validator reports malformed values separately.
   const frozen = singleAttrValue(entry, "Discipline-frozen");
   if (frozen !== undefined) {
     const parsed = parseFrozenValue(frozen);
     if (parsed !== undefined) return parsed.kind;
-    // fall through to channel 3
   }
 
-  // Channel 3: type-based.
-  const type = resolvedType(entry);
-  if (type !== undefined) {
-    const kind = registry.get(type);
-    if (kind !== undefined) return kind;
-  }
-
-  // Channel 4: allocation-based. Collect every distinct discipline reached
-  // through Allocated-to targets; one kind → that kind; multiple kinds →
-  // MIXED_DISCIPLINE; zero kinds → fall through to default.
-  const seen = new Set<Discipline>();
-  for (const attr of entry.rawAttributes) {
-    if (attr.key !== "Allocated-to") continue;
-    // ADR-002: id-list attribute. CSV-split on commas.
-    for (const raw of attr.value.split(",")) {
-      const token = raw.trim();
-      if (token.length === 0) continue;
-      const target = entriesByDisplayId.get(makeDisplayId(token));
-      if (!target) continue;
-      const targetType = resolvedType(target);
-      if (targetType === undefined) continue;
-      const kind = registry.get(targetType);
-      if (kind !== undefined) seen.add(kind);
-    }
-  }
-  if (seen.size === 1) {
-    for (const kind of seen) return kind;
-  }
-  if (seen.size > 1) return MIXED_DISCIPLINE;
-
-  // Default.
-  return "system";
+  return derivationKind(entry, entriesByDisplayId, registry, entriesById);
 }
 
 /**
- * Run channels 3 + 4 + default only — skip channels 1 (override) and 2
- * (freeze). Used by the validator (Slice 3) to compute "what would the
- * derivation be without the author's override?" so it can detect
- * MSL-T028 (override vs type-based) and MSL-T029 (override vs
- * allocation-based) conflicts and MSL-T030 (freeze divergence) without
- * the override / freeze masking the channel-3/4 result.
+ * Derive discipline for freeze diagnostics, bypassing override and freeze.
+ * The current derivation includes a fallback even when the freeze wins.
  */
 export function classifyDerivationOnly(
   entry: Entry,
   entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
   registry: DisciplineRegistry,
+  fallback?: Discipline,
+  inheritedTargets?: ReadonlyMap<string, Entry>,
 ): Discipline {
+  return derivationKind(
+    entry,
+    entriesByDisplayId,
+    registry,
+    inheritedTargets,
+  ) ??
+    fallback ?? "system";
+}
+
+function derivationKind(
+  entry: Entry,
+  entriesByDisplayId: ReadonlyMap<DisplayId, Entry>,
+  registry: DisciplineRegistry,
+  entriesById?: ReadonlyMap<string, Entry>,
+): Discipline | undefined {
   // Channel 3: type-based.
   const type = resolvedType(entry);
   if (type !== undefined) {
@@ -174,13 +215,21 @@ export function classifyDerivationOnly(
   }
 
   // Channel 4: allocation-based.
+  const inheritedTargets =
+    entry.inheritedAttributes?.some(({ key }) => key === "Allocated-to")
+      ? entriesById
+      : undefined;
   const seen = new Set<Discipline>();
   for (const attr of entry.rawAttributes) {
     if (attr.key !== "Allocated-to") continue;
     for (const raw of attr.value.split(",")) {
       const token = raw.trim();
       if (token.length === 0) continue;
-      const target = entriesByDisplayId.get(makeDisplayId(token));
+      const target = allocationTarget(
+        token,
+        entriesByDisplayId,
+        inheritedTargets,
+      );
       if (!target) continue;
       const targetType = resolvedType(target);
       if (targetType === undefined) continue;
@@ -193,5 +242,5 @@ export function classifyDerivationOnly(
   }
   if (seen.size > 1) return MIXED_DISCIPLINE;
 
-  return "system";
+  return undefined;
 }

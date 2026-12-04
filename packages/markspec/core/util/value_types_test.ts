@@ -1,5 +1,5 @@
 /**
- * @module core/validator/value_types_test
+ * @module core/util/value_types_test
  *
  * Unit tests for per-type value validators.
  */

@@ -140,6 +140,15 @@ Deno.test("markspec schema and loader: tool config value parity", async (t) => {
       [{ "caption-conventions": { Figure: null } }, false],
       [{ "caption-conventions": { Figure: "before" } }, false],
       [{ "caption-conventions": { Unknown: "above" } }, false],
+      [{ "default-attributes": {} }, true],
+      [
+        { "default-attributes": { Status: "draft", Labels: ["one", "two"] } },
+        true,
+      ],
+      [{ "default-attributes": null }, false],
+      [{ "default-attributes": [] }, false],
+      [{ "default-attributes": { Status: {} } }, false],
+      [{ "default-attributes": { Labels: ["one", 2] } }, false],
     ] as const
   ) {
     await t.step(JSON.stringify(input), () => {

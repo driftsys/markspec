@@ -17,6 +17,10 @@ import type {
   ProfileSpecifier,
 } from "../model/mod.ts";
 import type { ReadFile } from "./mod.ts";
+import {
+  type DefaultAttributeValues,
+  isDefaultAttributeMapping,
+} from "../util/default_attributes.ts";
 
 /** The consumer-binding config filename, placed next to `project.yaml`. */
 export const MARKSPEC_YAML_FILENAME = ".markspec.yaml";
@@ -94,6 +98,8 @@ export interface MarkspecYaml {
    * Defaults to `{}` when the key is absent or null.
    */
   readonly captionConventions: CaptionConventions;
+  /** Entry attribute defaults in their authored YAML shape. */
+  readonly defaultAttributes: DefaultAttributeValues;
 }
 
 /** Result of parsing a `.markspec.yaml` string. */
@@ -108,6 +114,7 @@ export const ALLOWED_MARKSPEC_YAML_KEYS = new Set([
   "default-profile",
   "exclude",
   "caption-conventions",
+  "default-attributes",
 ]);
 
 /** Valid `caption-conventions` keywords (spec §4.7 MSL-C072). */
@@ -137,7 +144,11 @@ export function parseMarkspecYaml(
   const trimmed = rawYaml.trim();
   if (trimmed.length === 0) {
     return {
-      config: { profiles: [], exclude: [], captionConventions: {} },
+      config: {
+        profiles: [],
+        ...DEFAULT_TOOL_CONFIG,
+        defaultAttributes: new Map(),
+      },
       diagnostics,
     };
   }
@@ -310,14 +321,36 @@ export function parseMarkspecYaml(
     }
   }
 
-  // If any specifier failed to parse, treat the whole file as invalid.
+  let defaultAttributes: DefaultAttributeValues = new Map();
+  const rawDefaults = root["default-attributes"];
+  if (rawDefaults !== undefined) {
+    if (isDefaultAttributeMapping(rawDefaults)) {
+      defaultAttributes = new Map(Object.entries(rawDefaults));
+    } else {
+      diagnostics.push({
+        code: "MARKSPEC-YAML-003",
+        severity: "error",
+        message:
+          ".markspec.yaml: 'default-attributes' must be a mapping from attribute keys to strings or lists of strings",
+        location: { file: sourcePath, line: 1, column: 1 },
+      });
+    }
+  }
+
+  // Treat the whole file as invalid if any field failed to parse.
   const hasErrors = diagnostics.some((d) => d.severity === "error");
   if (hasErrors) {
     return { config: null, diagnostics };
   }
 
   return {
-    config: { profiles, defaultProfile, exclude, captionConventions },
+    config: {
+      profiles,
+      defaultProfile,
+      exclude,
+      captionConventions,
+      defaultAttributes,
+    },
     diagnostics,
   };
 }
@@ -473,25 +506,26 @@ export async function addProfileSpecifier(
 // ---------------------------------------------------------------------------
 
 /**
- * The markspec-tool configuration read from `.markspec.yaml`: file-
- * discovery exclusions and caption-position conventions. Distinct from
- * {@linkcode MarkspecYaml}'s `profiles` / `defaultProfile` fields, which
- * drive profile-chain resolution rather than tool behavior.
+ * Tool settings read from `.markspec.yaml`, including file discovery
+ * exclusions, caption conventions and entry defaults. The profile binding
+ * uses the `profiles` and `defaultProfile` fields of {@linkcode MarkspecYaml}.
  */
 export interface ToolConfig {
   readonly exclude: readonly string[];
   readonly captionConventions: CaptionConventions;
+  /** Entry attribute defaults in their authored YAML shape. */
+  readonly defaultAttributes: DefaultAttributeValues;
 }
 
-/** Defaults used when `.markspec.yaml` is absent or carries neither key. */
+/** Defaults used when `.markspec.yaml` is absent or omits tool settings. */
 export const DEFAULT_TOOL_CONFIG: ToolConfig = {
   exclude: [],
   captionConventions: {},
+  defaultAttributes: new Map(),
 };
 
 /**
- * Load the markspec tool config (`exclude`, `caption-conventions`) from
- * `.markspec.yaml` at `projectRoot`.
+ * Load the MarkSpec tool config from `.markspec.yaml` at `projectRoot`.
  *
  * An absent file, or one that parses to a `null` config (a schema or YAML
  * error — see {@linkcode parseMarkspecYaml}), yields
@@ -516,6 +550,7 @@ export async function loadToolConfig(
     config: {
       exclude: config.exclude,
       captionConventions: config.captionConventions,
+      defaultAttributes: config.defaultAttributes,
     },
     diagnostics,
   };

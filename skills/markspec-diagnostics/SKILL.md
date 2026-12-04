@@ -91,16 +91,28 @@ profile's `modal-keywords.casing` changes that.
 
 ### A0xx — Attribute
 
-Emitted for trailer attribute violations.
+Emitted for trailer attribute and default declaration violations.
 
-| Code     | Message pattern                                                  | Fix                                                                                 |
-| -------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| MSL-A001 | Attribute that the profile requires is missing                   | Add the attribute to the entry                                                      |
-| MSL-A004 | Attribute value does not match the profile's declared value type | Correct the value to the declared type                                              |
-| MSL-A011 | `References:` written in CSV form                                | Rewrite `References: A, B` as one `References:` line per citation                   |
-| MSL-A012 | Repeatable attribute with empty value                            | Remove the empty trailer line                                                       |
-| MSL-A013 | Single-cardinality attribute repeated, such as `Type:`           | Keep the first occurrence; delete duplicates                                        |
-| MSL-A030 | Generated attribute written by hand, such as `Verified-by:`      | Delete the line; MarkSpec generates the inverse link. Write `Verifies:` on the test |
+| Code     | Message pattern                                                  | Fix                                                                                                                                             |
+| -------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| MSL-A001 | Attribute that the profile requires is missing                   | Add the attribute to the entry                                                                                                                  |
+| MSL-A004 | Attribute value does not match the profile's declared value type | Correct the value to the declared type                                                                                                          |
+| MSL-A011 | `References:` written in CSV form                                | Rewrite `References: A, B` as one `References:` line per citation                                                                               |
+| MSL-A012 | Repeatable attribute with empty value                            | Remove the empty trailer line                                                                                                                   |
+| MSL-A013 | Single-cardinality attribute repeated, such as `Type:`           | Keep the first occurrence; delete duplicates                                                                                                    |
+| MSL-A030 | Generated attribute written by hand, such as `Verified-by:`      | Delete the line; MarkSpec generates the inverse link. Write `Verifies:` on the test                                                             |
+| MSL-A060 | Forbidden default                                                | Remove the default. `Id`, `Type`, `Discipline-frozen`, generated attributes and trace relations other than `Allocated-to` cannot have defaults. |
+| MSL-A061 | Undeclared default attribute                                     | Correct the key or declare the attribute in the profile.                                                                                        |
+| MSL-A062 | Invalid default value                                            | Check the value type, allowed values, maximum cardinality and discipline kind. Remove any allocation locator.                                   |
+| MSL-A063 | Default label absent from the profile vocabulary (warning)       | Use a label from the effective vocabulary or declare the intended label.                                                                        |
+| MSL-A064 | No applicable type for the default (warning)                     | Check the profile's attribute scope or allocation rules. Remove an unused default.                                                              |
+| MSL-A065 | Both front-matter label forms are set                            | Keep only `labels:` or `default-attributes.Labels` in the front matter.                                                                         |
+
+### Profile defaults
+
+| Code                | Message pattern                   | Fix                                                                                                                                                                |
+| ------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PROFILE-DEFAULT-001 | Invalid profile attribute default | Check whether the attribute permits a default, then check the default's shape, value type, allowed values and maximum cardinality at load and after profile merge. |
 
 `MSL-A005` (unknown attribute) is listed with `MSL-R010` above. `fmt` splits a
 comma-separated `Labels:` or `External-id:` value into one line per value; it

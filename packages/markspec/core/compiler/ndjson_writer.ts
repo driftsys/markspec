@@ -79,7 +79,8 @@ export function indexToJson(
  * Build the `edges.ndjson` byte stream.
  *
  * All links (both authored and generated) are written. Each line is a
- * compact JSON object with `from`, `to`, `kind`, and `origin` — the
+ * compact JSON object with `from`, `to`, `kind`, `origin`, and, for a link
+ * built from an inherited default, `inherited` (its source) — the
  * `location` field is omitted as it is not needed for interchange.
  */
 export function buildEdgesNdjson(links: readonly Link[]): Uint8Array {
@@ -90,6 +91,7 @@ export function buildEdgesNdjson(links: readonly Link[]): Uint8Array {
       to: link.to,
       kind: link.kind,
       origin: link.origin,
+      inherited: link.inherited,
     };
     chunks.push(enc.encode(JSON.stringify(record) + "\n"));
   }

@@ -12,7 +12,7 @@
  * job of MSL-R080 / MSL-T012 / MSL-T005 in other passes.
  */
 
-import type { Diagnostic, Entry } from "../model/mod.ts";
+import type { Diagnostic, EffectiveProfile, Entry } from "../model/mod.ts";
 import {
   CORE_RELATIONS,
   CORE_TYPE_HIERARCHY,
@@ -101,6 +101,23 @@ function isTargetTypeCompatible(
   return false;
 }
 
+/** Describe a core trace target type mismatch, when the target can be classified. */
+export function traceTargetTypeMismatch(
+  key: string,
+  target: Entry,
+  profile?: EffectiveProfile,
+): string | undefined {
+  const rule = TRACE_RULES.find((rule) => rule.attr === key);
+  if (!rule || isUpstreamEntry(target)) return undefined;
+  const type = resolvedCoreType(target, profile);
+  if (!type || isTargetTypeCompatible(type, rule.allowedTargetTypes)) {
+    return undefined;
+  }
+  return `is of type '${type}' — expected one of [${
+    rule.allowedTargetTypes.join(", ")
+  }]`;
+}
+
 /**
  * Validate that every authored trace attribute targets an entry of an
  * allowed type. Emits MSL-R083 for each type mismatch and MSL-R084
@@ -150,27 +167,22 @@ export function validateTraceTargetTypes(
     }
 
     for (const rule of TRACE_RULES) {
+      // A trace default replaces the entire attribute and is checked at its source.
+      if (entry.inheritedAttributes?.some(({ key }) => key === rule.attr)) {
+        continue;
+      }
       for (const attr of entry.rawAttributes) {
         if (attr.key !== rule.attr) continue;
         const target = traceTarget(attr.value);
         const resolved = byId.get(target) ?? byDisplayId.get(target);
         if (!resolved) continue;
-        // Target-side exemption (#771, matching #765's MSL-L004 fix): an
-        // upstream target's type comes from a foreign vocabulary — never
-        // judge core-type compatibility against it.
-        if (isUpstreamEntry(resolved)) continue;
-        const targetType = resolvedCoreType(resolved);
-        if (!targetType) continue;
-        if (isTargetTypeCompatible(targetType, rule.allowedTargetTypes)) {
-          continue;
-        }
+        const mismatch = traceTargetTypeMismatch(rule.attr, resolved);
+        if (mismatch === undefined) continue;
         diagnostics.push({
           code: "MSL-R083",
           severity: "error",
-          message: `${entry.displayId}: ${rule.attr}: target '${target}' is ` +
-            `of type '${targetType}' — expected one of [${
-              rule.allowedTargetTypes.join(", ")
-            }]`,
+          message:
+            `${entry.displayId}: ${rule.attr}: target '${target}' ${mismatch}`,
           location: entry.location,
         });
       }

@@ -761,6 +761,9 @@ Front matter carries:
 - **Universal attributes** (`labels`, `external-id`, `supersedes`, `deprecated`,
   `references`) — same set and semantics as entry-level universal attributes.
   Draft state via `DRAFT` label; retirement via `supersedes:` or `deprecated:`.
+- **Entry defaults** under `default-attributes:`. Document labels also apply to
+  every authored entry in the file. See
+  [Default attributes](#26-default-attributes).
 - A reserved **`metadata:` map** for org-specific free-form fields.
 - Optional **profile-declared keys** (e.g., automotive `asil:`).
 - Optional **allowlisted ecosystem keys** declared in `.markspec.yaml` (for Hugo
@@ -773,7 +776,8 @@ git history — never in front matter.
 
 **Casing convention**: front matter keys use **kebab-case** (`document-id`),
 matching YAML ecosystem convention. Entry trailers keep Title-Case (`Id:`,
-`Satisfies:`, `Labels:`), matching git-trailers convention.
+`Satisfies:`, `Labels:`), matching git-trailers convention. Keys inside
+`default-attributes:` also use entry attribute spelling.
 
 **TOML tolerance**: `+++`-delimited TOML front matter is accepted as input (for
 GitLab-flavored Markdown parity); the formatter normalizes to YAML.
@@ -1015,7 +1019,8 @@ The following attributes apply to every family:
 
 **Draft state** is carried by the `DRAFT` label — a plain universal tag with no
 exclusive-group semantics. Authors set `Labels: DRAFT` on entries that are
-merged but not yet authoritative.
+merged but not yet authoritative. Front-matter `labels: [DRAFT]` applies the
+label to the document and its project-authored entries.
 
 **Retirement** is structural, expressed two ways:
 
@@ -1280,6 +1285,118 @@ display ID and heals a renamed reference via the `markspec.lock` ledger (see the
 display IDs directly, and the MCP read tools (`entry_show`, `entry_list`,
 `entry_neighborhood`, `entry_context`) present all trace targets as display IDs
 — authors and agents never see raw ULIDs in cross-references.
+
+### 2.6 Default attributes
+
+Defaults apply to authored entries in the project. Upstream entries,
+delivered-corpus entries, and reference-shape entries receive no defaults.
+
+| Priority | Source                | Scope                            |
+| -------- | --------------------- | -------------------------------- |
+| 1        | Entry trailer         | One entry                        |
+| 2        | Markdown front matter | Authored entries in the file     |
+| 3        | `.markspec.yaml`      | Authored entries in the project  |
+| 4        | Effective profile     | Entries in the attribute's scope |
+
+Use `default-attributes:` in `.markspec.yaml` or Markdown front matter. Its keys
+are entry attribute names. Use a YAML string for a single-value attribute and a
+string or list of strings for a multi-value attribute. Quote values that YAML
+would otherwise read as numbers or booleans. For example, a project can supply
+this allocation in `.markspec.yaml`.
+
+```yaml
+default-attributes:
+  Allocated-to: SWC_BRAKE_CTRL
+```
+
+In Markdown front matter, `labels:` labels the document and is shorthand for the
+entry default `default-attributes.Labels`. Use one spelling for the entry
+default. If both are present, `MSL-A065` is reported and the file contributes
+neither label default. Other valid defaults in the same block still apply.
+
+```yaml
+---
+labels: [ASIL-B]
+default-attributes:
+  Discipline: software
+---
+```
+
+Profiles declare `default:` on an attribute in `profile.attributes` or a type's
+`attributes`. A child tier's default replaces the parent tier's default for the
+same declaration. An applicable type-level default takes precedence over the
+profile-level default for that key. See the
+[profile schema](../model/annex-profile-schema.md#b4-attributes-profileattributes-and-per-type-attributes).
+Project metadata in `project.yaml` is outside default resolution.
+
+#### Applicability and merge
+
+A default is eligible when the classified entry type has the attribute in its
+effective scope or the attribute is a core attribute available to authored
+entries. In core-only mode, only eligible core attributes apply. A declared
+default with no applicable type in the effective profile produces `MSL-A064`.
+
+- For a single-value attribute, the highest-priority applicable value wins.
+- For `Allocated-to`, the highest-priority source that still has targets
+  eligible for the entry's type wins. An authored allocation replaces the
+  inherited allocation as a whole.
+- Non-trace list values, including `Labels`, are deduplicated in order from the
+  applicable profile default, then `.markspec.yaml`, then front matter, then the
+  entry. Each value keeps its first occurrence. Provenance records only values
+  added to the entry by a default. Defaults have no removal syntax. To narrow
+  their scope, use front matter or write the values on the entries that need
+  them.
+- An inherited `Discipline` is the fallback when the authored `Discipline:`,
+  freeze, classified type, and allocation channels yield no kind. If no
+  inherited discipline is available, the fallback is `system`. A default
+  discipline never acts as an authored override for `MSL-T028` or `MSL-T029`.
+  Provenance records the default only for an entry that uses it as its fallback.
+
+`Allocated-to` is the only trace relation that accepts a default. The classified
+entry type must have an allocation rule. For a target in the project, the rule
+must also accept the target's type. Upstream targets are exempt from that type
+check. An entry cannot inherit a link to itself. An inherited allocation
+participates in discipline classification through the allocation channel. The
+resolver accepts display IDs and ULIDs in allocation defaults. Authored
+allocations retain their existing display-ID lookup for discipline.
+
+`Id`, `Type`, `Discipline-frozen`, generated attributes, and all other trace
+relations, including `Satisfies` and `Verifies`, are forbidden as defaults.
+
+#### Validation and output
+
+MarkSpec checks the default's key, value type, allowed values, and maximum
+cardinality. It also checks discipline kinds and checks labels when the
+effective profile supplies a label vocabulary. Default diagnostics identify the
+source file at line 1 and column 1. A bad default is omitted. See
+[attribute diagnostics](../internal/markspec-core-data-model.md#44-attributes-a).
+
+For project-wide resolution, an unresolved allocation target produces
+`MSL-L006`, or `MSL-T014` when upstreams are declared. A target rejected by the
+allocation rules produces `MSL-R083`. MarkSpec checks target types using the
+effective profile at the default declaration, once for all receiving entries. A
+partial file check can use an unresolved allocation provisionally and leaves the
+existence check to project-wide resolution. MarkSpec validates the merged
+attributes on each entry. A default can satisfy a required attribute, including
+a validated `Discipline` default. A merged list that exceeds the maximum
+cardinality produces `MSL-A002` on the entry. The language server, `check`, and
+`compile` trim profile-typed trailers before resolving defaults.
+
+`markspec fmt` and `markspec insert` leave defaults in their declarations.
+`insert` allocates IDs without resolving defaults or emitting their resolution
+diagnostics. Changing a default changes effective values without editing
+entries.
+
+Compiled JSON and exports in JSON or YAML record each inherited contribution in
+`entry.inheritedAttributes` with its `key`, `values`, and `source`. The source
+has a `kind` of `profile`, `config`, or `front-matter`. The `file` is relative
+to the project root. Profile defaults include the tier ID in `profile` and
+include `file` when the declaring manifest is inside the project. Inherited
+allocation links also carry this source in `link.inherited`. The allocation and
+its source appear in these outputs, in `markspec show`, and in editor inlay
+hints and hover. The traceability report lists `Allocated-to` links alongside
+`Satisfies` and `Satisfied-by`. It shows an inherited allocation as
+`<target> (inherited from <source>)`.
 
 ---
 
@@ -1791,23 +1908,24 @@ Per-file metadata splits into two tiers (mirroring the entry model):
 
 #### Document attributes (authored in front matter)
 
-| Attribute       | Type          | Required | Description                                        |
-| --------------- | ------------- | -------- | -------------------------------------------------- |
-| `document-id`   | `id`          | no       | Document ULID — `01H…` 26-char Crockford base32    |
-| `document-type` | `enum`        | no       | Overrides filename/directive detection (see §6.3)  |
-| `labels`        | `tag-list`    | no       | Classification tags (includes `DRAFT` marker)      |
-| `external-id`   | `external-id` | no       | Cross-system identifier (`scheme:value`)           |
-| `supersedes`    | `id`          | no       | `document-id` of a document this one replaces      |
-| `deprecated`    | `string`      | no       | Retirement reason (non-replacement case)           |
-| `references`    | `citation`    | no       | External reference citations with optional locator |
-| `metadata`      | map           | no       | Org free-form metadata, never validated            |
+| Attribute            | Type                  | Required | Description                                                                                                                                                 |
+| -------------------- | --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `document-id`        | `id`                  | no       | Document ULID — `01H…` 26-char Crockford base32                                                                                                             |
+| `document-type`      | `enum`                | no       | Overrides filename/directive detection (see §6.3)                                                                                                           |
+| `labels`             | string or string list | no       | Classification tags, including `DRAFT`, for the document and every authored entry in the file. Shorthand for the entry default `default-attributes.Labels`. |
+| `default-attributes` | map                   | no       | Entry attribute defaults for the file. See [Default attributes](#26-default-attributes).                                                                    |
+| `external-id`        | `external-id`         | no       | Cross-system identifier (`scheme:value`)                                                                                                                    |
+| `supersedes`         | `id`                  | no       | `document-id` of a document this one replaces                                                                                                               |
+| `deprecated`         | `string`              | no       | Retirement reason (non-replacement case)                                                                                                                    |
+| `references`         | `citation`            | no       | External reference citations with optional locator                                                                                                          |
+| `metadata`           | map                   | no       | Org free-form metadata, never validated                                                                                                                     |
 
 Document lifecycle mirrors entry lifecycle: `DRAFT` label for work in progress;
 `supersedes:` for replacement retirement; `deprecated:` for non-replacement
 retirement. There is no separate `status:` front-matter key. There is no
 `DEPRECATED` / `WITHDRAWN` label.
 
-All attribute value types follow the 14-type system from §2.6. Profiles may
+All attribute value types follow the 14-type system from §2.5. Profiles may
 declare additional keys; projects may allowlist SSG-ecosystem keys in
 `.markspec.yaml` → `frontMatter.allowedKeys` (see §9.1).
 
@@ -1953,6 +2071,10 @@ Summary rules (MSL-S\*) activate only on `summary` documents.
   profile-declared, then `metadata:`, then allowlisted ecosystem keys);
   forbidden keys removed with an info diagnostic (MSL-D001). See §6.
 
+  The `default-attributes:` mapping stays in front matter and inherited values
+  stay out of entry trailers. Malformed default mappings and malformed `labels:`
+  values are preserved for correction.
+
 ---
 
 ## Part 8 — Lint Rules
@@ -2006,20 +2128,20 @@ carrying an `Id:` attribute.
 
 Type resolution and per-type attribute validation (spec §1.3, §1.6):
 
-| ID         | Severity | Rule                                                                                                                                                       |
-| ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-T020` | error    | `Type:` value is neither a core type nor a profile-declared type.                                                                                          |
-| `MSL-T021` | warning  | Core type inferred (display-ID prefix, URI scheme, or discriminating attribute); declare `Type:` explicitly to silence.                                    |
-| `MSL-T022` | warning  | Attribute is core-known but not valid on the entry's resolved type.                                                                                        |
-| `MSL-T023` | error    | `Type:` value looks like a profile-declared type but no profile is loaded (core-only mode).                                                                |
-| `MSL-T024` | warning  | Entry carries a type-specific attribute but its core type could not be resolved (no `Type:`, no profile, no inferable signal).                             |
-| `MSL-T025` | error    | `Discipline:` value is not a known kind (core or profile-declared) — ADR-017 Slice 3.                                                                      |
-| `MSL-T026` | error    | `Discipline-frozen:` value is malformed (expected `<kind>` or `<kind> @ YYYY-MM-DD`, calendar-valid date) — ADR-017 Slice 3.                               |
-| `MSL-T027` | error    | `Discipline-frozen:` parses but its kind is not in the effective kind set — ADR-017 Slice 3.                                                               |
-| `MSL-T028` | warning  | `Discipline:` override conflicts with the type-based derivation (channel 3) — ADR-017 Slice 3.                                                             |
-| `MSL-T029` | warning  | `Discipline:` override conflicts with the allocation-based derivation (channel 4) — ADR-017 Slice 3.                                                       |
-| `MSL-T030` | warning  | `Discipline-frozen:` kind differs from the current channels-3/4 derivation. Not suppressed when current derivation defaults to `system` — ADR-017 Slice 3. |
-| `MSL-T031` | warning  | `Discipline:` and `Discipline-frozen:` both well-formed and reference known kinds, but disagree — ADR-017 Slice 3.                                         |
+| ID         | Severity | Rule                                                                                                                                                                                                  |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-T020` | error    | `Type:` value is neither a core type nor a profile-declared type.                                                                                                                                     |
+| `MSL-T021` | warning  | Core type inferred (display-ID prefix, URI scheme, or discriminating attribute); declare `Type:` explicitly to silence.                                                                               |
+| `MSL-T022` | warning  | Attribute is core-known but not valid on the entry's resolved type.                                                                                                                                   |
+| `MSL-T023` | error    | `Type:` value looks like a profile-declared type but no profile is loaded (core-only mode).                                                                                                           |
+| `MSL-T024` | warning  | Entry carries a type-specific attribute but its core type could not be resolved (no `Type:`, no profile, no inferable signal).                                                                        |
+| `MSL-T025` | error    | `Discipline:` value is not a known kind (core or profile-declared) — ADR-017 Slice 3.                                                                                                                 |
+| `MSL-T026` | error    | `Discipline-frozen:` value is malformed (expected `<kind>` or `<kind> @ YYYY-MM-DD`, calendar-valid date) — ADR-017 Slice 3.                                                                          |
+| `MSL-T027` | error    | `Discipline-frozen:` parses but its kind is not in the effective kind set — ADR-017 Slice 3.                                                                                                          |
+| `MSL-T028` | warning  | `Discipline:` override conflicts with the type-based derivation (channel 3) — ADR-017 Slice 3.                                                                                                        |
+| `MSL-T029` | warning  | `Discipline:` override conflicts with the allocation-based derivation (channel 4) — ADR-017 Slice 3.                                                                                                  |
+| `MSL-T030` | warning  | `Discipline-frozen:` kind differs from the current derivation from type, allocation, or fallback. Not suppressed when the current derivation falls back to the inherited `Discipline` or to `system`. |
+| `MSL-T031` | warning  | `Discipline:` and `Discipline-frozen:` both well-formed and reference known kinds, but disagree — ADR-017 Slice 3.                                                                                    |
 
 Profile-declared enum attributes (e.g., `ASIL`, `Test-level`, `Element-kind`)
 are validated against the vocabulary declared in the active profile's manifest.
@@ -2066,16 +2188,16 @@ token. Any other trace value links to the whole value, so
 
 ### 8.6 Document structure (MSL-D)
 
-| ID         | Severity     | Rule                                                                                                                                                                                                                                                                    |
-| ---------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-D001` | error        | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors with auto-fix to remove. |
-| `MSL-D002` | warning      | Footnotes must not contain requirement IDs.                                                                                                                                                                                                                             |
-| `MSL-D003` | notice       | Non-standard alert types.                                                                                                                                                                                                                                               |
-| `MSL-D004` | warning      | Caption format: `_Table:_` above, `_Figure:_` below.                                                                                                                                                                                                                    |
-| `MSL-D005` | warning      | SVGs: `viewBox` required, no fixed `width`/`height`.                                                                                                                                                                                                                    |
-| `MSL-D006` | configurable | Inline links vs reference-style links. Controlled by `referenceLinks` config: `none` (no check), `warn` (prefer reference-style), `enforce` (require reference-style).                                                                                                  |
-| `MSL-D007` | warning      | Reference definitions at end of document, alphabetical within groups. Auto-fixed.                                                                                                                                                                                       |
-| `MSL-D008` | error        | Image paths must be relative and stay within the document folder. Absolute URLs (`https://...`), repo-root links (`/...`), and paths escaping via `../../` are not permitted (ADR-003).                                                                                 |
+| ID         | Severity     | Rule                                                                                                                                                                                                                                                                                                                                              |
+| ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-D001` | error        | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors with auto-fix to remove. This code also covers malformed `labels` and `default-attributes` values. |
+| `MSL-D002` | warning      | Footnotes must not contain requirement IDs.                                                                                                                                                                                                                                                                                                       |
+| `MSL-D003` | notice       | Non-standard alert types.                                                                                                                                                                                                                                                                                                                         |
+| `MSL-D004` | warning      | Caption format: `_Table:_` above, `_Figure:_` below.                                                                                                                                                                                                                                                                                              |
+| `MSL-D005` | warning      | SVGs: `viewBox` required, no fixed `width`/`height`.                                                                                                                                                                                                                                                                                              |
+| `MSL-D006` | configurable | Inline links vs reference-style links. Controlled by `referenceLinks` config: `none` (no check), `warn` (prefer reference-style), `enforce` (require reference-style).                                                                                                                                                                            |
+| `MSL-D007` | warning      | Reference definitions at end of document, alphabetical within groups. Auto-fixed.                                                                                                                                                                                                                                                                 |
+| `MSL-D008` | error        | Image paths must be relative and stay within the document folder. Absolute URLs (`https://...`), repo-root links (`/...`), and paths escaping via `../../` are not permitted (ADR-003).                                                                                                                                                           |
 
 ### 8.7 Glossary (MSL-G)
 
@@ -2222,6 +2344,10 @@ allowedKeys = ["layout", "permalink", "sidebar_position", "draft", "aliases"]
 | ------------------------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------ |
 | `referenceLinks`          | string   | `"warn"` | `none`, `warn`, `enforce`                                                                                    |
 | `frontMatter.allowedKeys` | string[] | `[]`     | Top-level front-matter keys to accept beyond core / profile / `metadata`. Preserved verbatim, not validated. |
+
+In `.markspec.yaml`, `default-attributes:` maps entry attribute keys to strings
+or lists of strings. A malformed mapping produces `MARKSPEC-YAML-003`. See
+[Default attributes](#26-default-attributes).
 
 All formatting rules are fixed, with one exception: the effective profile
 convention `modal-keywords.casing` changes the casing of modal and EARS keywords

@@ -1,5 +1,5 @@
 /**
- * @module core/validator/value_types
+ * @module core/util/value_types
  *
  * Per-type value validators for profile-declared attributes. Each validator
  * takes a string value and the attribute's declaration, returns `null` when
@@ -10,6 +10,29 @@
 
 import type { AttrDecl, ValueType } from "../model/mod.ts";
 import { DISPLAY_ID_RE, ULID_RE, URI_SCHEME_RE } from "../model/mod.ts";
+import { traceTarget } from "../refs/split.ts";
+
+/** Check the upper cardinality and individual values of a normalized default. */
+export function validateDefaultValues(
+  values: readonly string[],
+  decl: AttrDecl,
+): string | null {
+  if (values.length > decl.cardinality.upper) {
+    return `has ${values.length} values but max is ${decl.cardinality.upper}`;
+  }
+  const isId = decl.type === "id" || decl.type === "id-list";
+  for (const value of values) {
+    const candidate = isId ? traceTarget(value) : value;
+    const detail = validateValue(candidate, decl);
+    if (detail !== null) return detail;
+    if (decl.values && !decl.values.includes(candidate)) {
+      return `value '${candidate}' is not in the declared values [${
+        decl.values.join(", ")
+      }]`;
+    }
+  }
+  return null;
+}
 
 /**
  * Validate one string value against an attribute's declared value type.

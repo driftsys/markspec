@@ -77,6 +77,8 @@ The core is deliberately small and semantics-free. It ships:
   ([ADR-006](./adr-006-property-model.md)).
 - **Document structure** — front matter, document identity, reserved keys
   ([ADR-007](./adr-007-document-structure.md)).
+- **Default attributes** — project, document, and profile defaults for entries
+  ([ADR-039](./adr-039-default-attributes.md)).
 - **CLI** — `markspec fmt`, `check`, `compile`, `show`, `report`,
   `profile show`, `doctor`, `doc build`, `book build`
   ([ADR-005](./adr-005-cli-architecture.md)).
@@ -274,7 +276,8 @@ line that matches what you are working on.
   [ADR-034](./adr-034-uxil-interaction-dsl.md),
   [ADR-024](./adr-024-interface-as-contract.md),
   [ADR-025](./adr-025-counter-less-display-id-pattern.md),
-  [ADR-026](./adr-026-display-id-trace-resolution.md).
+  [ADR-026](./adr-026-display-id-trace-resolution.md),
+  [ADR-039](./adr-039-default-attributes.md).
 - **Tooling, sync & agents:** [ADR-027](./adr-027-cli-smoother-defaults.md),
   [ADR-021](./adr-021-prose-analysis-flagship-build.md),
   [ADR-022](./adr-022-lockfile-and-external-sync.md),
