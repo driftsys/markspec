@@ -267,7 +267,8 @@ markspec compile docs/
 
 Files of a nested project, a folder below the directory with its own
 `.markspec.yaml` or `project.yaml`, are skipped with a warning on stderr: they
-belong to the nested project and its profile.
+belong to the nested project and its profile. `doctor` skips them without the
+warning.
 
 A path that cannot be read ends the command with exit code `1`.
 
@@ -1479,7 +1480,9 @@ Default attributes: 1 issue(s)
 JSON output lists these issues in `diagnostics` and gives their count in
 `defaults.issues`. A default warning or error causes exit `2`. The health report
 includes only default resolution diagnostics from compilation. Run
-`markspec check` for other validation diagnostics.
+`markspec check` for other validation diagnostics. A `default-attributes` value
+in front matter that is not a mapping is reported by `check` as `MSL-D001`, not
+by `doctor`.
 
 When the active profile delivers documents (ADR-030), `doctor` reports the
 document count, corpus entry count, and any health issue (declared-but-missing
