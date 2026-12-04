@@ -267,7 +267,9 @@ markspec compile docs/
 
 Files of a nested project, a folder below the directory with its own
 `.markspec.yaml` or `project.yaml`, are skipped with a warning on stderr: they
-belong to the nested project and its profile.
+belong to the nested project and its profile. `doctor` skips them without the
+warning. An invalid `.markspec.yaml` in a nested project stops both `doctor` and
+bare `check` with exit code `1`.
 
 A path that cannot be read ends the command with exit code `1`.
 
@@ -1449,8 +1451,8 @@ markspec profile describe relation Satisfies
 
 #### doctor
 
-Project health check: verifies `project.yaml`, profile configuration, and
-project structure.
+Reports the health of the project, including its configuration, profile, and
+default attributes.
 
 ```sh
 markspec doctor
@@ -1459,6 +1461,29 @@ markspec doctor
 | Flag       | Type   | Default | Description                   |
 | ---------- | ------ | ------- | ----------------------------- |
 | `--format` | string | `text`  | Output format: `json`, `text` |
+
+`doctor` compiles the project's own files, using the files a bare
+[`markspec check`](#check) finds for that project. **Entries by discipline**
+counts the compiled entries.
+
+The **Default attributes** section reports issues found while resolving
+defaults. These include invalid defaults (`MSL-A060` to `MSL-A065`) declared in
+`.markspec.yaml`, Markdown front matter, or the profile, unresolved default
+allocation targets (`MSL-L006` or `MSL-T014`), and default allocation targets of
+an incompatible type (`MSL-R083`). For example, an allocation to a missing
+component produces this report excerpt.
+
+```text
+Default attributes: 1 issue(s)
+  warning[MSL-L006]: .markspec.yaml: default 'Allocated-to': target 'SWC-9999' does not resolve to any entry
+```
+
+JSON output lists these issues in `diagnostics` and gives their count in
+`defaults.issues`. A default warning or error causes exit `2`. The health report
+includes only default resolution diagnostics from compilation. Run
+`markspec check` for other validation diagnostics. For a `default-attributes`
+value in front matter, `check` reports `MSL-D001` unless the value maps
+attribute keys to strings or lists of strings. `doctor` omits this diagnostic.
 
 When the active profile delivers documents (ADR-030), `doctor` reports the
 document count, corpus entry count, and any health issue (declared-but-missing
@@ -1477,9 +1502,10 @@ and `sources`.
 
 Warnings and errors in the health report cause exit `2`. Informational notes
 leave the exit code unchanged. Setup errors cause exit `1` before a report. This
-includes errors loading the active profile during initial compilation, such as a
-`PROFILE-SYNC-003` error in its manifest. Mapping-file read, parse, and merge
-errors appear in the health report and cause exit `2`.
+includes an invalid `.markspec.yaml` in a nested project and errors loading the
+active profile during initial compilation, such as a `PROFILE-SYNC-003` error in
+its manifest. Mapping-file read, parse, and merge errors appear in the health
+report and cause exit `2`.
 
 If the lock root is an enclosing project, for example when it excludes the
 nested project where the command runs, `doctor` uses local or cached profiles

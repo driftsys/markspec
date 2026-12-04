@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import type { CompileResult, Entry, Link } from "../../core/mod.ts";
+import type { CompileResult, DisplayId, Entry, Link } from "../../core/mod.ts";
 import { makeDisplayId } from "../../core/mod.ts";
 import { MAX_NODES, renderNeighborhood } from "./neighborhood.ts";
 
@@ -18,8 +18,8 @@ function link(from: string, to: string, kind = "satisfies"): Link {
 
 function compiled(entries: Entry[], links: Link[]): CompileResult {
   const entryMap = new Map(entries.map((e) => [e.displayId, e]));
-  const forward = new Map<string, Link[]>();
-  const reverse = new Map<string, Link[]>();
+  const forward = new Map<DisplayId, Link[]>();
+  const reverse = new Map<DisplayId, Link[]>();
   for (const l of links) {
     (forward.get(l.from) ?? forward.set(l.from, []).get(l.from)!).push(l);
     (reverse.get(l.to) ?? reverse.set(l.to, []).get(l.to)!).push(l);
@@ -29,7 +29,11 @@ function compiled(entries: Entry[], links: Link[]): CompileResult {
     links,
     forward,
     reverse,
-  } as unknown as CompileResult;
+    documents: new Map(),
+    diagnostics: [],
+    defaultDiagnostics: [],
+    typeRegistry: { bindings: new Map(), typedefs: new Map() },
+  };
 }
 
 Deno.test("renderNeighborhood: shows parents (up) and children (down)", () => {

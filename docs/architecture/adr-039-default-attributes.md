@@ -182,6 +182,33 @@ would reload every project. Publishing profile diagnostics on `.markspec.yaml`
 only was rejected because the author edits the manifest that holds the error,
 and the issue asks for the manifest file.
 
+## Amendment (2026-12-04, #1103)
+
+`markspec doctor` reports default attribute diagnostics. Before this change it
+compiled an empty file list without project-wide validation, so it did not
+report invalid front-matter defaults or default allocation targets that do not
+resolve.
+
+- **Compile the project's own files.** `doctor` compiles the files that a bare
+  `markspec check` finds, with `projectWide: true`. Target resolution
+  (`MSL-L006`, `MSL-T014`, `MSL-R083`) needs every entry.
+- **Report only default diagnostics.** `CompileResult.defaultDiagnostics` holds
+  the diagnostics that `applyDefaultAttributes` produces and the parser's
+  `MSL-A065`. The compiler selects `MSL-A065` by code because it applies only to
+  a default source. This amendment rejects selection by code for `MSL-L006` and
+  `MSL-R083` because those codes also apply to authored trailers. It also
+  rejects message matching because changes to diagnostic wording could affect
+  the selection. `doctor` reports only this list from compilation.
+- **Report shape.** Text output has a `Default attributes` section. JSON adds
+  the issues to `diagnostics` and adds `defaults: { issues: N }`. A warning or
+  error makes `doctor` exit 2.
+- **Discipline counts.** `Entries by discipline` now counts the compiled project
+  entries instead of an empty list.
+
+Alternatives considered: validating the default sources without a compile was
+rejected because the allocation target check needs every entry and the profile's
+trace rules, which the compile already resolves.
+
 See [Default attributes](../spec/language/language.md#26-default-attributes) for
 syntax and diagnostics.
 

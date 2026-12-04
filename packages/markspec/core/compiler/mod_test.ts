@@ -1562,6 +1562,82 @@ Deno.test("compile: a missing Satisfies target with a profile yields MSL-L006", 
   assertEquals(l006[0].location?.file, "/r/sreq.md");
 });
 
+Deno.test("compile: reports default diagnostics separately by origin", async () => {
+  const paths = ["/r/req.md", "/r/sreq.md"];
+  const active = traceProfile();
+  const requirement = active.types.get("requirement")!;
+  const { origin } = requirement;
+  const options = {
+    readFile: reader({
+      ...TRACE_FILES,
+      "/r/req.md": `---
+labels: [document]
+default-attributes:
+  Labels: [base]
+  Undeclared: value
+---
+
+${TRACE_FILES["/r/req.md"]}`,
+    }),
+    profile: {
+      ...active,
+      types: new Map(active.types)
+        .set("requirement", {
+          origin,
+          value: {
+            ...requirement.value,
+            traceability: new Map([["Allocated-to", {
+              origin,
+              value: { target: ["software-component"], required: false },
+            }]]),
+          },
+        })
+        .set("software-component", {
+          origin,
+          value: {
+            ...requirement.value,
+            name: "software-component",
+            extends: "SoftwareComponent",
+            displayIdPattern: { value: "SWC-{n:04d}", origin },
+          },
+        }),
+    },
+  };
+  const result = await compile(paths, {
+    ...options,
+    defaults: {
+      project: {
+        file: "/r/.markspec.yaml",
+        values: new Map([
+          ["Undeclared", "value"],
+          ["Allocated-to", "SWC-9999"],
+        ]),
+      },
+    },
+  });
+
+  assertExists(result.defaultDiagnostics);
+  assertEquals(
+    result.defaultDiagnostics.map((d) => [d.code, d.location?.file]).sort(),
+    [
+      ["MSL-A061", "/r/.markspec.yaml"],
+      ["MSL-A061", "/r/req.md"],
+      ["MSL-A065", "/r/req.md"],
+      ["MSL-L006", "/r/.markspec.yaml"],
+    ],
+  );
+  assertArrayIncludes(result.diagnostics, result.defaultDiagnostics);
+  const authored = result.diagnostics.find((d) =>
+    d.code === "MSL-L006" && d.location?.file === "/r/sreq.md"
+  );
+  assertExists(authored);
+  assert(!result.defaultDiagnostics.includes(authored));
+
+  const disabled = await compile(paths, { ...options, defaults: false });
+  assertEquals(disabled.defaultDiagnostics, []);
+  assert(!disabled.diagnostics.some((d) => d.code === "MSL-A061"));
+});
+
 Deno.test("compile: declaredUpstreamIds turns the unresolved target into MSL-T014", async () => {
   const result = await compile(["/r/req.md", "/r/sreq.md"], {
     readFile: reader(TRACE_FILES),

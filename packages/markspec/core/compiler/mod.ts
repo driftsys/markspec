@@ -210,6 +210,14 @@ export interface CompileResult {
   /** Diagnostics from parsing and validation. */
   readonly diagnostics: readonly Diagnostic[];
   /**
+   * Diagnostics about default attributes in this compile: those produced
+   * while applying default attributes, and the parser's `MSL-A065` for front
+   * matter that sets both `labels` and `default-attributes.Labels`. These
+   * diagnostics are also included in `diagnostics`. This list is empty when
+   * `options.defaults` is `false`.
+   */
+  readonly defaultDiagnostics: readonly Diagnostic[];
+  /**
    * Corpus-wide index of typl bindings and typedefs across all entries.
    * See ADR-019. Built by validateTypl during compile.
    */
@@ -372,6 +380,16 @@ export async function compile(
       documents: documentDefaults,
     }, validationScope);
   const effectiveEntries = effective?.entries ?? trimmedEntries;
+  // The parser reports MSL-A065 (front matter sets both `labels` and
+  // `default-attributes.Labels`). That code exists only for a default source,
+  // so it is listed with the default diagnostics; it is already in
+  // `parseDiagnostics`.
+  const defaultDiagnostics = effective
+    ? [
+      ...parseDiagnostics.filter((d) => d.code === "MSL-A065"),
+      ...effective.diagnostics,
+    ]
+    : [];
   if (effective) parseDiagnostics.push(...effective.diagnostics);
 
   // Phase 2: Validate all entries with the same validator pipeline that
@@ -497,6 +515,7 @@ export async function compile(
     reverse,
     documents,
     diagnostics,
+    defaultDiagnostics,
     typeRegistry,
   };
 }

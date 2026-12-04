@@ -56,6 +56,7 @@ function makeResult(
     reverse,
     documents: new Map(),
     diagnostics: [],
+    defaultDiagnostics: [],
     typeRegistry: { bindings: new Map(), typedefs: new Map() },
   };
 }
