@@ -6,7 +6,7 @@
 
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import { ulid } from "@std/ulid";
-import { applyDefaultAttributes } from "./mod.ts";
+import { applyDefaultAttributes, effectiveAttributeRows } from "./mod.ts";
 import { classifyDisciplineDefaults } from "../compiler/discipline_classifier.ts";
 import { parseMarkspecYaml } from "../config/markspec.ts";
 import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
@@ -128,6 +128,63 @@ function values(
 function project(defaults: Record<string, string | readonly string[]>) {
   return { file: ".markspec.yaml", values: values(defaults) };
 }
+
+Deno.test("effectiveAttributeRows: returns the authored rows when there are no defaults", () => {
+  const authored = entry("REQ-0001", "      Labels: entry\n");
+  assertStrictEquals(effectiveAttributeRows(authored), authored.rawAttributes);
+});
+
+Deno.test("effectiveAttributeRows: preserves authored order and identifies each inherited source", () => {
+  const authored = entry("REQ-0001", "      Labels: entry\n");
+  assert(authored.id);
+  const component = entry("SWC-0001");
+  const active = profile();
+  const defaults = applyDefaultAttributes([authored, component], active, {
+    project: project({ Labels: ["project"], "Allocated-to": "SWC-0001" }),
+    documents: new Map([["req.md", values({ Labels: ["document"] })]]),
+  });
+  assertEquals(defaults.diagnostics, []);
+  const fromProfile = { kind: "profile", profile: "@test/defaults" } as const;
+  const fromConfig = { kind: "config", file: ".markspec.yaml" } as const;
+  assertEquals(effectiveAttributeRows(defaults.entries[0]), [
+    { key: "Id", value: authored.id },
+    { key: "Labels", value: "entry" },
+    { key: "Status", value: "type", inherited: fromProfile },
+    { key: "Labels", value: "profile", inherited: fromProfile },
+    { key: "Labels", value: "shared", inherited: fromProfile },
+    { key: "Labels", value: "project", inherited: fromConfig },
+    {
+      key: "Labels",
+      value: "document",
+      inherited: { kind: "front-matter", file: "req.md" },
+    },
+    { key: "Allocated-to", value: "SWC-0001", inherited: fromConfig },
+  ]);
+});
+
+Deno.test("effectiveAttributeRows: includes the inherited Discipline without removing authored rows", () => {
+  const authored = entry("REQ-0001", "      Labels: entry\n");
+  assert(authored.id);
+  assertEquals(
+    effectiveAttributeRows({
+      ...authored,
+      inheritedAttributes: [{
+        key: "Discipline",
+        values: ["software"],
+        source: { kind: "config", file: ".markspec.yaml" },
+      }],
+    }),
+    [
+      { key: "Id", value: authored.id },
+      { key: "Labels", value: "entry" },
+      {
+        key: "Discipline",
+        value: "software",
+        inherited: { kind: "config", file: ".markspec.yaml" },
+      },
+    ],
+  );
+});
 
 Deno.test("applyDefaultAttributes: skips classification when all sources are empty", () => {
   const active = profile(PROFILE.replaceAll(/^\s+default: .*\n/gm, "\n"));

@@ -26,6 +26,7 @@ import type {
   CompileResult,
   Diagnostic,
   EffectiveProfile,
+  Entry,
   ProjectConfig,
 } from "../core/mod.ts";
 import { renderChapterHtml } from "./site/mod.ts";
@@ -37,7 +38,7 @@ import type { BookStructure, Chapter } from "./summary/mod.ts";
 export interface BuildBookOptions {
   /** Resolved chapter file contents keyed by path. */
   readonly files: ReadonlyMap<string, string>;
-  /** Compiled project model (for traceability context). */
+  /** Compiled project model supplying the effective attributes of each chapter. */
   readonly compiled: CompileResult;
   /** Project configuration from `project.yaml`. */
   readonly config: ProjectConfig;
@@ -66,6 +67,17 @@ export interface BuildBookResult {
   readonly chapters: readonly BuiltChapter[];
   /** Diagnostics collected during rendering. */
   readonly diagnostics: readonly Diagnostic[];
+}
+
+/** Match parsed entries to compiled entries from the same file by line and display ID. */
+export function effectiveEntryLookup(
+  entries: readonly Entry[],
+): (parsed: Entry) => Entry | undefined {
+  const byLine = new Map(entries.map((entry) => [entry.location.line, entry]));
+  return (parsed) => {
+    const compiled = byLine.get(parsed.location.line);
+    return compiled?.displayId === parsed.displayId ? compiled : undefined;
+  };
 }
 
 /**
@@ -123,6 +135,14 @@ export function buildBook(
     });
   }
 
+  const entriesByFile = new Map<string, Entry[]>();
+  for (const entry of options.compiled.entries.values()) {
+    const file = normalize(entry.location.file);
+    const entries = entriesByFile.get(file);
+    if (entries) entries.push(entry);
+    else entriesByFile.set(file, [entry]);
+  }
+
   const rewriteImage = options.rewriteImage;
   for (const chapter of allChapters) {
     if (!chapter.path) continue; // skip drafts
@@ -132,6 +152,9 @@ export function buildBook(
     const { html } = renderChapterHtml(markdown, {
       file: chapter.path,
       profile: options.profile,
+      effectiveEntry: effectiveEntryLookup(
+        entriesByFile.get(normalize(chapter.path)) ?? [],
+      ),
       chapterSlugs,
       rewriteImage: rewriteImage && ((src) => rewriteImage(chapter.path!, src)),
     });

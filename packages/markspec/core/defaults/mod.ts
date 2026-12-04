@@ -8,6 +8,7 @@
 import { isAbsolute, relative, resolve } from "@std/path";
 import {
   type AttrDecl,
+  type Attribute,
   attributeSpec,
   CORE_KINDS,
   CORE_RELATION_KEYS,
@@ -39,6 +40,32 @@ import type { DefaultAttributeValues } from "../util/default_attributes.ts";
 import { validateDefaultValues } from "../util/value_types.ts";
 
 export type { InheritedAttribute, InheritedSource } from "../model/mod.ts";
+
+/** An authored or inherited attribute value ready for display. */
+export interface EffectiveAttributeRow extends Attribute {
+  /** Source of an inherited value. Absent for authored values. */
+  readonly inherited?: InheritedSource;
+}
+
+/** Return authored rows in source order, followed by inherited rows with their sources. */
+export function effectiveAttributeRows(
+  entry: Entry,
+): readonly EffectiveAttributeRow[] {
+  if (!entry.inheritedAttributes?.length) return entry.rawAttributes;
+
+  let appendedCount = 0;
+  const inheritedRows = entry.inheritedAttributes.flatMap(
+    ({ key, values, source }) => {
+      // The discipline classifier records the fallback separately from rawAttributes.
+      if (key !== "Discipline") appendedCount += values.length;
+      return values.map((value) => ({ key, value, inherited: source }));
+    },
+  );
+  return [
+    ...entry.rawAttributes.slice(0, entry.rawAttributes.length - appendedCount),
+    ...inheritedRows,
+  ];
+}
 
 /** Return the source label, with the front-matter file path when requested. */
 export function formatInheritedSource(

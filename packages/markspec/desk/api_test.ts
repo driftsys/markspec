@@ -1044,6 +1044,79 @@ function withoutEntry(
 
 const SYSTEM_DOC = "/api/v1/documents?path=docs/system.md";
 
+async function compileSystemWithRationale(text: string, rationale: string) {
+  return await compile([join(FIXTURE_ROOT, "docs", "system.md")], {
+    readFile: () => Promise.resolve(text),
+    profile: (await fixture).profile,
+    defaults: {
+      projectRoot: FIXTURE_ROOT,
+      project: {
+        file: join(FIXTURE_ROOT, ".markspec.yaml"),
+        values: new Map([["Rationale", rationale]]),
+      },
+    },
+  });
+}
+
+Deno.test("desk api: documents renders a default and its source", async () => {
+  const { h, state } = await editableHandler();
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  const res = await h(get(SYSTEM_DOC));
+  assertEquals(res.status, 200);
+  assertStringIncludes(
+    (await res.json()).html,
+    '<span class="inherited">Rationale: <code>Review note</code>' +
+      " (inherited from .markspec.yaml)</span>",
+  );
+});
+
+Deno.test("desk api: documents matches effective rows by both line and display ID", async () => {
+  const { h, state } = await editableHandler();
+  state.text = `- [SYS_BRK_0001] First requirement
+
+      Id: 01JBRK00000000000000000003
+
+- [SYS_BRK_0002] Second requirement
+
+      Id: 01JBRK00000000000000000004
+`;
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  state.text = state.text.replace("SYS_BRK_0001", "SYS_BRK_0003") +
+    `
+- [SYS_BRK_0001] Moved requirement
+
+      Id: 01JBRK00000000000000000003
+`;
+
+  const res = await h(get(SYSTEM_DOC));
+  assertEquals(res.status, 200);
+  const { html } = await res.json();
+  assertStringIncludes(html, 'id="entry-SYS_BRK_0003"');
+  assertStringIncludes(html, 'id="entry-SYS_BRK_0001"');
+  assertEquals(html.match(/Rationale: <code>Review note<\/code>/g)?.length, 1);
+});
+
+Deno.test("desk api: documents revalidates when a default changes with the same file text", async () => {
+  const { h, state } = await editableHandler();
+  state.compiled = await compileSystemWithRationale(state.text, "Old note");
+  const first = await h(get(SYSTEM_DOC));
+  assertEquals(first.status, 200);
+  await first.body?.cancel();
+  const etag = first.headers.get("etag");
+  assertExists(etag);
+
+  state.compiled = await compileSystemWithRationale(state.text, "New note");
+  const second = await h(
+    get(SYSTEM_DOC, { headers: { "if-none-match": etag } }),
+  );
+  assertEquals(second.status, 200);
+  assertNotEquals(second.headers.get("etag"), etag);
+  assertStringIncludes(
+    (await second.json()).html,
+    "Rationale: <code>New note</code>",
+  );
+});
+
 Deno.test("desk api: documents carries a strong ETag", async () => {
   const { h } = await editableHandler();
   const res = await h(get(SYSTEM_DOC));

@@ -21,6 +21,8 @@ import type { Caption, EffectiveProfile, Entry } from "../../core/mod.ts";
 import {
   detectCaptions,
   DISPLAY_ID_CHAR_RE,
+  effectiveAttributeRows,
+  formatInheritedSource,
   parse,
   resolveEntryColor,
 } from "../../core/mod.ts";
@@ -36,6 +38,8 @@ export interface RenderChapterOptions {
   readonly file?: string;
   /** Active profile, if any. Drives per-entry color resolution. */
   readonly profile?: EffectiveProfile;
+  /** Find the compiled entry for a parsed entry to render its effective attributes. */
+  readonly effectiveEntry?: (parsed: Entry) => Entry | undefined;
   /**
    * Every chapter's source path mapped to its book-build output slug
    * (e.g. `"recipes-deploy"`, written as `recipes-deploy.html`). When
@@ -156,16 +160,18 @@ export function renderChapterHtml(
     }
 
     if (region.kind === "entry") {
+      const entry = region.entry!;
       parts.push(
         _entryToHtml(
-          region.entry!,
+          entry,
           options.profile,
           processor,
           options.knownDisplayIds,
-          !emittedAnchors.has(region.entry!.displayId),
+          !emittedAnchors.has(entry.displayId),
+          options.effectiveEntry?.(entry),
         ),
       );
-      emittedAnchors.add(region.entry!.displayId);
+      emittedAnchors.add(entry.displayId);
     } else if (region.kind === "alert") {
       const raw = lines.slice(region.start, region.end);
       parts.push(_alertToHtml(region.alertType!, raw, processor));
@@ -199,7 +205,7 @@ export interface RenderEntryOptions {
  * Render one entry as the same `req-block` markup the chapter renderer
  * produces for it. Links in the entry body are not rewritten.
  *
- * @param entry - Parsed entry to render
+ * @param entry - Parsed or compiled entry to render
  * @param options - Render options
  * @returns HTML for the entry block
  */
@@ -643,39 +649,50 @@ function _entryToHtml(
   processor: _ProseProcessor,
   knownDisplayIds?: ReadonlySet<string>,
   includeAnchor = true,
+  attributeEntry = entry,
 ): string {
   const blockClass = _entryClass(entry, profile);
 
-  const labelsAttr = entry.rawAttributes.find((a) => a.key === "Labels");
-  const labels = labelsAttr
-    ? labelsAttr.value.split(",").map((s) => s.trim()).filter(Boolean)
-    : [];
+  const labels = new Set<string>();
+  const pills: string[] = [];
+  const meta: string[] = [];
+  for (
+    const { key, value, inherited } of effectiveAttributeRows(attributeEntry)
+  ) {
+    const source = inherited
+      ? _escapeHtml(formatInheritedSource(inherited, true))
+      : undefined;
+    if (key === "Labels") {
+      for (const segment of value.split(",")) {
+        const label = segment.trim();
+        if (!label || labels.has(label)) continue;
+        labels.add(label);
+        const attrs = source === undefined
+          ? 'class="pill"'
+          : `class="pill inherited" title="inherited from ${source}"`;
+        pills.push(`<span ${attrs}>${_escapeHtml(label)}</span>`);
+      }
+    } else {
+      const attrs = source === undefined ? "" : ' class="inherited"';
+      const suffix = source === undefined ? "" : ` (inherited from ${source})`;
+      meta.push(
+        `<span${attrs}>${_escapeHtml(key)}: <code>${
+          _valueToHtml(value, knownDisplayIds)
+        }</code>${suffix}</span>`,
+      );
+    }
+  }
 
-  const metaAttrs = entry.rawAttributes.filter((a) => a.key !== "Labels");
-
-  const pillsHtml = labels.length > 0
-    ? `<span class="pill-group">${
-      labels
-        .map((l) => `<span class="pill">${_escapeHtml(l)}</span>`)
-        .join("")
-    }</span>`
+  const pillsHtml = pills.length > 0
+    ? `<span class="pill-group">${pills.join("")}</span>`
     : "";
 
   const bodyHtml = entry.body.trim()
     ? `<div class="req-body">${_proseToHtml(entry.body, processor)}</div>`
     : "";
 
-  const metaHtml = metaAttrs.length > 0
-    ? `<div class="req-meta">${
-      metaAttrs
-        .map(
-          (a) =>
-            `<span>${_escapeHtml(a.key)}: <code>${
-              _valueToHtml(a.value, knownDisplayIds)
-            }</code></span>`,
-        )
-        .join(" · ")
-    }</div>`
+  const metaHtml = meta.length > 0
+    ? `<div class="req-meta">${meta.join(" · ")}</div>`
     : "";
 
   const anchor = _escapeHtml(entry.displayId);

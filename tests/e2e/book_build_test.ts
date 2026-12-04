@@ -82,6 +82,33 @@ Deno.test("book build: exits 0 and writes HTML files", async () => {
   assertStringIncludes(stderr, "index.html");
 });
 
+Deno.test("book build: renders a project default and its source in a chapter", async () => {
+  const result = await markspecPersist(["book", "build"], {
+    "project.yaml": PROJECT_YAML,
+    "SUMMARY.md": "# Summary\n\n- [Requirements](./docs/requirements.md)\n",
+    ".markspec.yaml": "default-attributes:\n  Rationale: Project rationale\n",
+    "docs/requirements.md": `- [STK_SYS_0001] Requirement
+
+  The system shall record each command.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+  });
+  try {
+    assertEquals(result.code, 0, result.stderr);
+    const html = await Deno.readTextFile(
+      `${result.dir}/_site/docs-requirements.html`,
+    );
+    assertStringIncludes(
+      html,
+      '<span class="inherited">Rationale: <code>Project rationale</code>' +
+        " (inherited from .markspec.yaml)</span>",
+    );
+  } finally {
+    await Deno.remove(result.dir, { recursive: true });
+  }
+});
+
 Deno.test("book build: identified entry without profile gets hue-blue fallback", async () => {
   const dir = await Deno.makeTempDir();
   try {

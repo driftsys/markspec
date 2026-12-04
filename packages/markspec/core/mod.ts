@@ -267,11 +267,13 @@ export {
 } from "./parser/mod.ts";
 export {
   applyDefaultAttributes,
+  effectiveAttributeRows,
   formatInheritedSource,
 } from "./defaults/mod.ts";
 export type {
   DefaultAttributeOptions,
   DefaultAttributeSources,
+  EffectiveAttributeRow,
   InheritedAttribute,
   InheritedSource,
 } from "./defaults/mod.ts";
