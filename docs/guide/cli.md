@@ -1449,8 +1449,8 @@ markspec profile describe relation Satisfies
 
 #### doctor
 
-Project health check: verifies `project.yaml`, profile configuration, and
-project structure.
+Reports the health of the project, including its configuration, profile, and
+default attributes.
 
 ```sh
 markspec doctor
@@ -1459,6 +1459,27 @@ markspec doctor
 | Flag       | Type   | Default | Description                   |
 | ---------- | ------ | ------- | ----------------------------- |
 | `--format` | string | `text`  | Output format: `json`, `text` |
+
+`doctor` compiles the project's own files, using the files a bare
+[`markspec check`](#check) finds for that project. **Entries by discipline**
+counts the compiled entries.
+
+The **Default attributes** section reports issues found while resolving
+defaults. These include invalid defaults (`MSL-A060` to `MSL-A065`) declared in
+`.markspec.yaml`, Markdown front matter, or the profile, unresolved default
+allocation targets (`MSL-L006` or `MSL-T014`), and default allocation targets of
+an incompatible type (`MSL-R083`). For example, an allocation to a missing
+component produces this report excerpt.
+
+```text
+Default attributes: 1 issue(s)
+  warning[MSL-L006]: .markspec.yaml: default 'Allocated-to': target 'SWC-9999' does not resolve to any entry
+```
+
+JSON output lists these issues in `diagnostics` and gives their count in
+`defaults.issues`. A default warning or error causes exit `2`. The health report
+includes only default resolution diagnostics from compilation. Run
+`markspec check` for other validation diagnostics.
 
 When the active profile delivers documents (ADR-030), `doctor` reports the
 document count, corpus entry count, and any health issue (declared-but-missing

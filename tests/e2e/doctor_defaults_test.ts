@@ -87,6 +87,37 @@ Deno.test("doctor: clean project reports defaults and counts entries", async () 
   assertStringIncludes(stderr, "Entries by discipline: system: 1");
 });
 
+Deno.test("doctor: skips a nested project's defaults without a warning", async () => {
+  const files = {
+    ...BASE,
+    "nested/project.yaml": "name: nested\nversion: 0.1.0\n",
+    "nested/.markspec.yaml": "default-profile: false\n",
+    "nested/requirements.md": `---
+default-attributes:
+  Id: 01HGW2Q8MNP3RSTVWXYZABCDEG
+---
+
+${REQUIREMENT}`,
+  };
+  const nested = await markspec(["doctor"], { files, cwd: "nested" });
+  assertEquals(nested.code, 2, nested.stderr);
+  assertStringIncludes(nested.stderr, "error[MSL-A060]");
+
+  const { code, stderr } = await markspec(["doctor"], files);
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(stderr, "Default attributes: ok");
+  assertNotMatch(
+    stderr,
+    /MSL-A060|warning: skipped the files of the nested project/,
+  );
+
+  const compiled = await markspec(["compile", "."], files);
+  assertStringIncludes(
+    compiled.stderr,
+    "warning: skipped the files of the nested project",
+  );
+});
+
 Deno.test("doctor: JSON includes default issues and their source", async () => {
   const { code, stdout, stderr } = await markspec(
     ["doctor", "--format", "json"],

@@ -188,6 +188,6 @@ syntax and diagnostics.
 Diagnostics: `MSL-A060` to `MSL-A065` for invalid defaults at their source,
 `MSL-L006`, `MSL-T014` and `MSL-R083` for default trace targets, and
 `PROFILE-DEFAULT-001` for a profile `default:` that does not fit its own
-declaration.
+declaration. `markspec doctor` reports default resolution diagnostics (#1103).
 
 Satisfies: issue #1097 acceptance criteria. Amends ADR-007 and ADR-017.

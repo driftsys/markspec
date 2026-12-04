@@ -376,7 +376,7 @@ export async function compileProject(
     withContributors?: boolean;
     /** Skip entry defaults when compiling for ID allocation. */
     applyDefaults?: boolean;
-    /** Print the compiler's diagnostics to stderr. Defaults to true. */
+    /** Print compiler diagnostics and nested-project warnings to stderr (default true). */
     printDiagnostics?: boolean;
     /**
      * The project root to compile against. Omitted: the `project.yaml`
@@ -405,11 +405,17 @@ export async function compileProject(
     ? await requireProjectConfig()
     : await loadProjectConfigAt(opts.projectRoot);
   const projectRoot = configResult.projectRoot;
-  // Report profile configuration diagnostics before discovery reads excludes.
+  // Load the profile first so its diagnostics appear before discovery messages.
+  // Discovery reads its own configuration. When both steps complete, only
+  // the order of stderr lines depends on which step runs first.
   const chain = projectRoot !== undefined
     ? await loadActiveProfile(projectRoot)
     : null;
-  const files = await expandPathArguments(paths, projectRoot);
+  const files = await expandPathArguments(
+    paths,
+    projectRoot,
+    opts.printDiagnostics !== false,
+  );
   const {
     compile,
     deriveUpstreamId,
@@ -563,15 +569,17 @@ function isUnreadablePath(
  *
  * Files of a nested project, one with its own `.markspec.yaml` or
  * `project.yaml`, are skipped: they belong to another profile than the one
- * the caller compiles with. One warning on standard error names each skipped
- * nested project. A file is kept once, even when two arguments name it
- * differently (`docs/a.md` and `./docs/a.md`).
+ * the caller compiles with. By default, one warning on standard error names
+ * each skipped nested project. A file is kept once, even when two arguments
+ * name it differently (`docs/a.md` and `./docs/a.md`).
  *
  * @param projectRoot - The project root the caller compiles for.
+ * @param warnOnNestedProjects - Whether to warn when skipping nested projects.
  */
 export async function expandPathArguments(
   paths: readonly string[],
   projectRoot?: string,
+  warnOnNestedProjects = true,
 ): Promise<string[]> {
   const out = new Map<string, string>();
   const add = (file: string) => {
@@ -601,7 +609,7 @@ export async function expandPathArguments(
         projectRoot !== undefined && root !== undefined &&
         resolve(root) !== resolve(projectRoot)
       ) {
-        if (!warned.has(root)) {
+        if (warnOnNestedProjects && !warned.has(root)) {
           warned.add(root);
           console.error(
             `warning: skipped the files of the nested project at ${root}: ` +
