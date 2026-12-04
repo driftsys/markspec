@@ -152,3 +152,21 @@ Deno.test("doctor: authored trace issue stays in check", async () => {
   assertStringIncludes(stderr, "Default attributes: ok");
   assertNotMatch(stderr, /MSL-L006|REQ-9999/);
 });
+
+Deno.test("doctor: front matter with both label sources exits 2", async () => {
+  const { code, stderr } = await markspec(["doctor"], {
+    files: {
+      ...BASE,
+      "docs/requirements.md": `---
+labels: [document]
+default-attributes:
+  Labels: [base]
+---
+
+${REQUIREMENT}`,
+    },
+  });
+  assertEquals(code, 2, stderr);
+  assertStringIncludes(stderr, "Default attributes: 1 issue(s)");
+  assertStringIncludes(stderr, `error[MSL-A065]: ${REQUIREMENTS_PATH}:`);
+});
