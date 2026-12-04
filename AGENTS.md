@@ -559,11 +559,11 @@ docs/
 - `adr-027-cli-smoother-defaults.md` — bare `check`/`lint`/`fmt` default to
   whole-project scope via gitignore-aware `core/discovery/`; `project.yaml`
   `exclude:`; `check` becomes the composite gate (structure + traceability + fmt
-  drift `MSL-F010` + lockfile drift `MSL-L212` + advisory prose lint); extra
-  gates are project-wide only, file-local `check <file>` stays fast structural;
-  lock↔check discovery parity; amended by #845: a `.markspec.yaml`-only project
-  is a valid bare-invocation root, and explicit files resolve their project per
-  file
+  drift `MSL-F010` + lockfile drift `MSL-L212` + profile sync mappings +
+  advisory prose lint); extra gates are project-wide only, file-local
+  `check <file>` stays fast structural; lock↔check discovery parity; amended by
+  #845: a `.markspec.yaml`-only project is a valid bare-invocation root, and
+  explicit files resolve their project per file
 - `adr-028-mcp-project-discovery.md` — `markspec mcp` resolves its project root
   from an ordered candidate list (`--root` > `MARKSPEC_PROJECT_ROOT` >
   `CLAUDE_PROJECT_DIR` > `cwd`), resolved once at startup; MCP roots

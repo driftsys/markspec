@@ -56,13 +56,11 @@ project uses. Small language-spec amendment (§2.3 Reference entries); other
 Reference convenience attributes (`Reference-document:`, `License:`) stay
 profile-declared.
 
-### 6. `newest-wins` conflict policy dropped from MVP (sync OQ2)
+### 6. Supported conflict policies (sync OQ2)
 
-No external system clock can be trusted by default (timezones, NTP drift, server
-clock skew, batched update timestamps). Vocabulary is `manual` (default) /
-`local-wins` / `remote-wins` plus per-direction sensible defaults. Revisit
-post-1.0 when a real consumer demands it, with a per-system
-`clock-trustworthy: true` opt-in.
+Mapping files accept `manual`, `local-wins`, and `remote-wins`. The default is
+`manual` for every direction. MarkSpec rejects `newest-wins` with `MSL-S003`
+because external timestamps can be affected by clock skew and batched updates.
 
 ### 7. Multi-system binding: at most one local writer per attribute (sync OQ5)
 
@@ -250,9 +248,15 @@ decisions below bind the implementation.
 - **Profile checks.** A profile mapping row whose `markspec` attribute is
   neither a core attribute nor declared by the effective profile is `MSL-S006`,
   located at the profile mapping file. Project rows are not checked. `MSL-S020`
-  runs on the effective mappings. The external sync model's §9 table was
-  corrected to allow bidirectional with outbound, matching its paragraph and the
-  implementation.
+  runs on the effective mappings.
+- **Spec corrections.** Two passages that disagreed with the code were changed
+  to describe the code. The external sync model's §9 table now allows
+  bidirectional with outbound, matching its own paragraph. §5 and §11 of that
+  model, and §6 of this ADR, now say the default conflict policy is `manual` for
+  every direction and that `newest-wins` is rejected with `MSL-S003`; they
+  previously stated per-direction defaults (`inbound` → `remote-wins`,
+  `outbound` → `local-wins`) that `core/sync/mapping.ts` never applied. Whether
+  per-direction defaults should be implemented is tracked in #1115.
 - **Placement.** Merge and finalize logic is pure and lives in `core/sync/`. The
   profile loader is `core/profile/sync_mappings.ts`. Folder reading stays in the
   CLI as a thin adapter. `Mapping.sources` lists the layer origins, lowest

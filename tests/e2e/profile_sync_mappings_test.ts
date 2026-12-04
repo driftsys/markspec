@@ -491,6 +491,28 @@ for (
   });
 }
 
+Deno.test("check: skips the mapping gate when the profile delivers no sync mappings", async () => {
+  // The gate runs only for a profile with `sync:`; two folder files that
+  // declare one system are reported by `lock`, not by `check`.
+  const files = {
+    ...PROJECT_FILES,
+    [PROFILE_MANIFEST_PATH]: PROJECT_FILES[PROFILE_MANIFEST_PATH].replace(
+      "  sync:\n    - path: sync/issues.yaml\n",
+      "",
+    ),
+    ".markspec/sync/a.yaml": PROFILE_MAPPING,
+    ".markspec/sync/b.yaml": PROFILE_MAPPING,
+    "req.md": "# Requirements\n",
+  };
+  const result = await markspec(["check"], files);
+  assertEquals(result.code, 0, result.stderr);
+  assertEquals(result.stderr.includes("MSL-S001"), false, result.stderr);
+
+  const lock = await markspec(["lock"], files);
+  assertEquals(lock.code, 1, lock.stderr);
+  assertStringIncludes(lock.stderr, "MSL-S001");
+});
+
 Deno.test("check: reports a missing delivered mapping in JSON", async () => {
   const result = await markspec(["check", "--format", "json"], {
     "project.yaml": PROJECT_FILES["project.yaml"],
