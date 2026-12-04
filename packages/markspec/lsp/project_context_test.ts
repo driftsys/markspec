@@ -182,19 +182,54 @@ Deno.test("ProjectContext: keeps config warnings when entry validation clears a 
   assertEquals(published.get(uri), []);
 });
 
-Deno.test("ProjectContext: logs a profile load diagnostic without a file location", async () => {
+Deno.test("ProjectContext: logs only errors without an absolute config diagnostic location", async () => {
+  // A relative root makes the tool-config warning's path unusable by LSP.
+  const relativeRoot = "proj";
   const { warnings, published } = await fixture({
-    [join(ROOT, ".markspec.yaml")]: "profiles: [./profiles/cycle]\n",
-    [join(ROOT, "profiles", "cycle", "markspec.yaml")]: `id: "@acme/cycle"
+    [join(relativeRoot, ".markspec.yaml")]:
+      "profiles: [./profiles/cycle]\nunknown-key: true\n",
+    [resolve(relativeRoot, "profiles", "cycle", "markspec.yaml")]:
+      `id: "@acme/cycle"
 version: 1.0.0
 markspec-schema: "1"
 extends: ../cycle
 `,
-  });
+  }, relativeRoot);
   assertEquals(warnings.map((message) => message.split(":")[0]), [
     "PROFILE-LOAD-004",
   ]);
   assertEquals(published.size, 0);
+});
+
+Deno.test("ProjectContext: readsProfileFile recognizes a config diagnostic outside the manifest chain", async () => {
+  const path = join(ROOT, ".markspec.yaml");
+  const { ctx, published } = await fixture({
+    [path]: "profiles: [\n  unclosed",
+  });
+  assertEquals(published.get(pathToUri(path))?.map((diag) => diag.code), [
+    "MARKSPEC-YAML-002",
+  ]);
+  assertEquals(ctx.readsProfileFile(path), true);
+});
+
+Deno.test("ProjectContext: closing a file clears entry diagnostics and keeps config diagnostics", async () => {
+  const path = join(ROOT, ".markspec.yaml");
+  const uri = pathToUri(path);
+  const { ctx, published } = await fixture({
+    [path]:
+      "profiles: []\nunknown-key: true\ndefault-attributes:\n  Unknown: value\n",
+  });
+  try {
+    ctx.publishAllDiagnostics();
+    assertEquals(published.get(uri)?.map((d) => d.code).sort(), [
+      "MARKSPEC-YAML-001",
+      "MSL-A061",
+    ]);
+    await ctx.closeFile(path);
+    assertEquals(published.get(uri)?.map((d) => d.code), ["MARKSPEC-YAML-001"]);
+  } finally {
+    ctx.dispose();
+  }
 });
 
 Deno.test("ProjectContext: publishes a merge conflict on the child manifest", async () => {

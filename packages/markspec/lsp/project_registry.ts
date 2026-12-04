@@ -52,7 +52,10 @@ export { isWithin, nearestRoot, resolveConfigRoot };
 
 import type { ProjectContext } from "./project_context.ts";
 import { createSerialRunner } from "./util.ts";
-import { isLockfileOnlyChange } from "./watched_files.ts";
+import {
+  isLockfileOnlyChange,
+  PROFILE_MANIFEST_FILENAME,
+} from "./watched_files.ts";
 
 /** The file names whose directory can be a project root. */
 const CONFIG_BASENAMES: ReadonlySet<string> = new Set([
@@ -363,7 +366,7 @@ export class ProjectRegistry {
     const manifestReaders = new Set<ProjectContext>();
     for (const change of changes) {
       const name = basename(change.path);
-      if (name === "markspec.yaml") {
+      if (name === PROFILE_MANIFEST_FILENAME) {
         for (const ctx of this.contexts.values()) {
           if (ctx.readsProfileFile(change.path)) manifestReaders.add(ctx);
         }

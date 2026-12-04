@@ -73,6 +73,7 @@ import { IdReservations } from "./id_reservations.ts";
 import { debounce, type DebouncedFunction, pathToUri } from "./util.ts";
 import type { EventFields, Level } from "./event_log.ts";
 import { time, timeAsync } from "./timing.ts";
+import { PROFILE_MANIFEST_FILENAME } from "./watched_files.ts";
 
 /**
  * Cap on the number of distinct MSL codes the `kind=diagnostics`
@@ -285,7 +286,7 @@ export class ProjectContext {
       const profileResult = await loadProfileForCommand(
         this.root,
         (path) => {
-          if (basename(path) === "markspec.yaml") {
+          if (basename(path) === PROFILE_MANIFEST_FILENAME) {
             profileSources.add(normalize(path));
           }
           return host.readFile(path);
@@ -744,7 +745,7 @@ export class ProjectContext {
     for (const diag of this.configDiagnostics) {
       if (diag.location && isAbsolute(diag.location.file)) {
         files.add(diag.location.file);
-      } else {
+      } else if (diag.severity === "error") {
         this.host.warn(`${diag.code}: ${diag.message}`);
       }
     }
@@ -768,7 +769,8 @@ export class ProjectContext {
   }
 
   /**
-   * Handle the close of the editor buffer at `filePath`. A file that exists
+   * Handle the close of the editor buffer at `filePath`. Clear its entry
+   * diagnostics, preserving config diagnostics. A file that exists
    * on disk and that the project walk indexed, or would index now, is parsed
    * again from disk and kept in the index, so links to its entries keep
    * resolving. This includes a file created after startup. Any other file,
@@ -785,6 +787,7 @@ export class ProjectContext {
     stillClosed: () => boolean = () => true,
   ): Promise<void> {
     if (this.disposed) return;
+    this.clearFileEntryDiagnostics(filePath);
     const include = this.walkedFiles.has(filePath) ||
       await this.walkWouldInclude(filePath);
     // The discovery check awaited: a reopened buffer keeps its own entries.

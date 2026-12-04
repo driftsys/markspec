@@ -9,10 +9,13 @@
  * connection-free for unit testing.
  */
 
+/** The profile manifest basename recognized by the language server. */
+export const PROFILE_MANIFEST_FILENAME = "markspec.yaml";
+
 /** The basenames that can trigger a project reload. */
 const WATCHED_BASENAMES: ReadonlySet<string> = new Set([
   ".markspec.yaml",
-  "markspec.yaml",
+  PROFILE_MANIFEST_FILENAME,
   "project.yaml",
   "markspec.lock",
 ]);

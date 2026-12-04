@@ -1844,16 +1844,20 @@ The server validates each document against the project that owns it:
   profile load or has a configuration diagnostic on it. Manifest changes keep
   the existing project roots. On startup and after a reload, the editor shows
   profile and tool configuration diagnostics on the files they identify. A
-  successful repair clears those diagnostics on reload. Diagnostics without a
-  file location appear in the language server output. A manifest outside the
-  watched folders requires a server restart after edits.
+  successful repair clears those diagnostics on reload. Config errors without an
+  absolute file location appear in the language server output, including errors
+  with no location and errors on pseudo-paths such as `<specifier>`. If the
+  profile loader throws, the server keeps the previous profile and clears its
+  published profile diagnostics. A manifest outside the watched folders requires
+  a server restart after edits.
 - **Primary root above the workspace folder.** Editors watch files only inside
   the workspace folder by default. When the primary project root lies above it,
   the server asks the editor to watch that root's `.markspec.yaml`,
-  `project.yaml`, `markspec.lock`, and any `markspec.yaml` below it using LSP
-  3.17 relative watch patterns. If the editor lacks relative watch support, the
-  server logs a warning once. Restart the language server after editing files
-  outside the workspace folder in that case.
+  `project.yaml`, and `markspec.lock` using an LSP 3.17 relative watch pattern.
+  A second relative watch pattern covers `markspec.yaml` manifests under that
+  root. If the editor lacks relative watch support, the server logs a warning
+  once. Restart the language server after editing files outside the workspace
+  folder in that case.
 
 ### VS Code
 

@@ -31,6 +31,28 @@ export interface LspDiagnostic {
   readonly codeDescription?: { readonly href: string };
 }
 
+/** Buffer the latest diagnostics per URI until initialization, and drop
+ * diagnostics once shutdown begins. */
+export function createDiagnosticPublisher(
+  publish: (uri: string, diagnostics: LspDiagnostic[]) => void,
+  isShuttingDown: () => boolean,
+) {
+  let startupQueue: Map<string, LspDiagnostic[]> | undefined = new Map();
+  function send(uri: string, diagnostics: LspDiagnostic[]): void {
+    if (isShuttingDown()) return;
+    if (startupQueue) startupQueue.set(uri, diagnostics);
+    else publish(uri, diagnostics);
+  }
+  return {
+    send,
+    flushStartup(): void {
+      const queued = startupQueue;
+      startupQueue = undefined;
+      for (const [uri, diagnostics] of queued ?? []) send(uri, diagnostics);
+    },
+  };
+}
+
 /** Map MarkSpec severity to LSP DiagnosticSeverity numeric values. */
 export function toLspSeverity(severity: Severity): number {
   switch (severity) {

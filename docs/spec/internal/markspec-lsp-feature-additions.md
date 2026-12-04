@@ -245,9 +245,10 @@ the implementation.
 The server caches the response from the last `core/profile` load. It MUST
 invalidate the cache when:
 
-- The profile chain changes (`.markspec.yaml` or `project.yaml` modified —
-  detected via the server's dynamic `workspace/didChangeWatchedFiles`
-  registration, debounced 500ms server-side).
+- A `.markspec.yaml` or `project.yaml` file changes, or a watched
+  `markspec.yaml` profile manifest the project reads is created, changed, or
+  deleted. The server detects these events through its dynamic
+  `workspace/didChangeWatchedFiles` registration and debounces them by 500 ms.
 - The project registry rebuilds, which happens when a `.markspec.yaml` or
   `project.yaml` is created or deleted, or when an `exclude:` entry changes.
 - The workspace root changes (typically only on editor restart).

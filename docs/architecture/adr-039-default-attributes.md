@@ -145,15 +145,21 @@ showed nothing.
   of `loadProfileForCommand` and `loadToolConfig`, merged with
   `mergeDiagnostics`, all severities. They are published, grouped by
   `location.file`, after `load` and after every `reloadProfile`, including a
-  failed profile load. The context remembers the files it published on; a file
-  that no longer has a diagnostic gets an empty list. A diagnostic without a
-  location goes to the output channel.
+  failed profile load. The context clears its earlier findings on a file and
+  retains any findings from peers. Config errors with no absolute file location
+  go to the output channel. This includes errors with no location and errors on
+  pseudo-paths such as `<specifier>`, `<chain>`, or `<profile>`. If
+  `loadProfileForCommand` throws, the context keeps the previous profile and
+  clears its published profile diagnostics. The current tool-config diagnostics
+  still apply.
 - **Entry diagnostics stay separate.** Config files are YAML, so the index does
   not hold them and `publishAllDiagnostics` does not overwrite them. When a
   config-diagnostic file is also indexed, both lists are merged on every publish
   path, including the diagnostics of several projects that share one manifest.
-- **Watching manifests.** The server registers `**/markspec.yaml` and adds it to
-  the primary-root relative pattern. A `markspec.yaml` event never rebuilds the
+- **Watching manifests.** The server registers `**/markspec.yaml` in the
+  workspace. For a primary root above the workspace, it registers a second
+  `RelativePattern` watcher for `**/markspec.yaml` based at that root when the
+  client supports relative patterns. A `markspec.yaml` event never rebuilds the
   registry.
 - **Routing.** A manifest event triggers a full `reloadProfile` on each context
   that reads the file: a `sourcePath` of its loaded chain, a manifest path the
@@ -161,9 +167,9 @@ showed nothing.
   each load, so fixing an `extends:` path recovers), or the `location.file` of a
   config diagnostic. A file no context reads is ignored. Paths are compared
   after normalization.
-- **Merge diagnostics.** `PROFILE-MERGE` diagnostics from tiers after the first
-  carry that tier's manifest path instead of `<merge>`, so they can be published
-  on a file.
+- **Merge diagnostics.** The merge rewrites `<merge>` locations to the manifest
+  path of the tier that caused the diagnostic. This applies to `PROFILE-MERGE-*`
+  diagnostics and `PROFILE-LOAD-003` label-kind conflicts.
 - **Lifecycle.** `clearPublishedDiagnostics` runs before `dispose`, and a
   disposed context sends nothing. The server queues diagnostics sent before
   `initialized` (the latest per URI) and registers no watcher after shutdown.

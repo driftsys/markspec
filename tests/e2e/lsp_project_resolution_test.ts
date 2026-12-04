@@ -738,6 +738,33 @@ export function f(): void {}
   return files;
 }
 
+Deno.test("lsp project resolution: shutdown during indexing prevents watcher registration", async () => {
+  const client = await LspTestClient.create({
+    ".markspec.yaml": "profiles: []\n",
+    ...bulkFiles(80),
+  });
+  try {
+    await client.initialize({
+      sendInitialized: false,
+      answerServerRequests: true,
+      capabilities: {
+        workspace: { didChangeWatchedFiles: { dynamicRegistration: true } },
+      },
+    });
+    await client.initialized();
+    await client.request("shutdown", null);
+    assertEquals(client.receivedParams("markspec/indexed"), []);
+
+    await client.waitForNotification("markspec/version", 15000);
+    // The registration starts synchronously after the version notification.
+    // The next response confirms that the client has received any request.
+    await client.request("workspace/symbol", { query: "" });
+    assertEquals(client.receivedParams("client/registerCapability"), []);
+  } finally {
+    await client.shutdown();
+  }
+});
+
 Deno.test("lsp project resolution: a buffer closed during the startup index does not come back", async () => {
   const client = await LspTestClient.create({
     ".markspec.yaml": "profiles: []\n",

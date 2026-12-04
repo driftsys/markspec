@@ -980,6 +980,42 @@ Deno.test("ProjectRegistry: ignores an unrelated manifest inside a project", asy
   assertEquals(fx.rebuilds, 0);
 });
 
+for (
+  const [description, disposePeer] of [
+    ["keeps an active peer's diagnostics", false],
+    ["skips a disposed peer's diagnostics", true],
+  ] as const
+) {
+  Deno.test(`ProjectContext: clearing a shared manifest ${description}`, async () => {
+    const uri = pathToUri(abs("profiles/pa/markspec.yaml"));
+    const fx = new Fixture({
+      "a/.markspec.yaml": "profiles: [../profiles/pa]\n",
+      "b/.markspec.yaml": "profiles: [../profiles/pb]\n",
+      "profiles/pb/markspec.yaml":
+        'id: "@acme/pb"\nversion: 0.1.0\nmarkspec-schema: "1"\nextends: ../pa\n',
+    });
+    await fx.start("");
+    const first = fx.registry.contextFor(abs("a/req.md"));
+    const peer = fx.registry.contextFor(abs("b/req.md"));
+    assertExists(first);
+    assertExists(peer);
+    const initial = fx.published.get(uri);
+    assertEquals(initial?.map((d) => d.code), [
+      "PROFILE-LOAD-001",
+      "PROFILE-LOAD-001",
+    ]);
+    const peerDiagnostic = initial?.find((d) =>
+      d.message.includes("specifier '../pa'")
+    );
+    assertExists(peerDiagnostic);
+
+    if (disposePeer) peer.dispose();
+    fx.published.delete(uri);
+    first.clearPublishedDiagnostics();
+    assertEquals(fx.published.get(uri), disposePeer ? [] : [peerDiagnostic]);
+  });
+}
+
 Deno.test("ProjectRegistry: one project switching profiles leaves another project's manifest diagnostic visible", async () => {
   const manifest = "profiles/pa/markspec.yaml";
   const uri = pathToUri(abs(manifest));
@@ -1100,15 +1136,20 @@ Deno.test("ProjectRegistry: routes a normalized manifest path and only rebuilds 
   assertEquals(fx.rootOf("a/vendor/x.md"), abs("a"));
 });
 
-Deno.test("ProjectRegistry: an edited exclude: list re-discovers roots and drops excluded files", async () => {
+Deno.test("ProjectRegistry: an edited exclude: list drops excluded files and clears their diagnostics", async () => {
+  const uri = pathToUri(abs("vendor/req.md"));
   const fx = new Fixture({
     ".markspec.yaml": "profiles: []\n",
     "vendor/.markspec.yaml": "profiles: []\n",
-    "vendor/req.md": entry("REQ_0001", "A"),
+    "vendor/req.md": entry("REQ_0001", "A").replace(
+      "      Id:",
+      "      Type: unknown-type\n      Id:",
+    ),
     "docs/req.md": entry("REQ_0002", "B"),
   });
   await fx.start("");
   assertEquals(fx.rootOf("vendor/req.md"), abs("vendor"));
+  assert(fx.published.get(uri)?.some((diag) => diag.code === "MSL-T020"));
 
   fx.files.set(abs(".markspec.yaml"), "profiles: []\nexclude:\n  - vendor/\n");
   await fx.change([[".markspec.yaml", 2]]);
@@ -1119,6 +1160,7 @@ Deno.test("ProjectRegistry: an edited exclude: list re-discovers roots and drops
   const indexed = fx.registry.all().flatMap((c) => c.index.getFilePaths());
   assertEquals(indexed, [abs("docs/req.md")]);
   assertEquals(fx.registry.primary?.toolConfig.exclude, ["vendor/"]);
+  assertEquals(fx.published.get(uri), []);
 });
 
 Deno.test("ProjectRegistry: creating a .markspec.yaml rebuilds the registry", async () => {

@@ -6,7 +6,9 @@
 
 import { assertEquals } from "@std/assert";
 import {
+  createDiagnosticPublisher,
   groupDiagnosticsByFile,
+  type LspDiagnostic,
   toLspDiagnostic,
   toLspSeverity,
 } from "./diagnostics.ts";
@@ -171,4 +173,43 @@ Deno.test("mergeDiagnostics: keeps different diagnostics from different lists", 
     location: { file: "/a.md", line: 5, column: 7 },
   };
   assertEquals(mergeDiagnostics([parse], [crossFile]), [parse, crossFile]);
+});
+
+const FIRST_URI = "file:///first.md";
+const SECOND_URI = "file:///second.md";
+const ISSUE = toLspDiagnostic({
+  code: "MSL-L006",
+  severity: "error",
+  message: "Missing trace target",
+  location: { file: "doc.md", line: 1, column: 1 },
+});
+
+Deno.test("diagnostic publisher: startup sends only the latest list for each URI", () => {
+  const sent: Array<[string, LspDiagnostic[]]> = [];
+  const publisher = createDiagnosticPublisher(
+    (uri, diagnostics) => sent.push([uri, diagnostics]),
+    () => false,
+  );
+  publisher.send(FIRST_URI, [ISSUE]);
+  publisher.send(SECOND_URI, [ISSUE]);
+  publisher.send(FIRST_URI, []);
+  assertEquals(sent, []);
+
+  publisher.flushStartup();
+  assertEquals(sent, [[FIRST_URI, []], [SECOND_URI, [ISSUE]]]);
+});
+
+Deno.test("diagnostic publisher: shutdown drops queued and subsequent sends", () => {
+  const sent: Array<[string, LspDiagnostic[]]> = [];
+  let shuttingDown = false;
+  const publisher = createDiagnosticPublisher(
+    (uri, diagnostics) => sent.push([uri, diagnostics]),
+    () => shuttingDown,
+  );
+  publisher.send(FIRST_URI, [ISSUE]);
+
+  shuttingDown = true;
+  publisher.flushStartup();
+  publisher.send(SECOND_URI, [ISSUE]);
+  assertEquals(sent, []);
 });
