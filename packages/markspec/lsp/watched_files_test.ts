@@ -13,11 +13,11 @@ Deno.test("isLockfileOnlyChange: profile file → false", () => {
   assertEquals(isLockfileOnlyChange(["file:///proj/.markspec.yaml"]), false);
 });
 
-Deno.test("isLockfileOnlyChange: mixed batch → false", () => {
+Deno.test("isLockfileOnlyChange: lockfile and manifest batch → false", () => {
   assertEquals(
     isLockfileOnlyChange([
       "file:///proj/markspec.lock",
-      "file:///proj/project.yaml",
+      "file:///proj/profiles/p/markspec.yaml",
     ]),
     false,
   );
@@ -27,19 +27,21 @@ Deno.test("isLockfileOnlyChange: empty batch → false", () => {
   assertEquals(isLockfileOnlyChange([]), false);
 });
 
-Deno.test("relevantWatchedUris: drops .md and other unowned files, keeps the three watched files", () => {
+Deno.test("relevantWatchedUris: keeps watched config files and drops other files", () => {
   assertEquals(
     relevantWatchedUris([
       "file:///proj/docs/reqs.md",
       "file:///proj/markspec.lock",
       "file:///proj/.markspec.yaml",
       "file:///proj/sub/project.yaml",
+      "file:///proj/profiles/p/markspec.yaml",
       "file:///proj/src/main.rs",
     ]),
     [
       "file:///proj/markspec.lock",
       "file:///proj/.markspec.yaml",
       "file:///proj/sub/project.yaml",
+      "file:///proj/profiles/p/markspec.yaml",
     ],
   );
 });

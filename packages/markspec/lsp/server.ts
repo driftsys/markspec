@@ -41,7 +41,6 @@ import { ulid } from "@std/ulid";
 import {
   CORE_SCHEMA_VERSION,
   createEditorConfigResolver,
-  type Diagnostic as CoreDiagnostic,
   type EditorConfigResolver,
   filterEntriesByTraceTargets,
   format,
@@ -56,14 +55,10 @@ import {
   parseFile,
   profileTypedKeys,
   targetsForRelation,
+  uxil,
   VERSION,
 } from "../core/mod.ts";
-import { parseUxRef } from "../core/uxil/mod.ts";
-import {
-  mergeDiagnostics,
-  ProjectContext,
-  type ProjectContextHost,
-} from "./project_context.ts";
+import { ProjectContext, type ProjectContextHost } from "./project_context.ts";
 import { ProjectRegistry } from "./project_registry.ts";
 import { buildCodeLenses } from "./code_lens.ts";
 import { buildDocumentLinks } from "./document_links.ts";
@@ -71,7 +66,6 @@ import {
   buildF012FallbackMessage,
   buildFormattingEdits,
 } from "./formatting.ts";
-import { toLspDiagnostic } from "./diagnostics.ts";
 import {
   buildCodeActions,
   sourceEntriesForCodeActions,
@@ -240,16 +234,21 @@ function editorConfigResolver(): EditorConfigResolver {
   return editorConfigCache;
 }
 
+/** Diagnostics queued until the client sends `initialized`. */
+let startupDiagnostics: Map<string, LspDiagnosticType[]> | undefined =
+  new Map();
+
 /** Connection-facing I/O shared by every {@linkcode ProjectContext}. */
 const contextHost: ProjectContextHost = {
   readFile,
   realPath: (p) => Deno.realPath(p),
   readDir: (p) => Deno.readDir(p),
-  sendDiagnostics: (uri, diagnostics) =>
-    connection.sendDiagnostics({
-      uri,
-      diagnostics: diagnostics as unknown as LspDiagnosticType[],
-    }),
+  sendDiagnostics: (uri, diagnostics) => {
+    if (serverShuttingDown) return;
+    const items = diagnostics as unknown as LspDiagnosticType[];
+    if (startupDiagnostics) startupDiagnostics.set(uri, items);
+    else connection.sendDiagnostics({ uri, diagnostics: items });
+  },
   sendNotification: (method, params) =>
     connection.sendNotification(method, params),
   refreshLenses: () => {
@@ -282,7 +281,7 @@ const projects = new ProjectRegistry({
   // Indexing parses the live editor buffer, when one is open, instead of
   // the file on disk.
   openText: (path) => documents.get(pathToUri(path))?.getText(),
-  createContext: (root) => new ProjectContext(root, contextHost),
+  createContext: (root, peers) => new ProjectContext(root, contextHost, peers),
   afterRebuild: async () => {
     await pointEventLogAtMarkspecRoot();
     await registerPrimaryRootWatcher();
@@ -356,8 +355,8 @@ async function replacePrimaryRootWatcher(): Promise<void> {
       connection.console.warn(
         `Project root ${primary.root} is outside the workspace folder and ` +
           "the client does not support relative watch patterns: changes to " +
-          "its .markspec.yaml, project.yaml and markspec.lock are not " +
-          "picked up until the server restarts.",
+          "its .markspec.yaml, project.yaml, markspec.lock and profile " +
+          "manifests require a server restart.",
       );
     }
     return;
@@ -366,13 +365,13 @@ async function replacePrimaryRootWatcher(): Promise<void> {
     primaryRootWatcher = await connection.client.register(
       DidChangeWatchedFilesNotification.type,
       {
-        watchers: [{
-          globPattern: {
-            baseUri: pathToUri(primary.root),
-            pattern: "{.markspec.yaml,project.yaml,markspec.lock}",
-          },
+        watchers: [
+          "{.markspec.yaml,project.yaml,markspec.lock}",
+          "**/markspec.yaml",
+        ].map((pattern) => ({
+          globPattern: { baseUri: pathToUri(primary.root), pattern },
           kind: WatchKind.Create | WatchKind.Change | WatchKind.Delete,
-        }],
+        })),
       },
     );
   } catch (err) {
@@ -399,7 +398,7 @@ async function reindexOpenDocuments(): Promise<void> {
     // The buffer was closed, or the context replaced, during the awaits.
     if (ctx.isDisposed || bufferEpoch(filePath) !== epoch) continue;
     if (!stillOwnedBy(ctx, filePath)) continue;
-    publishFileDiagnostics(ctx, filePath, parseDiags);
+    ctx.publishFileDiagnostics(filePath, parseDiags);
     ctx.scheduleValidateAll();
   }
 }
@@ -419,23 +418,6 @@ async function readFile(path: string): Promise<string | undefined> {
 // ---------------------------------------------------------------------------
 // Diagnostics
 // ---------------------------------------------------------------------------
-
-/** Publish diagnostics for a single file: its parse diagnostics plus the
- * cached cross-file diagnostics of `ctx` for that file, so this publish
- * does not hide the cross-file ones until the next validation (#939). After
- * an edit, the merged cross-file diagnostics can be up to one debounce
- * (1 s) old, until the debounced validation republishes. */
-function publishFileDiagnostics(
-  ctx: ProjectContext,
-  filePath: string,
-  diagnostics: readonly CoreDiagnostic[],
-): void {
-  const uri = pathToUri(filePath);
-  const lspDiags = mergeDiagnostics(diagnostics, ctx.lastDiagnostics)
-    .filter((d) => d.location?.file === filePath)
-    .map(toLspDiagnostic) as unknown as LspDiagnosticType[];
-  connection.sendDiagnostics({ uri, diagnostics: lspDiags });
-}
 
 // Per-file debounced parse — serializes rapid edits and prevents stale
 // index writes from concurrent async parse calls (B2).
@@ -496,7 +478,7 @@ function scheduleParse(filePath: string, text: string): void {
       // The just-parsed entries now carry any display ID a scaffold accept
       // reserved — drop those reservations so the numbers aren't blocked.
       ctx.releaseObservedReservations(filePath);
-      publishFileDiagnostics(ctx, filePath, parseDiags);
+      ctx.publishFileDiagnostics(filePath, parseDiags);
       ctx.scheduleValidateAll();
     }, 50);
     debouncedFileParses.set(filePath, debouncedParse);
@@ -607,13 +589,8 @@ connection.onInitialize(
 );
 
 // ---------------------------------------------------------------------------
-// Watched files — `.markspec.yaml`, `project.yaml`, `markspec.lock`.
-// A change reloads only the project that owns the changed file (see
-// ProjectContext.reloadWatchedFiles: a `markspec.lock`-only change takes
-// the cheap upstream-re-seed branch, #771). Creating or deleting a
-// `.markspec.yaml` changes file ownership and rebuilds the registry.
-// Debounced 500ms so rapid-fire saves coalesce into one reload; the
-// registry serializes the reloads.
+// The registry classifies and serializes watched-file reloads. A 500 ms
+// debounce groups events that arrive close together.
 // ---------------------------------------------------------------------------
 
 const debouncedReloadWatchedFiles = debounce(() => {
@@ -626,6 +603,10 @@ const debouncedReloadWatchedFiles = debounce(() => {
 
 connection.onInitialized(async () => {
   logEvent("info", "lifecycle", { event: "onInitialized.start" });
+  for (const [uri, diagnostics] of startupDiagnostics ?? []) {
+    connection.sendDiagnostics({ uri, diagnostics });
+  }
+  startupDiagnostics = undefined;
   const primary = projects.primary;
   if (!primary) {
     connection.console.log("No project root found — running without index");
@@ -692,6 +673,10 @@ connection.onInitialized(async () => {
               kind: WatchKind.Create | WatchKind.Change | WatchKind.Delete,
             },
             {
+              globPattern: "**/markspec.yaml",
+              kind: WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+            },
+            {
               globPattern: "**/project.yaml",
               kind: WatchKind.Create | WatchKind.Change | WatchKind.Delete,
             },
@@ -727,14 +712,8 @@ connection.onInitialized(async () => {
 // ---------------------------------------------------------------------------
 
 connection.onDidChangeWatchedFiles((params: { changes: FileEvent[] }) => {
-  // The dispatcher owns `.markspec.yaml`, `project.yaml`, and
-  // `markspec.lock` — but the client can forward broader fileEvents
-  // than our dynamic registration (the VS Code extension synchronizes
-  // every Markdown file), so filter first: without it every .md save
-  // escalated to a full profile reload (#799 review). Debounce 500ms
-  // (design doc §4.1).
-  // An `.editorconfig` change only drops the cached formatting style; it
-  // never reloads a project.
+  // The client can forward more file events than the server registered
+  // for. An `.editorconfig` change only invalidates the formatting cache.
   if (params.changes.some((c) => isEditorConfigUri(c.uri))) {
     editorConfigCache = undefined;
   }
@@ -823,7 +802,7 @@ documents.onDidOpen(async (event) => {
   if (ctx.isDisposed || bufferEpoch(filePath) !== epoch) return;
   if (!stillOwnedBy(ctx, filePath)) return;
   ctx.releaseObservedReservations(filePath);
-  publishFileDiagnostics(ctx, filePath, parseDiags);
+  ctx.publishFileDiagnostics(filePath, parseDiags);
   ctx.scheduleValidateAll();
 });
 // ---------------------------------------------------------------------------
@@ -1285,7 +1264,7 @@ connection.onHover((params) => {
   if (uxToken) {
     const uxRegistry = ctx.index.getUxRegistry(ctx.profile ?? null);
     if (uxRegistry) {
-      const { ref } = parseUxRef(uxToken);
+      const { ref } = uxil.parseUxRef(uxToken);
       if (ref) {
         const hoverContent = formatUxHoverContent(ref, uxRegistry);
         if (hoverContent) {
@@ -1347,7 +1326,7 @@ connection.onDefinition((params) => {
   if (uxToken) {
     const uxRegistry = ctx.index.getUxRegistry(ctx.profile ?? null);
     if (uxRegistry) {
-      const { ref } = parseUxRef(uxToken);
+      const { ref } = uxil.parseUxRef(uxToken);
       const surface = ref ? resolveUxRef(ref, uxRegistry) : undefined;
       if (surface) {
         return sourceLocationToLspLocation(surface.location);

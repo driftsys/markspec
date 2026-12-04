@@ -1834,18 +1834,26 @@ The server validates each document against the project that owns it:
   project is loaded and indexed when the document opens. With no config above
   it, the document joins the primary project. Config files of such a project are
   not watched: edit them, then restart the language server.
-- **Changes.** Editing a `.markspec.yaml`, `project.yaml`, or `markspec.lock`
-  reloads only the project that owns that file: the profile, the tool config,
-  the lockfile, and the delivered and upstream corpora. Creating or deleting a
-  `project.yaml` or `.markspec.yaml`, or changing an `exclude:` list,
-  re-discovers all projects and indexes them again.
+- **Changes.** Editing `.markspec.yaml` or `project.yaml` reloads the owning
+  project's configuration, profile, lockfile, and corpora. A change to
+  `markspec.lock` alone reloads the lockfile and upstream corpus. Creating or
+  deleting `project.yaml` or `.markspec.yaml`, or changing an `exclude:` list,
+  re-discovers and indexes all projects.
+- **Profile manifests.** Creating, editing, or deleting a watched
+  `markspec.yaml` reloads each project that read the manifest during its last
+  profile load or has a configuration diagnostic on it. Manifest changes keep
+  the existing project roots. On startup and after a reload, the editor shows
+  profile and tool configuration diagnostics on the files they identify. A
+  successful repair clears those diagnostics on reload. Diagnostics without a
+  file location appear in the language server output. A manifest outside the
+  watched folders requires a server restart after edits.
 - **Primary root above the workspace folder.** Editors watch files only inside
   the workspace folder by default. When the primary project root lies above it,
-  the server asks the editor to also watch that root's `.markspec.yaml`,
-  `project.yaml`, and `markspec.lock` with an LSP 3.17 relative watch pattern.
-  An editor that does not support relative watch patterns does not report
-  changes to those three files; restart the language server after you edit them.
-  The server logs a warning once in that case.
+  the server asks the editor to watch that root's `.markspec.yaml`,
+  `project.yaml`, `markspec.lock`, and any `markspec.yaml` below it using LSP
+  3.17 relative watch patterns. If the editor lacks relative watch support, the
+  server logs a warning once. Restart the language server after editing files
+  outside the workspace folder in that case.
 
 ### VS Code
 

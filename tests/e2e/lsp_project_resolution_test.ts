@@ -411,6 +411,7 @@ Deno.test("lsp project resolution: a primary root above the workspace is watched
     );
     assertEquals(relativeWatchers(client), [
       { baseUri: projUri, pattern: PRIMARY_ROOT_PATTERN },
+      { baseUri: projUri, pattern: "**/markspec.yaml" },
     ]);
 
     const reqUri = uriOf(client, "proj/docs/req.md");
@@ -434,6 +435,58 @@ Deno.test("lsp project resolution: a primary root above the workspace is watched
         hasR010For(client.latestDiagnosticsFor(reqUri), "Alpha") &&
         !hasR010For(client.latestDiagnosticsFor(gammaUri), "Gamma"),
       "diagnostics to follow the new profile",
+    );
+  } finally {
+    await client.shutdown();
+  }
+});
+
+Deno.test("lsp project resolution: publishes initial profile diagnostics after initialization and clears them on a manifest change", async () => {
+  const manifest = "profiles/pa/markspec.yaml";
+  const validProfile = profileDeclaring("pa", "Alpha");
+  const client = await LspTestClient.create({
+    ".markspec.yaml": "profiles: [./profiles/pa]\n",
+    [manifest]: validProfile.replace(
+      "type: text",
+      "type: integer\n      default: many",
+    ),
+  });
+  try {
+    const uri = uriOf(client, manifest);
+    await client.initialize({
+      sendInitialized: false,
+      answerServerRequests: true,
+      capabilities: {
+        workspace: { didChangeWatchedFiles: { dynamicRegistration: true } },
+      },
+    });
+    assertEquals(client.latestDiagnosticsFor(uri), undefined);
+    await client.initialized();
+    await client.waitUntil(
+      () =>
+        codesOf(client.latestDiagnosticsFor(uri) ?? []).includes(
+          "PROFILE-DEFAULT-001",
+        ),
+      "the initial profile diagnostic",
+    );
+    await client.waitUntil(
+      () =>
+        client.receivedParams("client/registerCapability").some((params) =>
+          (params as Registration).registrations.some((registration) =>
+            registration.registerOptions?.watchers?.some(
+              ({ globPattern }) => globPattern === "**/markspec.yaml",
+            )
+          )
+        ),
+      "the workspace manifest watcher registration",
+    );
+    await Deno.writeTextFile(join(client.workDir, manifest), validProfile);
+    await client.notify("workspace/didChangeWatchedFiles", {
+      changes: [{ uri, type: 2 }],
+    });
+    await client.waitUntil(
+      () => client.latestDiagnosticsFor(uri)?.length === 0,
+      "the profile diagnostic to clear",
     );
   } finally {
     await client.shutdown();
