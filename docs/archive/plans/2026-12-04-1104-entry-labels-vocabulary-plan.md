@@ -1,6 +1,6 @@
 # #1104 plan — check entry labels against the profile labels vocabulary
 
-Spec: `docs/wip/2026-12-04-1104-entry-labels-vocabulary-spec.md`.
+Spec: `docs/archive/specs/2026-12-04-1104-entry-labels-vocabulary-spec.md`.
 
 ## Task 1 — core check and unit tests
 
