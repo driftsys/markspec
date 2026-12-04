@@ -26,7 +26,6 @@ import {
 import {
   reportProfileDiagnosticsOrExit,
   requireCwdProjectRoot,
-  syncMappingFolders,
 } from "../helpers.ts";
 
 async function readFileOrUndefined(path: string): Promise<string | undefined> {
@@ -125,7 +124,7 @@ async function runLog(
   format: string | undefined,
 ): Promise<void> {
   const root = await requireCwdProjectRoot();
-  const systems = system ? [system] : await listSyncSystems(root);
+  const systems = system ? [system] : await listSyncLogDirectories(root);
   const all: SyncLogEntry[] = [];
   for (const sys of systems) {
     const path = join(root, ".markspec", "sync", sys, "log.ndjson");
@@ -220,20 +219,15 @@ async function collectBoundStatuses(
   return out;
 }
 
-/** Enumerate unique sync systems from mapping filenames in every inherited folder. */
-async function listSyncSystems(root: string): Promise<string[]> {
-  const systems = new Set<string>();
-  for (const folder of await syncMappingFolders(root)) {
-    const dir = join(folder, ".markspec", "sync");
-    try {
-      for await (const e of Deno.readDir(dir)) {
-        if (e.isFile && e.name.endsWith(".yaml")) {
-          systems.add(e.name.replace(/\.yaml$/, ""));
-        }
-      }
-    } catch { /* no sync dir */ }
-  }
-  return [...systems];
+/** List candidate log directories in the current project. */
+async function listSyncLogDirectories(root: string): Promise<string[]> {
+  const systems: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(join(root, ".markspec", "sync"))) {
+      if (entry.isDirectory) systems.push(entry.name);
+    }
+  } catch { /* no sync dir */ }
+  return systems.sort();
 }
 
 /** Return the declared systems using only locally available profiles. */

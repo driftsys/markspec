@@ -328,6 +328,45 @@ async function lockedAttributes(dir: string): Promise<string[]> {
   ).sort();
 }
 
+Deno.test("lock: uses a sync mapping in a root-level Git profile", async () => {
+  const fixtureDir = await Deno.makeTempDir();
+  try {
+    const fixture = await setupGitFixture({
+      workspaceDir: fixtureDir,
+      name: "root-profile",
+      files: {
+        "markspec.yaml": PROJECT_FILES[PROFILE_MANIFEST_PATH].replace(
+          "sync/issues.yaml",
+          "sync/jira.yaml",
+        ),
+        "sync/jira.yaml": PROFILE_MAPPING,
+      },
+      tag: "v1.0.0",
+    });
+    const run = await markspecPersist(["lock"], {
+      files: {
+        "project.yaml": PROJECT_FILES["project.yaml"],
+        ".markspec.yaml":
+          `profiles:\n  - "git+${fixture.url}#${fixture.tag}"\n`,
+        "req.md": BOUND_ENTRY,
+      },
+      permissions: ["--allow-run=git", "--allow-env"],
+    });
+    try {
+      assertEquals(run.code, 0, run.stderr);
+      assertEquals(await lockedAttributes(run.dir), [
+        "Labels",
+        "Status",
+        "Title",
+      ]);
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  } finally {
+    await Deno.remove(fixtureDir, { recursive: true });
+  }
+});
+
 Deno.test("lock: a profile mapping binds an entry without a project mapping", async () => {
   const run = await markspecPersist(["lock"], {
     ...PROJECT_FILES,
@@ -371,6 +410,9 @@ Deno.test("lock: local write conflicts are checked on effective profile and fold
   try {
     assertEquals(run.code, 1, run.stderr);
     assertStringIncludes(run.stderr, "MSL-S020");
+    const check = await markspecInDir(run.dir, ["check"]);
+    assertEquals(check.code, 1, check.stderr);
+    assertStringIncludes(check.stderr, "error[MSL-S020]:");
     const overlay = PROJECT_LAYER + `attributes:
   - {markspec: Title, drop: true}
   - {markspec: Status, drop: true}
@@ -379,6 +421,8 @@ Deno.test("lock: local write conflicts are checked on effective profile and fold
     await Deno.writeTextFile(join(run.dir, PROJECT_MAPPING_PATH), overlay);
     const result = await markspecInDir(run.dir, ["lock"]);
     assertEquals(result.code, 0, result.stderr);
+    const overridden = await markspecInDir(run.dir, ["check"]);
+    assertEquals(overridden.code, 0, overridden.stderr);
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }
@@ -426,10 +470,70 @@ for (
       await Deno.remove(run.dir, { recursive: true });
     }
   });
+
+  Deno.test(`check: reports ${code} for a delivered mapping only in project-wide mode`, async () => {
+    const files = {
+      ...PROJECT_FILES,
+      [PROFILE_MAPPING_PATH]: mapping,
+      "req.md": "# Requirements\n",
+    };
+    const result = await markspec(["check"], files);
+    assertEquals(result.code, 1, result.stderr);
+    assertStringIncludes(result.stderr, `error[${code}]:`);
+    assertStringIncludes(
+      result.stderr,
+      join("profiles", "base", "sync", "issues.yaml"),
+    );
+    if (message) assertStringIncludes(result.stderr, message);
+
+    const explicit = await markspec(["check", "req.md"], files);
+    assertEquals(explicit.code, 0, explicit.stderr);
+  });
 }
 
+Deno.test("check: reports a missing delivered mapping in JSON", async () => {
+  const result = await markspec(["check", "--format", "json"], {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml": PROJECT_FILES[".markspec.yaml"],
+    [PROFILE_MANIFEST_PATH]: PROJECT_FILES[PROFILE_MANIFEST_PATH],
+  });
+  assertEquals(result.code, 1, result.stderr);
+  const diagnostics = JSON.parse(result.stdout);
+  assertEquals(
+    diagnostics.map(({ code }: { code: string }) => code),
+    ["PROFILE-SYNC-001"],
+  );
+});
+
+Deno.test("lock: rejects an unsafe profile mapping path before writing", async () => {
+  const run = await markspecPersist(["lock"], {
+    ...PROJECT_FILES,
+    [PROFILE_MANIFEST_PATH]: PROJECT_FILES[PROFILE_MANIFEST_PATH].replace(
+      "sync/issues.yaml",
+      "../x.yaml",
+    ),
+  });
+  try {
+    assertEquals(run.code, 1, run.stderr);
+    assertStringIncludes(run.stderr, "PROFILE-SYNC-003");
+    await assertRejects(
+      () => Deno.stat(join(run.dir, "markspec.lock")),
+      Deno.errors.NotFound,
+    );
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("lock --help: describes the --check lockfile write guarantee", async () => {
+  const result = await markspec(["lock", "--help"]);
+  assertEquals(result.code, 0, result.stderr);
+  assertStringIncludes(result.stdout, "never writes markspec.lock");
+});
+
 Deno.test({
-  name: "lock: rejects a profile sync mapping symlink outside its package",
+  name:
+    "lock and check: reject a profile sync mapping symlink outside its package",
   ignore: Deno.build.os === "windows",
   async fn() {
     const run = await markspecPersist(["--version"], {
@@ -447,6 +551,9 @@ Deno.test({
         result.stderr,
         `error: PROFILE-SYNC-005: ${source}:`,
       );
+      const check = await markspecInDir(run.dir, ["check"]);
+      assertEquals(check.code, 1, check.stderr);
+      assertStringIncludes(check.stderr, "error[PROFILE-SYNC-005]:");
       await assertRejects(
         () => Deno.stat(join(run.dir, "markspec.lock")),
         Deno.errors.NotFound,
@@ -469,6 +576,15 @@ Deno.test("sync status: lists a profile-only system by its declared name without
   assertEquals(JSON.parse(json.stdout).systems, ["jira"]);
 });
 
+Deno.test("sync status: filters the Systems list by system", async () => {
+  const result = await markspec(["sync", "status", "jira"], {
+    ...PROJECT_FILES,
+    ".markspec/sync/doors.yaml": PROFILE_MAPPING.replaceAll("jira", "doors"),
+  });
+  assertEquals(result.code, 0, result.stderr);
+  assertEquals(result.stdout.trim(), "Systems: jira");
+});
+
 Deno.test("sync status: exits 1 and reports an invalid effective mapping", async () => {
   const result = await markspec(["sync", "status"], {
     ...PROJECT_FILES,
@@ -484,7 +600,8 @@ Deno.test("sync status: falls back to folder systems when npm cache lookup canno
   const result = await markspec(["sync", "status", "--format", "json"], {
     "project.yaml": PROJECT_FILES["project.yaml"],
     ".markspec.yaml": 'profiles:\n  - "npm:@test/sync-base@1.0.0"\n',
-    [PROJECT_MAPPING_PATH]: PROJECT_LAYER,
+    [PROJECT_MAPPING_PATH]: PROJECT_LAYER +
+      "attributes: [{markspec: Title, drop: true}]\n",
   });
   assertEquals(result.code, 0, result.stderr);
   assertEquals(JSON.parse(result.stdout).systems, ["jira"]);
@@ -492,6 +609,19 @@ Deno.test("sync status: falls back to folder systems when npm cache lookup canno
     result.stderr.trim(),
     "note: profile mappings were not read (profile cache miss)",
   );
+});
+
+Deno.test("sync status: rejects a malformed folder mapping while a Git profile cache is cold", async () => {
+  const result = await markspec(["sync", "status"], {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml":
+      'profiles:\n  - "git+https://example.invalid/sync-profile.git#v1.0.0"\n',
+    ".markspec/sync/bad.yaml": "schema: [\n",
+  });
+  assertStringIncludes(result.stderr, "profile mappings were not read");
+  assertStringIncludes(result.stderr, "error: MSL-S001:");
+  assertEquals(result.code, 1, result.stderr);
+  assertEquals(result.stdout, "");
 });
 
 Deno.test("sync status: rejects duplicate folder systems while a Git profile cache is cold", async () => {
@@ -573,7 +703,7 @@ identity: {external-id-scheme: doors}
   }
 });
 
-Deno.test("sync log: discovers logs by folder mapping filename", async () => {
+Deno.test("sync log: discovers a log for a profile-only system", async () => {
   const entry = {
     ts: "2026-11-01T10:00:00Z",
     op: "push",
@@ -588,27 +718,59 @@ Deno.test("sync log: discovers logs by folder mapping filename", async () => {
   };
   const result = await markspec(["sync", "log", "--format", "json"], {
     ...PROJECT_FILES,
-    ".markspec/sync/jira.yaml": "schema: [\n",
     ".markspec/sync/jira/log.ndjson": JSON.stringify(entry) + "\n",
   });
   assertEquals(result.code, 0, result.stderr);
   assertEquals(JSON.parse(result.stdout).entries, [entry]);
 });
 
-Deno.test("compile --frozen: resolves an external ID using a profile-only mapping", async () => {
+Deno.test("compile --frozen: resolves an external ID using a profile-only mapping", async (t) => {
   const run = await markspecPersist(["lock"], {
     ...PROJECT_FILES,
     "req.md": BOUND_ENTRY,
   });
   try {
     assertEquals(run.code, 0, run.stderr);
-    const result = await markspecInDir(run.dir, [
-      "compile",
-      "--frozen",
-      "req.md",
-    ]);
-    assertEquals(result.code, 0, result.stderr);
-    assertEquals(result.stderr.includes("MSL-S021"), false, result.stderr);
+    const args = ["compile", "--frozen", "--format", "json", "req.md"];
+    await t.step(
+      "compiles with the locked profile and its mapping",
+      async () => {
+        const result = await markspecInDir(run.dir, args);
+        assertEquals(result.code, 0, result.stderr);
+        assertEquals(result.stderr.includes("MSL-S021"), false, result.stderr);
+        assertEquals(
+          JSON.parse(result.stdout).entries.STK_0001.displayId,
+          "STK_0001",
+        );
+      },
+    );
+
+    await t.step(
+      "reports only the unmapped binding and still emits the entry",
+      async () => {
+        await Deno.writeTextFile(
+          join(run.dir, "req.md"),
+          BOUND_ENTRY.replace(
+            "jira:ABC-1",
+            "jira:ABC-1\n      External-id: doors:ABC-1",
+          ),
+        );
+        const result = await markspecInDir(run.dir, args);
+        assertEquals(result.code, 0, result.stderr);
+        const diagnostics = result.stderr.split("\n").filter((line) =>
+          line.startsWith("error: MSL-S021:")
+        );
+        assertEquals(diagnostics.length, 1, result.stderr);
+        assertStringIncludes(
+          diagnostics[0],
+          "External-id scheme 'doors' on entry 'STK_0001'",
+        );
+        assertEquals(
+          JSON.parse(result.stdout).entries.STK_0001.displayId,
+          "STK_0001",
+        );
+      },
+    );
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }

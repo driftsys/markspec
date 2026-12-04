@@ -7,7 +7,7 @@
  *
  * Supports local, git and npm specifiers, with cycle + depth detection. Git
  * specifiers route through {@linkcode resolveGitSpecifier} (per-project
- * shallow+sparse clone cache); npm specifiers route through
+ * shallow clone cache, sparse for a subpath); npm specifiers route through
  * `resolveNpmSpecifier` (unpacked-package cache); local specifiers route
  * through {@linkcode resolveLocalSpecifier}. A local `extends:` in the
  * manifest of a git tier is the exception: it becomes a git specifier for

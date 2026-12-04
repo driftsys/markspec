@@ -56,18 +56,21 @@ project uses. Small language-spec amendment (§2.3 Reference entries); other
 Reference convenience attributes (`Reference-document:`, `License:`) stay
 profile-declared.
 
-### 6. Supported conflict policies (sync OQ2)
+### 6. `newest-wins` conflict policy dropped from MVP (sync OQ2)
 
-Mapping files accept `manual`, `local-wins`, and `remote-wins`. The default is
-`manual` for every direction. MarkSpec rejects `newest-wins` with `MSL-S003`
-because external timestamps can be affected by clock skew and batched updates.
+No external system clock can be trusted by default (timezones, NTP drift, server
+clock skew, batched update timestamps). Vocabulary is `manual` (default) /
+`local-wins` / `remote-wins` plus per-direction sensible defaults. Revisit
+post-1.0 when a real consumer demands it, with a per-system
+`clock-trustworthy: true` opt-in.
 
 ### 7. Multi-system binding: at most one local writer per attribute (sync OQ5)
 
 At most one system can write a given MarkSpec attribute locally through an
-`inbound` or `bidirectional` row. Multiple `outbound` rows across systems are
-allowed. The cross-system check reports `MSL-S020` on the effective mappings,
-regardless of which systems an entry binds to.
+`inbound` or `bidirectional` row. Multiple `outbound` rows across systems can
+push the same local value. The cross-system check reports `MSL-S020` on the
+effective mappings, regardless of which systems an entry binds to. This
+validation catches conflicts before a sync operation.
 
 ### 8. Sync log: append-only, never rotated by MarkSpec (sync OQ4)
 
@@ -195,8 +198,8 @@ dependencies and references. Remote profile acquisition can populate the profile
 cache and update `.gitignore` before this validation.
 
 `compile --frozen` uses the same layer precedence. It prints mapping read,
-parse, and merge diagnostics, then continues its drift check with the mappings
-produced by the merge.
+parse, and merge diagnostics and bound-entry diagnostics such as `MSL-S021`. It
+continues its drift check with the mappings produced by the merge.
 
 `markspec sync status` lists the systems declared by the effective mappings
 using local or cached profiles. If a remote profile tier is unavailable in the
@@ -204,12 +207,8 @@ cache, it prints a note and lists systems declared in the project mapping files.
 A profile load error or a mapping error, such as a duplicate system in one
 folder or MSL-S002, causes exit 1 before any listing.
 
-Without a system argument, `markspec sync log` discovers systems from `.yaml`
-mapping filenames in the same folder walk and lists each system once. This
-includes inherited mappings and mappings in folders without a project config.
-Logs remain local to the current project:
-`<project-root>/.markspec/sync/<system>/log.ndjson`. Logs from enclosing folders
-are not read.
+Without a system argument, `markspec sync log` discovers systems from the log
+files present at `<project-root>/.markspec/sync/<system>/log.ndjson`.
 
 ## Addendum (2026-12-04): profile-delivered sync mappings (#1098)
 
@@ -221,11 +220,12 @@ decisions below bind the implementation.
 
 - **Manifest key.** `profile.sync:` is a list of `path` (required, relative to
   the profile root) and `description` (optional) items, a sibling of
-  `profile.delivers:` (ADR-030). It uses the same error codes as `delivers:` for
-  malformed items, absolute paths, `..` segments and symlink escapes
-  (`PROFILE-LOAD-003`, `PROFILE-SYNC-001`, `PROFILE-SYNC-003`,
-  `PROFILE-SYNC-005`). The effective profile merges it as an additive union
-  keyed by `(profileId, path)`, parent tier first.
+  `profile.delivers:` (ADR-030). `PROFILE-LOAD-003` reports invalid declaration
+  shapes. `PROFILE-SYNC-003` reports unsafe paths, including absolute paths and
+  paths with `..` segments. `PROFILE-SYNC-001` reports missing or unreadable
+  files. `PROFILE-SYNC-005` reports a path that resolves outside the package or
+  a package root that cannot be resolved. The effective profile merges it as an
+  additive union keyed by `(profileId, path)`, parent tier first.
 - **Layers.** The effective mapping of a `system` merges, lowest first: the
   profile chain tiers (parent first), the `.markspec/sync/` folders of the
   enclosing projects (outermost first), then the project's own folder.
@@ -250,15 +250,18 @@ decisions below bind the implementation.
 - **Profile checks.** A profile mapping row whose `markspec` attribute is
   neither a core attribute nor declared by the effective profile is `MSL-S006`,
   located at the profile mapping file. Project rows are not checked. `MSL-S020`
-  runs on the effective mappings.
+  runs on the effective mappings. The external sync model's §9 table was
+  corrected to allow bidirectional with outbound, matching its paragraph and the
+  implementation.
 - **Placement.** Merge and finalize logic is pure and lives in `core/sync/`. The
   profile loader is `core/profile/sync_mappings.ts`. Folder reading stays in the
   CLI as a thin adapter. `Mapping.sources` lists the layer origins, lowest
   first; `sourcePath` stays the most specific file.
 - **Consumers.** `lock`, `lock --check`, `compile --frozen` and `sync status`
-  use the effective mappings. `doctor` lists each effective mapping with its
-  layers (`syncMappings` in JSON output). LSP and MCP do not read mappings and
-  are unchanged.
+  use the effective mappings. Bare `check` validates the merged mappings when
+  the active profile delivers mappings. `doctor` lists each effective mapping
+  with its layers (`syncMappings` in JSON output). LSP and MCP do not read
+  mappings and are unchanged.
 - **Write guarantee.** `markspec.lock` is never written when a mapping is
   invalid. The guarantee is narrower than "fail before any write": a remote
   profile can be fetched into a cold cache, and `.gitignore` updated, before the
@@ -269,7 +272,6 @@ Alternatives considered:
 - Replace by `system`, the earlier nested-project rule. It is simpler, but a
   project that changes one row copies the whole file, and the copies drift
   again. That drift is the problem #1098 solves. Rejected.
-- Other manifest key names are not documented as considered.
 
 Out of scope: connector code, project-only data such as lookup tables, and
 attribute defaults (#1097, which may reuse the layer and merge rules).

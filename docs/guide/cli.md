@@ -510,17 +510,18 @@ computation):
 | Format drift (`MSL-F010`)          | **error**                                    | The file's whitespace/attribute form differs from what `markspec fmt` would produce — i.e. it wasn't formatted before commit.                                                                                                                                                        |
 | Reference-canon drift (`MSL-F011`) | **error**                                    | A trace value is a ULID or stale display ID that `markspec fmt` would rewrite to its canonical display ID (ADR-026 canonicalization). Distinct from `MSL-F010` so you know which fmt concern to fix.                                                                                 |
 | Lockfile drift (`MSL-L212`)        | **error** (only when `markspec.lock` exists) | Traceability edges have changed since `markspec lock` last ran. Checked offline against the on-disk `markspec.lock` (no network).                                                                                                                                                    |
+| Profile sync mappings              | **error** for invalid mappings               | If the active profile delivers sync mappings, check their paths and attributes and validate the merge with project layers as `markspec lock` does. This gate uses the profile already loaded for the check.                                                                          |
 | Prose lint (`MSL-Q*`)              | **advisory warning**                         | The same rules `markspec lint` runs (modal verbs, EARS, passive voice, INCOSE lexicon, …).                                                                                                                                                                                           |
 
 **`markspec check <file>` (file-local) runs structural validation only.** The
-format-drift, lockfile, and prose-lint gates, the `MSL-L006` trace-existence
-warning, and cross-entry TYPL-009/010/011 and UXIL-016/017/018 diagnostics are
-project-wide-only — they need the full corpus (or the whole file's formatted
-form) to be meaningful, so they don't fire when you pass explicit file
-arguments. The DSL validation codes are suppressed even when their cause is
-entirely inside the subset. Parser diagnostics remain active, including TYPL-010
-for a relative declaration without a namespace base. This is the fast,
-editor/per-file-hook path; the canonical agent write loop is
+format-drift, lockfile, profile sync mapping, and prose-lint gates, the
+`MSL-L006` trace-existence warning, and cross-entry TYPL-009/010/011 and
+UXIL-016/017/018 diagnostics are project-wide-only — they need the full corpus
+(or the whole file's formatted form) to be meaningful, so they don't fire when
+you pass explicit file arguments. The DSL validation codes are suppressed even
+when their cause is entirely inside the subset. Parser diagnostics remain
+active, including TYPL-010 for a relative declaration without a namespace base.
+This is the fast, editor/per-file-hook path; the canonical agent write loop is
 `insert → fmt → check` per file, then a project-wide `check` before commit/CI
 catches everything else.
 
@@ -689,17 +690,19 @@ markspec compile <paths...>
 With `--frozen`, compilation checks lockfile drift first. It merges the active
 profile's sync mapping layers with the same folder layers as [`lock`](#lock). It
 prints mapping read, parse, and merge diagnostics to stderr and continues the
-drift check with the mappings produced by the merge. It ignores missing sync
-directories.
+drift check with the mappings produced by the merge. It also prints bound-entry
+diagnostics such as `MSL-S021` for an external ID without a matching mapping and
+continues. It ignores missing sync directories.
 
 The diagnostics that `compile` prints to stderr, and that `compile` and
 [`export`](#export) put in the `diagnostics` array of their JSON output, come
 from the same validator pipeline that bare `markspec check` runs on the whole
 project. They include the traceability diagnostics `MSL-L006` and `MSL-T014`.
-They do not include the `check`-only gates: format drift, lockfile drift, the
-`MSL-L215` unreleased-pin advisory, listing-document checks, and prose lint.
-With explicit paths that are only part of the project, the pipeline checks only
-those files and reports `MSL-L006` for a target in a file outside them.
+The validator diagnostics do not include the `check`-only gates such as format
+drift, the `MSL-L215` unreleased-pin advisory, listing-document checks, and
+prose lint. With explicit paths that are only part of the project, the pipeline
+checks only those files and reports `MSL-L006` for a target in a file outside
+them.
 
 Diagnostics never change the exit code of `compile`, `export`, `show`,
 `context`, `dependents`, or `report`. These commands exit `1` for input errors
@@ -1142,11 +1145,12 @@ passes.
    project layer. A row that needs to inherit its direction from a profile waits
    for the second pass. `MSL-S004` still applies when the effective project
    identity conflicts with `system`. These failures occur before any writes.
-2. Load the active profile and merge its mappings with the project layers. Check
-   the resulting mappings, including cross-system local writers (`MSL-S020`).
-   Errors exit `1` before lockfile writes or upstream dependency and reference
-   acquisition. Acquiring a remote profile can populate its cache and update
-   `.gitignore` before this second pass.
+2. Load the active profile. Print profile warnings and exit `1` on a profile
+   load error. Merge its mappings with the project layers. Check the resulting
+   mappings, including cross-system local writers (`MSL-S020`). Errors exit `1`
+   before lockfile writes or upstream dependency and reference acquisition.
+   Acquiring a remote profile can populate its cache and update `.gitignore`
+   before this second pass.
 
 **`references:` resolution — three flows.** Only `markspec lock` touches the
 network; `check`, `compile`, the LSP, and the MCP server resolve entirely
@@ -1242,11 +1246,9 @@ or `MSL-S002`, causes exit `1` before any listing.
 | `--format` | string | `text`  | Output format: `json`, `text`.                                                                                    |
 
 **`sync log`** — tail the per-system sync log (NDJSON). Without a system
-argument, it lists each system once from the `.yaml` mapping filenames in the
-same folder walk as `lock`, including inherited mappings and folders without a
-project config. It reads logs only from
-`<project-root>/.markspec/sync/<system>/log.ndjson`; logs in enclosing folders
-are not read.
+argument, it discovers systems from the log files present at
+`<project-root>/.markspec/sync/<system>/log.ndjson`. A system that has never
+logged a run does not appear. Logs in enclosing folders are not read.
 
 | Flag       | Type   | Default | Description                                              |
 | ---------- | ------ | ------- | -------------------------------------------------------- |
@@ -1463,10 +1465,11 @@ that [`lock`](#lock) uses, which is also the root `doctor` uses to load the
 mappings. JSON output includes a `syncMappings` array of objects with `system`
 and `sources`.
 
-Setup errors cause exit `1` before a report. This includes errors loading the
-active profile during initial compilation, such as a `PROFILE-SYNC-003` error in
-its manifest. Mapping-file read, parse, and merge errors appear in the health
-report and cause exit `2`.
+Warnings and errors in the health report cause exit `2`. Informational notes
+leave the exit code unchanged. Setup errors cause exit `1` before a report. This
+includes errors loading the active profile during initial compilation, such as a
+`PROFILE-SYNC-003` error in its manifest. Mapping-file read, parse, and merge
+errors appear in the health report and cause exit `2`.
 
 If the lock root is an enclosing project, for example when it excludes the
 nested project where the command runs, `doctor` uses local or cached profiles

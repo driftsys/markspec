@@ -226,12 +226,14 @@ A conflict is: local and upstream both changed a mapped attribute since
 `last_synced_at` (detected by comparing hashes against the lockfile's recorded
 upstream hash — §4 / lockfile spec §3, not by trusting timestamps).
 
-- **Conflict policies.** `manual` records and surfaces the conflict without
-  changing either value. `local-wins` keeps the local value and overwrites the
-  upstream value on the next push. `remote-wins` accepts the upstream value and
-  discards the local edit. MarkSpec rejects `newest-wins` with `MSL-S003`.
-- If no mapping layer supplies `conflict.default`, the policy is `manual` for
-  every direction.
+- **Policy is configurable; default is `manual`.** Vocabulary: `manual` (default
+  — record the conflict, change nothing, surface it), `local-wins` (keep local,
+  overwrite upstream on next push), `remote-wins` (accept upstream, discard
+  local edit). `newest-wins` is **deferred post-1.0** because no external system
+  clock can be trusted by default.
+- Per-direction sensible defaults apply when `conflict.default` is omitted:
+  `inbound` → `remote-wins`, `outbound` → `local-wins`, `bidirectional` →
+  `manual`.
 - `manual` writes a conflict record to the sync log (§7) and sets
   `sync.remote_state = conflict` (§2.2); never silently picks a side.
 - The **resolution UI is connector/tooling territory**; this spec fixes only the
@@ -290,9 +292,10 @@ The cross-system check (`MSL-S020`) uses the effective mappings after merging.
 It checks the configured systems even when no entry binds to more than one
 system. `markspec lock` and `markspec lock --check` run the check in both
 validation passes, first on complete project-only mappings and then on the
-effective mappings including profile layers. `markspec doctor` runs the check on
-the mappings it lists. `markspec sync status` and `markspec compile --frozen`
-skip this check.
+effective mappings including profile layers. Bare `markspec check` runs the
+check when the active profile delivers sync mappings. `markspec doctor` runs the
+check on the mappings it lists. `markspec sync status` and
+`markspec compile --frozen` skip this check.
 
 > **At most one system may write each MarkSpec attribute locally.**
 
@@ -326,10 +329,9 @@ reads back). Violations → `MSL-S020`.
 
 1. **Locked-edit diagnostic code: new `MSL-S###` family.** Initial codes:
    `MSL-S010` (interactive warning) / `MSL-S011` (CI error). See ADR-012.
-2. **Conflict policy.** Mapping files accept `manual`, `local-wins`, and
-   `remote-wins`. The default is `manual`. MarkSpec rejects `newest-wins` with
-   `MSL-S003` because external timestamps can be affected by clock skew and
-   batched updates.
+2. **`newest-wins` clock trust: dropped from MVP.** Vocabulary is `manual` /
+   `local-wins` / `remote-wins`. Per-direction sensible defaults. Revisit
+   post-1.0.
 3. **Inbound entries + `fmt`: no special-casing.** Apart from the `Id:`
    derivation (§2.3), inbound entries get the same treatment as Authored
    entries, including the whole-document Markdown pass (ADR-029). `fmt` has one

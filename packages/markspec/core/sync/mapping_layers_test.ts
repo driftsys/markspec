@@ -496,6 +496,19 @@ Deno.test("mergeMappingLayers defers implicit row directions when no project lay
   assertEquals(merged.diagnostics.map(({ code }) => code), ["MSL-S002"]);
 });
 
+Deno.test("mergeMappingLayers defers unmatched drops when the profile base is unavailable", () => {
+  const overlay = layer(
+    JIRA_LAYER + "attributes: [{markspec: Title, drop: true}]\n",
+    "project.yaml",
+  );
+  const deferred = mergeMappingLayers([[overlay]], { deferIncomplete: true });
+  assertEquals(deferred.diagnostics, []);
+
+  const base = layer(JIRA_BASE, "base.yaml");
+  const merged = mergeMappingLayers([[base], [overlay]]);
+  assertEquals(merged.diagnostics.map(({ code }) => code), ["MSL-S007"]);
+});
+
 Deno.test("mergeMappingLayers checks only surviving explicit fields of an incomplete system", () => {
   const inherited = layer(
     JIRA_LAYER + "identity: {external-id-scheme: other}\n" +

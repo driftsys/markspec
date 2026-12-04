@@ -13,6 +13,7 @@ import {
   loadToolConfig,
   MARKDOWN_EXTENSIONS,
   upstreamCacheRoot,
+  validateMappings,
 } from "../../core/mod.ts";
 import type {
   CaptionConventions,
@@ -28,7 +29,7 @@ import {
   resolveScope,
   type ScopeGroup,
 } from "../helpers.ts";
-import { defaultReadFile } from "./lock.ts";
+import { defaultReadFile, loadAllMappings } from "./lock.ts";
 
 export const checkCmd = new Command()
   .description("Check broken refs, missing Ids, duplicates")
@@ -265,6 +266,7 @@ async function checkGroup(
   // Markdown formatter, the parsed lockfile) and calls the stages.
   let fmtDiagnostics: Diagnostic[] = [];
   let lockDiagnostics: Diagnostic[] = [];
+  let mappingDiagnostics: Diagnostic[] = [];
   // MSL-L215 (design §4.4): unreleased-dependency-pin advisory, one
   // warning per `[[upstream.dependency]]` row not pinned to a tag.
   // Project-wide only, reusing the `lockParse` already read above — a
@@ -277,6 +279,19 @@ async function checkGroup(
   // own, fixable choice, unlike corpus-attributed findings).
   let pinDiagnostics: Diagnostic[] = [];
   if (projectWide) {
+    const profile = chain?.effective;
+    if (projectRoot !== undefined && profile && profile.sync.length > 0) {
+      const { mappings, diagnostics } = await loadAllMappings(
+        projectRoot,
+        undefined,
+        profile,
+      );
+      mappingDiagnostics = diagnostics;
+      if (!diagnostics.some((d) => d.severity === "error")) {
+        mappingDiagnostics.push(...validateMappings(mappings));
+      }
+    }
+
     const {
       createEditorConfigResolver,
       dependencyPinAssurance,
@@ -334,7 +349,7 @@ async function checkGroup(
   }
 
   // Merge upstream-load, parse-level (MSL-P0xx), corpus-load, pipeline,
-  // listing, fmt-drift, lockfile-drift, pin-assurance, and prose-lint
+  // listing, fmt-drift, lockfile-drift, mapping, pin-assurance, and prose-lint
   // diagnostics.
   const allDiagnostics = [
     ...upstreams.diagnostics,
@@ -344,6 +359,7 @@ async function checkGroup(
     ...listingDiagnostics,
     ...fmtDiagnostics,
     ...lockDiagnostics,
+    ...mappingDiagnostics,
     ...pinDiagnostics,
     ...proseDiagnostics,
   ];

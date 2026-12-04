@@ -444,11 +444,11 @@ types exist without per-type assignment, otherwise `none`.
 A profile is referenced — in a project's `.markspec.yaml` `profiles:` list and
 in a manifest's `extends:` field — using one of three specifier schemes:
 
-| Specifier form                                      | Resolves to                                           |
-| --------------------------------------------------- | ----------------------------------------------------- |
-| `./path/to/profile`                                 | Local directory relative to the declaring file (1)    |
-| `git+<https\|file>://host/repo.git[/subpath]#<tag>` | Git source; shallow + sparse clone, cached globally   |
-| `npm:[@scope/]name@<version-range>`                 | npm package; resolved via `npm pack`, cached globally |
+| Specifier form                                      | Resolves to                                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `./path/to/profile`                                 | Local directory relative to the declaring file (1)                                      |
+| `git+<https\|file>://host/repo.git[/subpath]#<tag>` | Shallow Git clone in the project cache, with sparse checkout when a subpath is supplied |
+| `npm:[@scope/]name@<version-range>`                 | npm package; resolved via `npm pack`, cached globally                                   |
 
 (1) Except in the `extends:` field of a manifest fetched from a git source. A
 local specifier there resolves in the same repository at the same tag: the path
@@ -590,9 +590,9 @@ missing/empty `path` is a `PROFILE-LOAD-003` error.
 - **No duplicate paths.** The same `path` twice in one manifest is
   `PROFILE-LOAD-003`.
 - **Merge across the chain is additive.** The effective list is the union of
-  every tier's declarations, keyed by `(profile-id, path)`, parent-tier first. A
-  child cannot remove or override a parent's delivered file; two tiers
-  delivering the same relative path do not collide.
+  every tier's declarations, keyed by `(profile-id, path)`, parent tier first.
+  Each profile ID has its own paths, so two tiers can deliver the same relative
+  path. A child cannot remove or override a parent's delivered file.
 
 ### Load-time diagnostics
 

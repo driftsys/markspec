@@ -4,7 +4,7 @@
  * `markspec lock` — generate or refresh `markspec.lock`.
  *
  * Flags:
- *   --check              CI mode: read-only, exit 1 on drift
+ *   --check              CI mode: never writes markspec.lock, exit 1 on drift
  *   --format json        Machine-readable output (default: human-readable)
  *   --update[=<id>]      Force re-resolve all upstreams, or one by id/slug
  */
@@ -208,7 +208,7 @@ interface LockOptions {
 
 export const lockCmd = new Command()
   .description("Generate or refresh markspec.lock")
-  .option("--check", "CI mode: read-only, exit 1 on drift")
+  .option("--check", "CI mode: never writes markspec.lock, exit 1 on drift")
   .option("--format <format:string>", "Output format: json")
   .option(
     "--update [id:string]",

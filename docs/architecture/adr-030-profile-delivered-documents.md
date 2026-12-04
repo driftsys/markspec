@@ -59,8 +59,8 @@ Rules, enforced by the manifest parser
 
 **Merge across the `extends:` chain** (`core/profile/merge.ts`): additive union
 keyed by `(profileId, path)`, parent tier first. Each profile ID has its own
-paths, so two tiers can deliver the same relative path. The parent's files stay
-in the list when a child delivers additional documents.
+paths, so two tiers can deliver the same relative path. A child cannot remove or
+override a parent's delivered file.
 
 Naming: `delivers:`; the term of art is **delivered documents**. Rejected
 alternatives: `provides:` (already a trace relation, ADR-024), `bundles:`
@@ -382,8 +382,8 @@ deterministic ordering) into the cached `CompileResult`, so `validate` and
 - Design doc: `docs/wip/2026-07-02-profile-delivered-documents-design.md`
   (superseded by this ADR; garden to `docs/archive/` per the working-memory
   lifecycle rule).
-- [ADR-008](./adr-008-profile-system.md) — profile manifest, distribution,
-  `extends:` chain; §5 non-relaxation rule that `delivers:` merge follows.
+- [ADR-008](./adr-008-profile-system.md) — profile manifest, distribution, and
+  `extends:` chain. The `delivers:` merge is additive as described in D1.
 - [ADR-009](./adr-009-core-profile-boundary.md) /
   [ADR-010](./adr-010-default-profile.md) — core/profile boundary that
   `delivers:` extends into content, not just vocabulary.

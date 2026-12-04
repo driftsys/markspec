@@ -104,15 +104,16 @@ A shared `resolveScope(args, opts)` helper in `cli/helpers.ts` gives `check`,
 
 Bare `markspec check` runs, over one parsed corpus, in one process:
 
-| Gate                                 | Source            | Severity                   | Scope             |
-| ------------------------------------ | ----------------- | -------------------------- | ----------------- |
-| Parse + structure + attributes       | existing pipeline | as today                   | always            |
-| Traceability incl. MSL-L006          | existing          | warning                    | project-wide only |
-| Listing documents                    | existing          | as today                   | always            |
-| fmt drift (formatter)                | `core/formatter`  | **error** — new `MSL-F010` | project-wide only |
-| fmt drift (reference canon)          | `core/refs`       | **error** — new `MSL-F011` | project-wide only |
-| Lockfile (parse + edge-ledger drift) | `core/lock`       | **error** — `MSL-L212`     | project-wide only |
-| Prose lint (MSL-Q rules)             | `core/lint`       | **warning** (advisory)     | project-wide only |
+| Gate                                           | Source                      | Severity                       | Scope             |
+| ---------------------------------------------- | --------------------------- | ------------------------------ | ----------------- |
+| Parse + structure + attributes                 | existing pipeline           | as today                       | always            |
+| Traceability incl. MSL-L006                    | existing                    | warning                        | project-wide only |
+| Listing documents                              | existing                    | as today                       | always            |
+| fmt drift (formatter)                          | `core/formatter`            | **error** — new `MSL-F010`     | project-wide only |
+| fmt drift (reference canon)                    | `core/refs`                 | **error** — new `MSL-F011`     | project-wide only |
+| Lockfile (parse + edge-ledger drift)           | `core/lock`                 | **error** — `MSL-L212`         | project-wide only |
+| Profile sync mapping load and merge validation | `core/profile`, `core/sync` | **error** for invalid mappings | project-wide only |
+| Prose lint (MSL-Q rules)                       | `core/lint`                 | **warning** (advisory)         | project-wide only |
 
 All findings merge into one diagnostics stream: one text renderer, one
 `--format json` array, one exit-code computation (0 clean / 1 any error / 2
@@ -122,10 +123,11 @@ warnings-only; `--strict` promotes warnings to errors, unchanged semantics).
 not "the same gates scoped to files."** `markspec check <files>` (file-local)
 runs structural/attribute/listing validation only — identical to pre-branch
 behavior. The fmt-drift gates (`MSL-F010` formatter drift and `MSL-F011`
-reference-canonicalization drift), the lockfile gate (`MSL-L212`), the
-prose-lint gate (`MSL-Q`), and the `MSL-L006` unresolved- trace-target warning
-do not fire when explicit file arguments are given. This is gated on
-`scope.projectWide` in `cli/commands/check.ts`, not suppressed per-gate ad hoc.
+reference-canonicalization drift), the lockfile gate (`MSL-L212`), profile sync
+mapping validation, the prose-lint gate (`MSL-Q`), and the `MSL-L006`
+unresolved- trace-target warning do not fire when explicit file arguments are
+given. This is gated on `scope.projectWide` in `cli/commands/check.ts`, not
+suppressed per-gate ad hoc.
 
 `MSL-F011` closes a gap in the original gate: `MSL-F010` compared only
 `format().changed`, but `markspec fmt` additionally runs the `core/refs`
@@ -458,8 +460,8 @@ dependency or reference acquisition. Fetching a remote profile can populate its
 cache and update `.gitignore` between the two passes.
 
 `compile --frozen` uses the same mapping layers. It prints mapping read, parse,
-and merge diagnostics and continues to its drift check with the mappings
-produced by the merge.
+and merge diagnostics, as well as bound-entry diagnostics such as `MSL-S021`,
+and continues to its drift check with the mappings produced by the merge.
 
 `sync status` lists systems declared by the effective mappings. It reads only
 local or cached profiles. On a profile cache miss, it prints a note and lists
@@ -467,6 +469,5 @@ systems declared in the project mapping files. A profile load error or a mapping
 error, such as a duplicate system in one folder or MSL-S002, causes exit 1
 before any listing.
 
-Without a system argument, `sync log` lists each system once from mapping
-filenames in this same walk. It reads logs only from the current project's
-`.markspec/sync/<system>/log.ndjson`.
+Without a system argument, `sync log` reads the logs present under the current
+project's `.markspec/sync/<system>/log.ndjson`.

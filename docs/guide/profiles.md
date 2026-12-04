@@ -37,9 +37,9 @@ profiles:
   - ../shared/markspec.yaml
 ```
 
-**Git** — shallow + sparse clone, cached under the global cache directory.
-Authentication is inherited from your git configuration, so private hosts
-(including corporate GitLab) work without extra setup:
+**Git** — shallow clone in the project cache. A specifier with a subpath uses
+sparse checkout. A root-level profile checks out the full tree. MarkSpec uses
+your Git configuration for authentication.
 
 ```yaml
 profiles:
@@ -167,8 +167,8 @@ documentation-only file can be any readable file (rendered as an MCP resource,
 never parsed for entries).
 
 **Merge semantics.** Across an `extends:` chain, `delivers:` is an additive
-union keyed by `(profile-id, path)` — a child profile can add delivered
-documents, and the parent's delivered documents stay in the list. Each profile
+union keyed by `(profile-id, path)`. A child profile can add delivered
+documents. It cannot remove or override a parent's delivered file. Each profile
 ID has its own paths, so two tiers can deliver the same relative path.
 
 **Consuming a delivered corpus.** No project-side configuration is needed beyond

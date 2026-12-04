@@ -686,7 +686,7 @@ Deno.test("lock: reads a mapping in a non-project intermediate folder (#873)", a
 });
 
 for (const folder of ["p", "p/group"]) {
-  Deno.test(`sync log: nested project lists inherited systems from ${folder} and reads only its own log (#873)`, async () => {
+  Deno.test(`sync log: nested project reads its own log and skips the one in ${folder} (#873)`, async () => {
     const logEntry = {
       ts: "2026-11-01T10:00:00Z",
       op: "push",
@@ -716,7 +716,7 @@ for (const folder of ["p", "p/group"]) {
     try {
       assertEquals(run.code, 0, run.stderr);
       assertEquals(JSON.parse(run.stdout).entries, [logEntry]);
-      // A local override names the same system and must not duplicate its log.
+      // Adding a local mapping leaves the log listing unchanged.
       const localSync = join(run.dir, "p/group/sub/.markspec/sync");
       await Deno.writeTextFile(
         join(localSync, "jira.yaml"),
@@ -745,7 +745,7 @@ for (const folder of ["p", "p/group"]) {
   });
 }
 
-Deno.test("sync log: lists the union of parent doors and child jira systems (#873)", async () => {
+Deno.test("sync log: lists both logs stored in the nested project (#873)", async () => {
   const logEntry = {
     ts: "2026-11-01T10:00:00Z",
     op: "push",
