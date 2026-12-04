@@ -210,6 +210,12 @@ export interface CompileResult {
   /** Diagnostics from parsing and validation. */
   readonly diagnostics: readonly Diagnostic[];
   /**
+   * Diagnostics produced while applying default attributes in this compile.
+   * These diagnostics are also included in `diagnostics`. This list is empty
+   * when `options.defaults` is `false`.
+   */
+  readonly defaultDiagnostics: readonly Diagnostic[];
+  /**
    * Corpus-wide index of typl bindings and typedefs across all entries.
    * See ADR-019. Built by validateTypl during compile.
    */
@@ -372,7 +378,8 @@ export async function compile(
       documents: documentDefaults,
     }, validationScope);
   const effectiveEntries = effective?.entries ?? trimmedEntries;
-  if (effective) parseDiagnostics.push(...effective.diagnostics);
+  const defaultDiagnostics = effective?.diagnostics ?? [];
+  parseDiagnostics.push(...defaultDiagnostics);
 
   // Phase 2: Validate all entries with the same validator pipeline that
   // bare `markspec check` and the LSP run (`runPipeline`): core hygiene,
@@ -497,6 +504,7 @@ export async function compile(
     reverse,
     documents,
     diagnostics,
+    defaultDiagnostics,
     typeRegistry,
   };
 }

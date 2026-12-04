@@ -57,6 +57,7 @@ Deno.test("serializeCompileResult: converts Maps to plain objects", () => {
     reverse,
     documents: new Map(),
     diagnostics: [],
+    defaultDiagnostics: [],
     typeRegistry: EMPTY_REGISTRY,
   };
 
@@ -86,6 +87,7 @@ Deno.test("serializeCompileResult: entries keyed by displayId", () => {
     reverse: new Map(),
     documents: new Map(),
     diagnostics: [],
+    defaultDiagnostics: [],
     typeRegistry: EMPTY_REGISTRY,
   };
 
@@ -115,6 +117,7 @@ Deno.test("serializeCompileResult: links preserved as-is", () => {
     reverse: new Map(),
     documents: new Map(),
     diagnostics: [],
+    defaultDiagnostics: [],
     typeRegistry: EMPTY_REGISTRY,
   };
 
@@ -146,6 +149,7 @@ Deno.test("serializeCompileResult: round-trip via JSON.parse", () => {
         location: undefined,
       },
     ],
+    defaultDiagnostics: [],
     typeRegistry: EMPTY_REGISTRY,
   };
 
@@ -190,6 +194,7 @@ Deno.test("serializeCompileResult: strips sync.* from entry properties", () => {
     reverse: new Map(),
     documents: new Map(),
     diagnostics: [],
+    defaultDiagnostics: [],
     typeRegistry: EMPTY_REGISTRY,
   };
 
@@ -216,6 +221,7 @@ Deno.test("serializeCompileResult: drops properties entirely when sync is the on
     reverse: new Map(),
     documents: new Map(),
     diagnostics: [],
+    defaultDiagnostics: [],
     typeRegistry: EMPTY_REGISTRY,
   };
 
@@ -233,6 +239,7 @@ Deno.test("serializeCompileResult: typeRegistry Maps are converted to plain obje
     reverse: new Map(),
     documents: new Map(),
     diagnostics: [],
+    defaultDiagnostics: [],
     typeRegistry: {
       bindings: new Map([
         ["$Speed", [{

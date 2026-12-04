@@ -61,9 +61,11 @@ function emptyDetectedProject(): Project {
         links: [],
         forward: new Map(),
         reverse: new Map(),
+        documents: new Map(),
         diagnostics: [],
-        // deno-lint-ignore no-explicit-any
-      } as any),
+        defaultDiagnostics: [],
+        typeRegistry: { bindings: new Map(), typedefs: new Map() },
+      }),
     forceRefresh: () =>
       Promise.reject(new Error("forceRefresh must not be called")),
     subscribeInvalidation: () => () => {},

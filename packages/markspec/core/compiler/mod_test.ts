@@ -1562,6 +1562,43 @@ Deno.test("compile: a missing Satisfies target with a profile yields MSL-L006", 
   assertEquals(l006[0].location?.file, "/r/sreq.md");
 });
 
+Deno.test("compile: reports default diagnostics separately", async () => {
+  const paths = ["/r/req.md", "/r/sreq.md"];
+  const options = {
+    readFile: reader({
+      ...TRACE_FILES,
+      "/r/req.md": `---
+default-attributes:
+  Undeclared: value
+---
+
+${TRACE_FILES["/r/req.md"]}`,
+    }),
+    profile: traceProfile(),
+  };
+  const result = await compile(paths, {
+    ...options,
+    defaults: {
+      project: {
+        file: "/r/.markspec.yaml",
+        values: new Map([["Undeclared", "value"]]),
+      },
+    },
+  });
+
+  assertExists(result.defaultDiagnostics);
+  assertEquals(
+    result.defaultDiagnostics.map((d) => [d.code, d.location?.file]).sort(),
+    [["MSL-A061", "/r/.markspec.yaml"], ["MSL-A061", "/r/req.md"]],
+  );
+  assertArrayIncludes(result.diagnostics, result.defaultDiagnostics);
+  assert(result.diagnostics.some((d) => d.code === "MSL-L006"));
+
+  const disabled = await compile(paths, { ...options, defaults: false });
+  assertEquals(disabled.defaultDiagnostics, []);
+  assert(!disabled.diagnostics.some((d) => d.code === "MSL-A061"));
+});
+
 Deno.test("compile: declaredUpstreamIds turns the unresolved target into MSL-T014", async () => {
   const result = await compile(["/r/req.md", "/r/sreq.md"], {
     readFile: reader(TRACE_FILES),
