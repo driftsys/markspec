@@ -14,6 +14,10 @@ signals the pattern.
 
 ## The five patterns
 
+The examples set `Type: requirement`. Write the type name that your project's
+profile declares for requirements; a name that no profile declares gives
+`MSL-T020` or `MSL-T001`. Do not write the core name `Requirement`.
+
 ### 1. Ubiquitous — always active, no trigger
 
 Use for properties that hold in all system states.
@@ -142,17 +146,18 @@ nationality); rounding convention absent.
 
 Use when the system must detect and respond to an abnormal condition.
 
-**Template:** _"If `<unwanted condition>`, the `<subject>` shall `<response>`
-within `<time>`."_
+**Template:** _"If `<unwanted condition>`, then the `<subject>` shall
+`<response>` within `<time>`."_ The `then` after the comma is required: without
+`, then` after the condition, `markspec lint` reports `MSL-Q100`.
 
 **Do:**
 
 ```markdown
-- [SWE_0050] Handle CAN bus timeout
+- [SWE_0050] Handle safety bus timeout
 
-  If no valid CAN frame is received on the safety bus within 100 ms, the safety
-  monitor shall assert the brake request signal and set diagnostic code 0x4A
-  within 10 ms of timeout detection.
+  If the safety bus carries no valid frame within 100 ms, then the safety
+  monitor shall assert the brake request signal within 10 ms of timeout
+  detection.
 
       Type: requirement
       Satisfies: SYS_0022
@@ -167,8 +172,7 @@ within `<time>`."_
   The system handles CAN timeouts gracefully.
 ```
 
-Why bad: "gracefully" is not measurable; no time bound on detection or response;
-no diagnostic output specified.
+Why bad: "gracefully" is not measurable; no time bound on detection or response.
 
 ---
 
@@ -180,7 +184,7 @@ no diagnostic output specified.
 | Event occurs       | Event-driven       | **When**                     |
 | System is in state | State-driven       | **While**                    |
 | Feature is present | Optional           | **Where**                    |
-| Fault / error      | Unwanted behaviour | **If**                       |
+| Fault / error      | Unwanted behaviour | **If** … , **then**          |
 
 ## Combining patterns
 
@@ -195,12 +199,25 @@ needed, split into two entries.
 ## Toolchain support
 
 The parser emits one `ears-trigger` token for each `When` / `While` / `If` /
-`Where` keyword that opens a clause in entry body prose. Tokens are sorted by
-source position and exposed on `Entry.bodyTokens` (ADR-016); the LSP highlights
-them as keywords, and profile or project rules can scan them without re-parsing.
+`Where` / `Then` keyword that opens a clause in entry body prose. The match is
+case-sensitive: `When` is a trigger, `when` is not. Tokens are sorted by source
+position and exposed on `Entry.bodyTokens` (ADR-016); the LSP highlights them as
+keywords, and profile or project rules can scan them without re-parsing.
 
 Scanning is suppressed inside fenced code blocks (`` ``` `` / `~~~`), inside
 display- and inline-math (`$$`), inside inline `` `code` `` spans, and inside
 `` ```gherkin `` / `` ```feature `` fences — there, `When` is recognised as a
 Gherkin step instead. Plain prose outside any fence is the canonical place to
 write EARS sentences.
+
+## Lint rules
+
+`markspec lint` (and a bare `markspec check`) checks EARS sentences:
+
+| Code     | Meaning                                                                              |
+| -------- | ------------------------------------------------------------------------------------ |
+| MSL-Q100 | The normative sentence matches no EARS pattern (an Unwanted sentence needs `, then`) |
+| MSL-Q101 | The sentence has no explicit actor (`the <system>`) before the modal verb            |
+| MSL-Q102 | The response is a bare negation (`shall not …`); prefer a positive form              |
+| MSL-Q103 | Several stacked preconditions (`While` / `When` / `If`) in one sentence              |
+| MSL-Q104 | The sentence opens with an EARS keyword but has no modal verb and response           |

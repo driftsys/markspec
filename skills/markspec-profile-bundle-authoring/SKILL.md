@@ -13,18 +13,24 @@ profile `extends:` chain — one `requires:` entry per parent profile bundle.
 
 **Core invariant:**
 
-> `extends: X` in `markspec.yaml` → `requires: [{name: "X-without-scope"}]` in
-> the bundle manifest.
+> `extends: <parent>` in `markspec.yaml` → `requires:` names the parent
+> profile's bundle. A profile with no `extends:` → `requires:` names
+> `markspec-core`.
+
+There is no bundle for the bundled default profile. The default profile is built
+into the `markspec` binary: it is not an npm or git package, and no `extends:`
+value can name it. A profile with no `extends:` gets the default profile as its
+implicit chain root, and its bundle requires `markspec-core` directly.
 
 ## Directory layout
 
 ```text
 <profile-dir>/
-├── markspec.yaml                  ← profile manifest (extends:, types:, etc.)
+├── markspec.yaml                  ← profile manifest (id:, version:, extends:, profile:)
 ├── skills/
 │   ├── README.md                  ← brief overview of items in this registry
-│   ├── <profile-id>.bundle.yaml   ← bundle manifest (pure YAML)
-│   ├── <profile-id>-rules/
+│   ├── <bundle-name>.bundle.yaml  ← bundle manifest (pure YAML)
+│   ├── <bundle-name>-rules/
 │   │   └── RULE.md                ← always-on authoring rules
 │   └── <skill-name>/
 │       └── SKILL.md               ← one skill per concept
@@ -36,50 +42,72 @@ consumers never write to it — they get generated outputs via `upskill add`.
 
 ## Step-by-step authoring flow
 
-### 1. Read the profile's `extends:`
+### 1. Read the profile's `id:` and `extends:`
 
 ```bash
-grep '^extends:' markspec.yaml
-# e.g.: extends: "npm:@markspec/profile-default@^1.0"
+grep -E '^(id|extends):' markspec.yaml
+# e.g.: id: "@acme/aspice-4"
+#       extends: "npm:@acme/profile-core@^2"
 ```
+
+A profile manifest names itself with `id:` (`@org/name` or `name`), not `name:`.
+`extends:` is optional and holds one parent specifier in one of three forms:
+
+| Form  | Example                                                   |
+| ----- | --------------------------------------------------------- |
+| Local | `"./base"` or `"../core"` (relative to `markspec.yaml`)   |
+| Git   | `"git+https://gitlab.example.com/org/profile.git#v1.0.0"` |
+| npm   | `"npm:@acme/profile-core@^2"`                             |
+
+A bare `@org/name` without a scheme is rejected.
 
 ### 2. Derive the bundle name and `requires:`
 
-Strip the `@scope/` prefix and the version range from the parent specifier:
+The bundle's own `name:` is the profile's `id:` with the `@scope/` prefix
+stripped (`@acme/aspice-4` → `aspice-4`).
 
-| `extends:` value                       | `requires:` name                                       |
-| -------------------------------------- | ------------------------------------------------------ |
-| `"npm:@markspec/profile-default@^1.0"` | `"profile-default"`                                    |
-| `"npm:@acme/aspice-4@^2"`              | `"aspice-4"`                                           |
-| `"./path/to/parent"`                   | `"parent-bundle-name"` _(from parent's `name:` field)_ |
-| _(no extends — chain root)_            | `"markspec-core"` _(hand-authored)_                    |
+The `requires:` entry names the **parent profile's** bundle, which is the
+parent's `id:` with its scope stripped. Read the parent's `markspec.yaml` to get
+its `id:`. The package name in an npm or git specifier is usually the same, but
+the `id:` is the source of truth.
 
-The bundle's own `name:` = the profile's `id:` with `@scope/` stripped.
+| `extends:` value                     | Parent `id:`           | `requires:` entry                                        |
+| ------------------------------------ | ---------------------- | -------------------------------------------------------- |
+| `"../core"` (same repository)        | `"@acme/core"`         | `{ name: "core" }`                                       |
+| `"npm:@acme/profile-core@^2"`        | `"@acme/profile-core"` | `{ name: "profile-core", source: "<parent registry>" }`  |
+| `"git+https://…/profile.git#v1.0.0"` | `"@acme/profile"`      | `{ name: "profile", source: "<parent registry>" }`       |
+| _(no `extends:` — chain root)_       | —                      | `{ name: "markspec-core", source: "driftsys/markspec" }` |
+
+A `requires:` entry without `source:` resolves the bundle in the **same** source
+registry as the requiring bundle. Add `source:` (the `upskill add` source
+syntax: `owner/repo@ref`, an https URL, or a local path) when the parent bundle
+lives in another repository. `markspec-core` lives in the `driftsys/markspec`
+repository, so a chain root always needs `source:`. Pin a ref
+(`driftsys/markspec@<tag>`) for reproducible installs. A `version:` semver
+constraint is also accepted.
 
 ### 3. Create the bundle manifest
 
 The bundle manifest is a **pure YAML file** (no `---` frontmatter delimiters, no
 Markdown body). The filename stem must match `name:`.
 
-`skills/<profile-id>.bundle.yaml`:
+`skills/<bundle-name>.bundle.yaml`:
 
 ```yaml
-# upskill bundle manifest — pure YAML (format-spec §2.2).
-
 schema: 1
-name: <profile-id>          # profile id with @scope/ stripped
+name: <bundle-name>          # profile id with @scope/ stripped
 description: <one line>
 license: <SPDX>
 
 items:
   rules:
-    # - <rule-name>         # one entry per skills/<rule-name>/RULE.md
+    # - <rule-name>          # one entry per skills/<rule-name>/RULE.md
   skills:
-    # - <skill-name>        # one entry per skills/<skill-name>/SKILL.md
+    # - <skill-name>         # one entry per skills/<skill-name>/SKILL.md
   agents: []
 
 requires:
-  - { name: "<parent-bundle-name>" }   # derived from extends: above
+  - { name: "<parent-bundle-name>", source: "<parent registry>" }
 
 metadata:
   markspec-profile: "<profile-id>"
@@ -115,27 +143,71 @@ Then add `- <skill-name>` under `items.skills` in the bundle manifest.
 
 ### 6. Review checklist
 
-- [ ] Bundle `name:` matches profile `id:` with `@scope/` stripped.
-- [ ] `requires:` mirrors `extends:` — one entry per parent.
+- [ ] Bundle `name:` matches the profile `id:` with `@scope/` stripped.
+- [ ] `requires:` mirrors `extends:` — one entry for the parent's bundle, or
+      `markspec-core` for a chain root.
+- [ ] Every `requires:` entry for a bundle in another repository has `source:`.
 - [ ] Every name listed in `items.rules` has a `skills/<name>/RULE.md`.
 - [ ] Every name listed in `items.skills` has a `skills/<name>/SKILL.md`.
 - [ ] `description:` fields are ≤ 1024 characters.
+- [ ] `upskill lint --strict skills/` reports no findings.
 
-## Example — illustrative profile
+## Example — illustrative profile chain
 
-`markspec.yaml`:
+A core profile with no `extends:`, and an ASPICE profile that extends it from
+npm.
+
+`core/markspec.yaml`:
 
 ```yaml
-id: "aspice-4"
-version: "0.1.0"
-extends: "npm:@markspec/profile-default@^1.0"
+id: "@acme/profile-core"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      display-id-pattern: "REQ-{n:04d}"
 ```
 
-`skills/aspice-4.bundle.yaml`:
+`core/skills/profile-core.bundle.yaml`:
 
 ```yaml
-# upskill bundle manifest — pure YAML (format-spec §2.2).
+schema: 1
+name: profile-core
+description: Core authoring rules for Acme MarkSpec projects
+license: MIT
 
+items:
+  rules:
+    - profile-core-rules
+  skills: []
+  agents: []
+
+requires:
+  - { name: "markspec-core", source: "driftsys/markspec" }
+
+metadata:
+  markspec-profile: "@acme/profile-core"
+```
+
+`aspice-4/markspec.yaml`:
+
+```yaml
+id: "@acme/aspice-4"
+version: 0.1.0
+extends: "npm:@acme/profile-core@^1"
+markspec-schema: "1"
+profile:
+  types:
+    software-requirement:
+      extends: Requirement
+      display-id-pattern: "SWE-{n:04d}"
+```
+
+`aspice-4/skills/aspice-4.bundle.yaml`:
+
+```yaml
 schema: 1
 name: aspice-4
 description: ASPICE 4.0 authoring rules and skills for MarkSpec projects
@@ -147,35 +219,33 @@ items:
   skills:
     - aspice-type-vocabulary
     - aspice-traceability-topology
+  agents: []
 
 requires:
-  - { name: "profile-default" }   # derived from extends: @markspec/profile-default
+  - { name: "profile-core", source: "acme/profile-core" }
 
 metadata:
-  markspec-profile: "aspice-4"
+  markspec-profile: "@acme/aspice-4"
 ```
 
 ## Chain resolution
 
 A consumer running `upskill add <registry>:aspice-4.bundle.yaml` gets all three
-tiers of skills automatically via transitive `requires:` resolution:
+tiers of skills through transitive `requires:` resolution:
 
 ```text
 aspice-4
-  → profile-default
+  → profile-core
       → markspec-core
 ```
 
-This mirrors the profile `extends:` chain exactly.
+This mirrors the profile `extends:` chain. The bundled default profile, which is
+the implicit root of the profile chain, has no bundle of its own.
 
-## CI verification
+## Verification
 
-A one-liner asserts the mirror invariant for npm/git specifiers:
-
-```bash
-EXTENDS=$(grep '^extends:' markspec.yaml \
-  | sed 's/.*@\([^@/]*\)\/.*/\1/; s/.*\///; s/@.*//')
-grep -q "name: \"$EXTENDS\"" skills/*.bundle.yaml || exit 1
-```
-
-Add this to your profile package's CI pipeline.
+Run `upskill lint --strict skills/` in CI. It validates the format of the
+manifest and its items; it does not check that a `requires:` name or an item
+exists. Check the `requires:` mirror and that every listed item exists by hand
+with the checklist above: derive the parent bundle name from the parent's `id:`,
+not from the text of the `extends:` specifier.

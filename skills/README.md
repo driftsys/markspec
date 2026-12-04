@@ -2,8 +2,10 @@
 
 Core AI-assistance content for MarkSpec consumer projects, managed via
 [upskill](https://driftsys.github.io/upskill/). Profile-agnostic — works with
-any profile chain. Every profile bundle should `requires:` this bundle
-(directly, or transitively via the default profile).
+any profile chain. Every profile bundle should `requires:` this bundle:
+directly, or through its parent profile's bundle when that bundle already
+requires it. The default profile is built into MarkSpec and has no bundle of its
+own, so a profile bundle never gets `markspec-core` from it.
 
 This registry ships two bundles:
 

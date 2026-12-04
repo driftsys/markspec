@@ -12,7 +12,7 @@ tools:
 preload-skills:
 - markspec-diagnostics
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   author: driftsys
 ---
 
@@ -26,9 +26,13 @@ the user will provide one or more file paths or a glob (e.g. `docs/**/*.md`).
 1. **Validate the corpus.**
 
    ```bash
-   markspec check <paths> --format json
+   markspec check --format json
    ```
 
+   Run a bare `markspec check` (no path) from inside the project. Only the bare
+   form checks the whole project: link resolution against the profile
+   (`MSL-L006`), unresolved targets after upstream federation (`MSL-T014`), and
+   format drift. `markspec check <paths>` is structural only and misses them.
    Collect all diagnostics. Note any `error` severity items — these must be
    fixed before the traceability picture is reliable.
 
@@ -38,14 +42,25 @@ the user will provide one or more file paths or a glob (e.g. `docs/**/*.md`).
    markspec report traceability <paths> --format json
    ```
 
-   Parse the JSON output. The traceability report lists each entry's `Satisfies`
-   links and the reverse `satisfiedBy` links only. It has no test links. For one
-   entry, `markspec dependents <id> <paths>` lists every entry that links to it,
-   including test entries with `Verifies:` or `Tests:`. For entries that carry
-   acceptance criteria, the coverage report
+   Parse the JSON output, an array with one object per entry. Each object has
+   `satisfies` and `satisfiedBy`, each a comma-separated string of display IDs
+   (split on `,` and trim each value; an empty string when there are none). The
+   report has no test links. For one entry, `markspec dependents <id> <paths>`
+   lists every entry that links to it, including test entries with `Verifies:`
+   or `Tests:`. For entries that carry acceptance criteria, the coverage report
    (`markspec report coverage <paths> --format json`) also has a `criteria`
    section that lists, per criterion, the test entries that verify it
    (`verifiedBy`).
+
+   The coverage report is where the gap lists come from. Its keys are `total`,
+   `byType`, `withSatisfies`, `withoutSatisfies`, and `gaps`. `gaps.orphans` is
+   an array of the display IDs of every Authored entry with no outgoing
+   `Satisfies`, so it also lists top-level STK entries and test entries that
+   only carry `Verifies:`. Filter those out before you report "missing upstream"
+   (see step 3). `gaps.unsatisfied` is an array of the display IDs of typed
+   entries that no other entry satisfies (nothing derived from them); it omits
+   entries with no type and upstream reference entries. The report has no
+   per-entry `satisfies` field; take that from the traceability report.
 
 3. **Identify gaps.** Classify every entry into one of these states:
 
@@ -57,7 +72,9 @@ the user will provide one or more file paths or a glob (e.g. `docs/**/*.md`).
    | **Isolated**           | Neither upstream nor downstream links — completely unconnected                                                     |
 
    Leaf types (STK entries at the top of the chain) are expected to have no
-   upstream link — do not flag them as "missing upstream".
+   upstream link — do not flag them as "missing upstream". Do not flag test
+   entries that only carry `Verifies:` either; their link points to the
+   requirement they verify.
 
 4. **Check V-model coverage.**
 
@@ -69,10 +86,16 @@ the user will provide one or more file paths or a glob (e.g. `docs/**/*.md`).
 
 5. **Check for cross-file consistency.**
 
-   Entries referencing a display ID that does not appear in the corpus will
-   already be flagged by `markspec check` (broken reference diagnostic). Confirm
-   all such errors are present in your Step 1 output and include them in the
-   report.
+   A reference to a display ID that does not appear in the corpus is flagged by
+   the bare `markspec check` (`MSL-L006`, or `MSL-T014` when the project
+   declares upstreams), but only for a relation that the entry's profile type
+   declares under `traceability:`. An unresolved `References:` target gives
+   `MSL-T005` and an unresolved `Supersedes:` target gives `MSL-T012` without
+   such a declaration; other undeclared relations are not checked. These
+   diagnostics are warnings. Confirm they are present in your Step 1 output and
+   include them in the report; for a relation that `check` does not cover,
+   compare the target IDs in the traceability report with the entry list
+   yourself.
 
 6. **Emit the findings report** in this structure:
 
