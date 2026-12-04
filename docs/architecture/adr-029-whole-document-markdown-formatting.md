@@ -177,7 +177,8 @@ mid-sentence EARS keywords `When`, `While`, `Where` and `Unless`, `preserve`
 keeps them as written, and `rfc8174` uppercases `shall` and `must`. The `check`
 fmt-drift gate (MSL-F010), LSP formatting and MarkDesk proposals apply the
 convention of the profile of their own project. The decision text above is
-otherwise unchanged. See `docs/spec/language/language.md` §9.1.
+otherwise unchanged. See `docs/spec/language/language.md` §9.1 and
+[ADR-039](./adr-039-rfc8174-modal-keyword-casing.md) for the `rfc8174` value.
 
 ## Consequences
 

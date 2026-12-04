@@ -626,6 +626,11 @@ docs/
   entries (`# [ID] Title` header comments, `core/parser/feature_file.ts`,
   `EntrySource` `feature-file`, type step 6a, `fmt` stamps `# Id:`, MSL-B069);
   amends ADR-015/016/037
+- `adr-039-rfc8174-modal-keyword-casing.md` — `modal-keywords.casing: rfc8174`:
+  `fmt` uppercases only `shall`/`must` (plus `not`), keeps `may`/`should`/`will`
+  and EARS keywords; no `MSL-M060`, info `MSL-M062` for a lowercase modal
+  keyword in a Requirement entry; `rfc2119`/`iso` stay aliases of the default;
+  amends ADR-029
 - `overview.md` — narrative architecture tour
 
 See [docs/architecture/overview.md](docs/architecture/overview.md) for a reading
