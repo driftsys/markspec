@@ -460,18 +460,39 @@ for (
   });
 }
 
-Deno.test("mergeMappingLayers defers implicit row directions in incomplete mappings", () => {
+Deno.test("mergeMappingLayers rejects a locked row inheriting the effective project outbound direction in an incomplete mapping", () => {
+  const parent = layer(
+    JIRA_LAYER + "direction: inbound\n" +
+      "attributes: [{markspec: Title, external: summary, locked: true}]\n",
+    "parent.yaml",
+  );
+  const overlay = layer(JIRA_LAYER + "direction: outbound\n", "project.yaml");
+  const result = mergeMappingLayers([[parent], [overlay]], {
+    deferIncomplete: true,
+  });
+  assertEquals(result.mappings, []);
+  assertEquals(result.failedSystems, ["jira"]);
+  assertEquals(
+    result.diagnostics.map(({ code, severity, location }) => [
+      code,
+      severity,
+      location?.file,
+    ]),
+    [["MSL-S002", "error", "project.yaml"]],
+  );
+});
+
+Deno.test("mergeMappingLayers defers implicit row directions when no project layer supplies a direction", () => {
   const overlay = layer(
-    JIRA_LAYER + "direction: outbound\n" +
+    JIRA_LAYER +
       "attributes: [{markspec: Title, external: summary, locked: true}]\n",
     "project.yaml",
   );
   const deferred = mergeMappingLayers([[overlay]], { deferIncomplete: true });
   assertEquals(deferred, { mappings: [], diagnostics: [], failedSystems: [] });
 
-  const merged = mergeMappingLayers([[layer(JIRA_BASE, "base.yaml")], [
-    overlay,
-  ]]);
+  const base = layer(JIRA_BASE.replace("inbound", "outbound"), "base.yaml");
+  const merged = mergeMappingLayers([[base], [overlay]]);
   assertEquals(merged.diagnostics.map(({ code }) => code), ["MSL-S002"]);
 });
 

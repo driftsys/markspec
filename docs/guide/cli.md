@@ -686,11 +686,11 @@ markspec compile <paths...>
 | ---------- | ------ | ------- | ----------------------------- |
 | `--format` | string | `text`  | Output format: `json`, `text` |
 
-With `--frozen`, compilation checks lockfile drift first. It reads sync mappings
-from the same folder walk as [`lock`](#lock), including folders without a
-project config. Mapping file and directory read errors (`MSL-S001`) and parse
-diagnostics are printed to stderr, and compilation continues to the drift check.
-Missing sync directories are ignored.
+With `--frozen`, compilation checks lockfile drift first. It merges the active
+profile's sync mapping layers with the same folder layers as [`lock`](#lock). It
+prints mapping read, parse, and merge diagnostics to stderr and continues the
+drift check with the mappings produced by the merge. It ignores missing sync
+directories.
 
 The diagnostics that `compile` prints to stderr, and that `compile` and
 [`export`](#export) put in the `diagnostics` array of their JSON output, come
@@ -1083,7 +1083,7 @@ markspec score --id SRS_BRK_0001 --text "The system shall be fast." --format jso
 Generate or refresh `markspec.lock`. The lockfile pins upstream profile and
 language-pack versions, resolves `references:` projectRefs (see
 [project.yaml](#projectyaml) above) against their published compile output, and
-records sync mappings discovered under `.markspec/sync/`.
+uses the effective sync mappings to record external bindings.
 
 ```sh
 markspec lock
@@ -1091,7 +1091,7 @@ markspec lock
 
 | Flag       | Type   | Default | Description                                                                                        |
 | ---------- | ------ | ------- | -------------------------------------------------------------------------------------------------- |
-| `--check`  | bool   | false   | CI mode: read-only, exit `1` on drift.                                                             |
+| `--check`  | bool   | false   | Check drift without rewriting the lockfile. Exit `1` on drift.                                     |
 | `--update` | string | —       | Force re-resolve every `dependencies:` and `references:` upstream, or one by id (`--update=<id>`). |
 | `--format` | string | `text`  | Output format: `json`, `text`.                                                                     |
 
@@ -1120,19 +1120,33 @@ outermost project root down. `check` (`MSL-L212`), `compile --frozen` and
 `doctor` read the lockfile at the same root and compare against the same files,
 from any folder of the project. (`compile` and `doctor` still need a
 `project.yaml` above the current folder.) The `External-id:` bindings of a
-nested project's entries are recorded in that project's lockfile. Its sync
-mappings come from `.markspec/sync/` in each folder from the outermost project
-root down to the project root, including folders without a project config. A
-valid mapping in a deeper folder replaces one for the same `system` higher up.
-If any mapping file in this walk cannot be read, has an error-severity parse
-diagnostic or returns no mapping, `lock` and `lock --check` print its
-diagnostics to stderr and exit `1` before writing any files. This applies even
-if a deeper mapping would replace the invalid file. Mapping validation also runs
-before profile acquisition, so these failures do not populate `.markspec/cache/`
-or change `.gitignore`. A mapping validation error also exits `1` before any
-writes. Missing sync directories are ignored; any other error reading a sync
-directory produces `MSL-S001` and also exits `1` before any writes. An invalid
-child mapping does not fall back to the parent's mapping.
+nested project's entries are recorded in that project's lockfile.
+
+**Sync mapping layers.** `lock` merges mappings by their declared `system`. It
+starts with the active profile chain, parent first, then reads `.markspec/sync/`
+in every folder from the outermost project root down to the current project
+root. This includes folders without a project config. A nested project can
+supply only the fields and attribute rows it wants to change. See
+[Deliver sync mappings](profiles.md#deliver-sync-mappings).
+
+**Mapping validation order.** Both `lock` and `lock --check` validate in two
+passes.
+
+1. Before acquiring profiles, read and parse all project mapping files and check
+   the project-only merge, including cross-system local writers (`MSL-S020`)
+   among complete project-only mappings. Missing sync directories are ignored.
+   Other read errors, parse errors, duplicate systems in one folder, and mapping
+   validation errors that can be determined from those layers exit `1`. For an
+   overlay that needs a profile base, `MSL-S002` still applies to a retained
+   locked row whose outbound direction is set on the row or inherited from a
+   project layer. A row that needs to inherit its direction from a profile waits
+   for the second pass. `MSL-S004` still applies when the effective project
+   identity conflicts with `system`. These failures occur before any writes.
+2. Load the active profile and merge its mappings with the project layers. Check
+   the resulting mappings, including cross-system local writers (`MSL-S020`).
+   Errors exit `1` before lockfile writes or upstream dependency and reference
+   acquisition. Acquiring a remote profile can populate its cache and update
+   `.gitignore` before this second pass.
 
 **`references:` resolution — three flows.** Only `markspec lock` touches the
 network; `check`, `compile`, the LSP, and the MCP server resolve entirely
@@ -1163,11 +1177,6 @@ still writing `markspec.lock` (warn-and-write) — when any upstream could not b
 cleanly locked (`MSL-L213`/`MSL-L214`/`MSL-L216`), so a bare `markspec lock` in
 CI surfaces a dropped or stale pin. A hard error (e.g. an invalid `project.yaml`
 or sync mapping) exits `1`. `markspec lock --check` still exits `1` on drift.
-Both lock commands also exit `1` on a malformed or unreadable mapping file, or
-an unreadable sync directory (except a missing directory), in any folder of the
-mapping walk, even when a deeper valid mapping overrides it and the lockfile has
-not changed. Mapping reading, parsing and validation run before profile
-acquisition and drift checking, and these failures write nothing.
 
 **`dependencies:` are acquired and compiled during `lock`.** For each declared
 `dependencies:` entry, `markspec lock` resolves the declared version intent
@@ -1215,7 +1224,17 @@ markspec sync log    [system]
 markspec sync show   <displayId>
 ```
 
-**`sync status`** — group bound entries by `remote_state`:
+**`sync status`** lists systems by the `system` values in the effective
+mappings, including profile-delivered mappings. It groups bound entries by
+`remote_state`. The `system` argument filters both lists. Text output shows the
+system list under `Systems:`, and JSON includes a `systems` array when the list
+is non-empty.
+
+`sync status` reads local and cached profiles and never fetches a profile. If a
+remote tier is unavailable in the cache, it prints a note to stderr and lists
+the systems declared in the project folder layers, including partial overlays. A
+profile load error or a mapping error, such as a duplicate system in one folder
+or `MSL-S002`, causes exit `1` before any listing.
 
 | Flag       | Type   | Default | Description                                                                                                       |
 | ---------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -1436,6 +1455,25 @@ file, corpus parse failure):
 ```text
 Delivered documents: 2 (1 corpus entries)
 ```
+
+The **Sync mappings** section lists each effective system and its source layers
+in order of increasing priority. Profile sources appear as
+`<profile-id>@<version> <path>`. Project mapping paths are relative to the root
+that [`lock`](#lock) uses, which is also the root `doctor` uses to load the
+mappings. JSON output includes a `syncMappings` array of objects with `system`
+and `sources`.
+
+Setup errors cause exit `1` before a report. This includes errors loading the
+active profile during initial compilation, such as a `PROFILE-SYNC-003` error in
+its manifest. Mapping-file read, parse, and merge errors appear in the health
+report and cause exit `2`.
+
+If the lock root is an enclosing project, for example when it excludes the
+nested project where the command runs, `doctor` uses local or cached profiles
+for that root. When a remote tier is unavailable in the cache, `doctor` reports
+`sync-mappings-profile-not-cached` as an informational note and lists the
+complete mappings from the project layers. It omits partial overlays that
+require a profile base. The informational note leaves the exit code unchanged.
 
 When a `markspec.lock` is present, `doctor` also reports whether the project's
 traceability edges still match the pin, using the same offline comparison

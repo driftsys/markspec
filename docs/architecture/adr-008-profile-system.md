@@ -207,7 +207,7 @@ of either `identified` or `referenced`. The shape determines which per-shape
 scope its rules inherit from and which identity-value format its entries must
 carry (ULID or URI, per ADR-009 §2).
 
-**Fixed key set.** Inside `profile:` the recognized keys are:
+**Original key set.** This decision defined these keys under `profile:`.
 
 - Universal content: `required`, `attributes`, `labels`.
 - Shape scopes: `identified`, `referenced`.
@@ -215,7 +215,9 @@ carry (ULID or URI, per ADR-009 §2).
   `display-id-pattern:`, `required:`, `attributes:`, `traceability:`).
 - Document scope: `documents`.
 
-Any other top-level key under `profile:` is a validation error.
+The [profile manifest schema annex](../spec/model/annex-profile-schema.md) lists
+the current keys, including `delivers:` for documents and `sync:` for sync
+mapping files (#1098).
 
 **Note — per-type attribute shortcuts are profile-specific.** The earlier
 `element.kinds:` and `test.levels:` shortcut syntax no longer exists; kinds and

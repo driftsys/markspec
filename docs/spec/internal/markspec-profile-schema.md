@@ -142,15 +142,35 @@ profile:
   documents:              # ADR-007 / ADR-008 §4 "document types"
     types: []
     frontMatter: []
+  sync:
+    - path: sync/jira.yaml
+      description: Jira field bindings
 ```
 
-The fixed key set inside `profile:` is **`attributes`**, **`labels`**,
-**`types`**, **`documents`**. Any other key under `profile:` is a profile-load
-error (`PROFILE-LOAD-002`, carried from the ADR-008 implementation). Three
-ADR-008 keys are **removed** (Annex B): the per-shape scopes `identified:` and
-`referenced:` (shape is not a profile concept, §1.3) and the universal
-`required:` list (subsumed by per-attribute `required:` and per-type
-`required:`, §4.2).
+The [profile manifest schema annex](../model/annex-profile-schema.md) lists the
+accepted keys under `profile:`. An unknown key raises `PROFILE-LOAD-003`. Three
+ADR-008 keys were removed (Annex B). The `identified:` and `referenced:` scopes
+used the former entry shapes (§1.3). Per-attribute and per-type `required:`
+replaced the universal list (§4.2).
+
+`profile.sync:` is an optional list of mapping files. Each item requires a
+non-empty string `path` relative to the declaring profile directory and may
+include a string `description`. The loader reports `PROFILE-LOAD-003` for an
+invalid list or item shape, an unknown item key, or a duplicate path after
+normalization.
+
+| Error              | Condition                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `PROFILE-SYNC-003` | The declared path is absolute or contains a `..` segment. The manifest parser reports this error.   |
+| `PROFILE-SYNC-001` | The mapping loader cannot resolve or read the declared file, including when it is missing.          |
+| `PROFILE-SYNC-005` | The mapping loader cannot resolve the package root, or the file's resolved path leaves the package. |
+| `MSL-S006`         | A delivered row, including a drop, names an attribute outside the core and the effective profile.   |
+
+The effective profile collects these declarations parent first and in manifest
+order within each tier, keyed by profile ID and path. MarkSpec checks the files
+and merges their contents by system with project layers. See the
+[external sync model](markspec-external-sync-model.md) for the mapping schema
+and precedence rules.
 
 ### 2.2 Location, discovery, binding
 

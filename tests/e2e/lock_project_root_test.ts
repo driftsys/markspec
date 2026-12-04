@@ -411,6 +411,13 @@ for (
       "doors.yaml: Attribute 'Title'",
     ],
     [
+      "incomplete overlay with a locked attribute inheriting outbound direction",
+      "schema: 1\nsystem: doors\ndirection: outbound\nattributes:\n" +
+      "  - {markspec: Title, external: summary, locked: true}\n",
+      "MSL-S002",
+      "doors.yaml: Attribute 'Title'",
+    ],
+    [
       "incomplete overlay with a mismatched identity",
       "schema: 1\nsystem: doors\nidentity: {external-id-scheme: jira}\n",
       "MSL-S004",

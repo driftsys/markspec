@@ -15,14 +15,15 @@ and publish profiles.
 └── README.md            ← recommended
 ```
 
-`markspec.yaml` is authoritative — it is the only file the profile system reads.
-When the profile is published to npm, `markspec.yaml` MUST sit at the package
-root: the resolver runs `npm pack` and reads the manifest from the tarball root.
+`markspec.yaml` is the authoritative manifest. The package can also contain the
+files declared under `profile.delivers:` and `profile.sync:`. When the profile
+is published to npm, `markspec.yaml` MUST sit at the package root: the resolver
+runs `npm pack` and reads the manifest from the tarball root.
 
 The `markspec.yaml` file has two regions: **manifest fields** (identity,
 versioning, distribution) and the **`profile:` content subtree** (types,
 attributes, labels, colors, conventions, prose, discipline declarations, and
-document types).
+document types, delivered documents, and delivered sync mappings).
 
 ## B.2 Top-level manifest fields
 
@@ -78,7 +79,7 @@ error:
 | `discipline-mode` | §B.10   | `flat` / `tiered` / `none`                       |
 | `documents`       | §B.12   | Document types + front-matter attributes         |
 | `delivers`        | §B.15   | Delivered documents (corpus + docs-only files)   |
-| `sync`            |         | Sync mappings for consuming projects             |
+| `sync`            | §B.16   | Sync mappings for consuming projects             |
 
 ## B.3 Types (`profile.types`)
 
@@ -618,3 +619,41 @@ file).
 A project entry re-declaring a display ID or `Id:` owned by a delivered corpus
 entry fails validation with `MSL-R014` (language spec §8.2) — the fix is to
 rename the project entry; delivered corpus entries are read-only.
+
+## B.16 Delivered sync mappings (`profile.sync`)
+
+`sync:` is an optional list within `profile:`, alongside `delivers:`. Each item
+describes a YAML mapping file in the declaring profile package.
+
+```yaml
+profile:
+  sync:
+    - path: sync/jira.yaml
+      description: Jira field bindings
+```
+
+| Key           | Type   | Required | Meaning                                                                            |
+| ------------- | ------ | -------- | ---------------------------------------------------------------------------------- |
+| `path`        | string | Yes      | Non-empty path relative to the directory containing the profile's `markspec.yaml`. |
+| `description` | string | No       | Description of the mapping.                                                        |
+
+An invalid list or item shape, an unknown item key, or a duplicate path after
+normalization raises `PROFILE-LOAD-003`. The active profile chain collects
+declarations by profile ID and path, parent first and in manifest order within
+each tier. Each tier may supply one file per declared system. MarkSpec merges
+the files by `system`, applying the profile chain first, then the project
+folders from the outermost root to the current project. More specific layers can
+override fields and replace or drop attribute groups from earlier layers.
+
+| Code               | Severity | Meaning                                                                                          |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------ |
+| `PROFILE-SYNC-003` | error    | The manifest declares an absolute path or a path containing a `..` segment.                      |
+| `PROFILE-SYNC-001` | error    | The declared file is missing or cannot be resolved or read.                                      |
+| `PROFILE-SYNC-005` | error    | The package root cannot be resolved, or the file resolves outside the package through a symlink. |
+| `MSL-S006`         | error    | A delivered row names an attribute outside the core and the effective profile.                   |
+
+`PROFILE-SYNC-003` is a manifest parse error. The mapping loader checks the
+other conditions when a command reads the mapping files. It checks every profile
+row, including drops, against the core fields (including `Title`) and the
+effective profile's universal attributes, per-type attributes, and per-type
+traceability relations. `MSL-S006` applies only to profile rows.

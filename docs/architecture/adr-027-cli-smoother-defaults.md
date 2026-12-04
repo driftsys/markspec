@@ -398,8 +398,8 @@ This amendment changes the 2026-10-31 amendment above (which root `lock` and
   the resolver sees from the outermost project root, and a bare invocation
   inherits the `.gitignore` files from that outermost root even when it runs
   inside a nested project.
-- A nested project inherits sync mappings from the projects that enclose it. Its
-  own mapping replaces an inherited mapping for the same `system`.
+- A nested project's sync mapping extends the inherited mapping for the same
+  `system`. See the sync mapping amendment below.
 - `compile --frozen` and `doctor` read `markspec.lock` at the root `lock` writes
   it. Otherwise `compile`, `show`, `export`, and the other commands still walk
   up from the current directory to the nearest `project.yaml`.
@@ -439,26 +439,33 @@ by the initial walk. See
 
 ## Amendment (2026-11-11, #873: sync mapping inheritance failures and logs)
 
-Sync mappings come from `.markspec/sync/*.yaml` in every folder from the
-outermost project root down to the current project root, including folders
-without a project config. A valid deeper mapping replaces one for the same
-`system` higher up.
+Amended 2026-12-04 by #1098.
 
-If a mapping file cannot be read, produces an error-severity parse diagnostic or
-returns no mapping, `lock` and `lock --check` print the diagnostics to stderr
-and exit 1 before writing any files, even if a deeper mapping would replace the
-invalid file. Mapping validation errors also exit 1 before any writes. Reading,
-parsing and validation run before profile acquisition, so these failures do not
-populate `.markspec/cache/` or change `.gitignore`. An invalid child mapping
-does not fall back to its parent's mapping. Missing sync directories are
-ignored. Other directory read errors and mapping file read errors produce
-`MSL-S001` diagnostics naming the path; invalid YAML field shapes also produce
-`MSL-S001` without throwing. Both lock commands also stop before any writes on
-these directory read errors.
+MarkSpec merges mappings by `system`. It applies files from the active profile
+chain parent first, then reads `.markspec/sync/*.yaml` in every folder from the
+outermost project root to the current project root, including folders without a
+project config. More specific layers can override fields and replace or drop
+attribute groups.
 
-`compile --frozen` reads mappings from the same folder walk. It prints mapping
-file and directory read diagnostics and parse diagnostics, then continues to its
-drift check with successfully loaded mappings.
+`lock` and `lock --check` first check project mapping files and the errors that
+can be determined from the project-only merge. This pass runs `MSL-S020` on
+complete project-only mappings. Missing sync directories are ignored. Other read
+errors and invalid field shapes raise `MSL-S001`. These commands report any
+errors from this pass to stderr and exit 1 before profile acquisition or any
+writes. They then load the active profile chain and validate the merged
+mappings. Errors from the second pass exit 1 before lockfile writes and
+dependency or reference acquisition. Fetching a remote profile can populate its
+cache and update `.gitignore` between the two passes.
+
+`compile --frozen` uses the same mapping layers. It prints mapping read, parse,
+and merge diagnostics and continues to its drift check with the mappings
+produced by the merge.
+
+`sync status` lists systems declared by the effective mappings. It reads only
+local or cached profiles. On a profile cache miss, it prints a note and lists
+systems declared in the project mapping files. A profile load error or a mapping
+error, such as a duplicate system in one folder or MSL-S002, causes exit 1
+before any listing.
 
 Without a system argument, `sync log` lists each system once from mapping
 filenames in this same walk. It reads logs only from the current project's

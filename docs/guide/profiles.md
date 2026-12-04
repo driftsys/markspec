@@ -168,9 +168,8 @@ never parsed for entries).
 
 **Merge semantics.** Across an `extends:` chain, `delivers:` is an additive
 union keyed by `(profile-id, path)` — a child profile can add delivered
-documents but never remove or override a parent's, matching every other manifest
-section's non-relaxation rule. Two tiers delivering the same relative path never
-collide; they are namespaced by their own `profile-id`.
+documents, and the parent's delivered documents stay in the list. Each profile
+ID has its own paths, so two tiers can deliver the same relative path.
 
 **Consuming a delivered corpus.** No project-side configuration is needed beyond
 the ordinary profile chain (`.markspec.yaml`) — `check`, `compile`, `show`,
@@ -199,6 +198,66 @@ See the
 [reference architecture recipe](recipes/shipping-a-reference-architecture.md)
 for a worked example, and ADR-030 for the collision-attribution and
 lockfile-scope rules.
+
+## Deliver sync mappings
+
+List mapping files under `profile.sync:` in the profile's `markspec.yaml`. Paths
+are relative to that manifest's directory. Include the mapping files when you
+publish the profile. This example uses a local profile in
+`profiles/jira-fields/`.
+
+```yaml
+id: "@acme/jira-fields"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  sync:
+    - path: sync/jira.yaml
+      description: Shared Jira field bindings
+```
+
+An absolute path or a path containing a `..` segment is a manifest load error
+(`PROFILE-SYNC-003`). Each delivered row, including a `drop: true` row, must
+name an attribute from the core or the effective profile. An undeclared
+attribute causes `MSL-S006` when MarkSpec loads the mapping file.
+
+In the profile package, create `sync/jira.yaml`.
+
+```yaml
+schema: 1
+system: jira
+direction: bidirectional
+identity:
+  external-id-scheme: jira
+attributes:
+  - markspec: Title
+    external: summary
+  - markspec: Labels
+    external: labels
+```
+
+Activate the profile in the project's `.markspec.yaml`.
+
+```yaml
+profiles:
+  - ./profiles/jira-fields
+```
+
+To keep the title binding and remove the label binding, add
+`.markspec/sync/jira.yaml` in the project.
+
+```yaml
+schema: 1
+system: jira
+attributes:
+  - markspec: Labels
+    drop: true
+```
+
+This overlay inherits the direction and identity. Layers merge by the declared
+`system`, with parent profiles first, followed by enclosing project folders and
+then the current project. Use `markspec doctor` to see the effective systems and
+their sources. See the [CLI guide](cli.md#lock).
 
 ---
 

@@ -49,14 +49,9 @@ Deno.test("inferLockedAttributes: bidirectional without locked:true is not locke
 });
 
 Deno.test("inferLockedAttributes: inbound system implies all mapped attrs locked", () => {
-  // When the system itself is inbound, every attribute inherits inbound
-  // direction unless the per-attribute mapping declared otherwise. The
-  // `Mapping` model already substitutes the system direction into the
-  // per-attribute `direction` field at parse time (see `parseMapping`),
-  // so for this test the bidirectional/inbound/outbound per-attribute
-  // values are preserved verbatim. The test fixture below simulates the
-  // post-parse state where the system was declared `inbound` and the
-  // per-attribute direction was not overridden.
+  // When the merge finalizes a mapping, rows without a direction inherit the
+  // effective system direction. This fixture simulates an inbound system after
+  // that step while preserving the explicit outbound override.
   const inboundMap: Mapping = {
     ...M,
     direction: "inbound",

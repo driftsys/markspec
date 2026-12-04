@@ -56,22 +56,18 @@ project uses. Small language-spec amendment (§2.3 Reference entries); other
 Reference convenience attributes (`Reference-document:`, `License:`) stay
 profile-declared.
 
-### 6. `newest-wins` conflict policy dropped from MVP (sync OQ2)
+### 6. Supported conflict policies (sync OQ2)
 
-No external system clock can be trusted by default (timezones, NTP drift, server
-clock skew, batched update timestamps). Vocabulary is `manual` (default) /
-`local-wins` / `remote-wins` plus per-direction sensible defaults. Revisit
-post-1.0 when a real consumer demands it, with a per-system
-`clock-trustworthy: true` opt-in.
+Mapping files accept `manual`, `local-wins`, and `remote-wins`. The default is
+`manual` for every direction. MarkSpec rejects `newest-wins` with `MSL-S003`
+because external timestamps can be affected by clock skew and batched updates.
 
 ### 7. Multi-system binding: at most one local writer per attribute (sync OQ5)
 
-When an entry binds to multiple external systems via repeated `External-id:`
-attributes, at most one of those systems can write locally (`inbound` or
-`bidirectional` direction) to any given MarkSpec attribute. Multiple `outbound`s
-are allowed (all push the same local value). Violations rejected at mapping load
-via `MSL-S020`. Fail-fast at config time rather than discovering corruption at
-sync time.
+At most one system can write a given MarkSpec attribute locally through an
+`inbound` or `bidirectional` row. Multiple `outbound` rows across systems are
+allowed. The cross-system check reports `MSL-S020` on the effective mappings,
+regardless of which systems an entry binds to.
 
 ### 8. Sync log: append-only, never rotated by MarkSpec (sync OQ4)
 
@@ -171,32 +167,42 @@ below the project root, minus the files of projects nested below it, which have
 their own `markspec.lock`. `markspec lock` finds the project root the way a bare
 `markspec check` does (ADR-027, 2026-11-01 amendment), so `markspec lock` run
 from a subfolder writes the lockfile at the project root. The `External-id:`
-bindings recorded in a lockfile are those of the same entries. The sync mappings
-`markspec lock` uses come from `.markspec/sync/` in each folder from the
-outermost project root down to the project root, so a nested project can rely on
-the mappings of the project that encloses it; a mapping in a deeper folder
-replaces one for the same `system` higher up. The walk includes folders without
-a project config. An existing lockfile that pinned the edges of nested projects
-reports `MSL-L212` once, until `markspec lock` is run again.
+bindings recorded in a lockfile are those of the same entries. MarkSpec merges
+sync mappings by `system`, starting with the active profile chain in
+parent-first order. It then applies `.markspec/sync/` from every folder from the
+outermost project root to the current project root, including folders without a
+project config. A nested project can override individual fields and attribute
+groups in an inherited mapping. An existing lockfile that pinned the edges of
+nested projects reports `MSL-L212` once, until `markspec lock` is run again.
 
 ## Addendum (2026-11-11): sync mapping inheritance failures and logs (#873)
 
-Every mapping file in the walk must be readable and parse successfully,
-including files that a deeper mapping would replace. If any file cannot be read,
-produces an error-severity parse diagnostic or returns no mapping,
-`markspec lock` and `markspec lock --check` print the diagnostics to stderr and
-exit 1 before writing any files. Mapping validation errors also exit 1 before
-any writes. Reading, parsing and validation run before profile acquisition, so
-these failures do not populate `.markspec/cache/` or change `.gitignore`. An
-invalid child mapping does not fall back to the parent's mapping. Missing sync
-directories are ignored; any other error reading a sync directory produces an
-`MSL-S001` error diagnostic naming the path and also stops both lock commands
-before any writes. Invalid YAML field shapes produce `MSL-S001` without
-throwing.
+Amended 2026-12-04 by #1098.
 
-`compile --frozen` prints mapping file and directory read diagnostics and parse
-diagnostics, then continues to its drift check with successfully loaded
-mappings.
+`markspec lock` and `markspec lock --check` read and parse all project layers
+and validate the project-only merge before acquiring profiles. This pass runs
+`MSL-S020` on complete project-only mappings. Both commands ignore missing sync
+directories. Other project read errors and invalid field shapes raise
+`MSL-S001`. An incomplete overlay can await fields from a profile base. The
+first pass still reports `MSL-S002` when a retained locked row is outbound,
+either explicitly or by inheritance from a project layer, and `MSL-S004` when
+the effective project identity conflicts with `system`. Errors in this pass exit
+1 before any writes.
+
+After loading the profile chain, both commands merge all layers and validate the
+effective mappings. Errors exit 1 before lockfile writes and before acquiring
+dependencies and references. Remote profile acquisition can populate the profile
+cache and update `.gitignore` before this validation.
+
+`compile --frozen` uses the same layer precedence. It prints mapping read,
+parse, and merge diagnostics, then continues its drift check with the mappings
+produced by the merge.
+
+`markspec sync status` lists the systems declared by the effective mappings
+using local or cached profiles. If a remote profile tier is unavailable in the
+cache, it prints a note and lists systems declared in the project mapping files.
+A profile load error or a mapping error, such as a duplicate system in one
+folder or MSL-S002, causes exit 1 before any listing.
 
 Without a system argument, `markspec sync log` discovers systems from `.yaml`
 mapping filenames in the same folder walk and lists each system once. This

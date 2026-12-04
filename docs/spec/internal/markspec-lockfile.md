@@ -29,7 +29,7 @@ format, update mechanics, vendoring, conflict resolution, and security model.
 | **resolved version**          | The concrete version a fuzzy upstream reference resolved to at lock time (e.g. `ISO-26262-6` → `:ed-2`, a profile range → an exact tag). |
 | **content hash**              | A digest of the resolved upstream's canonical bytes, recorded so a later run can detect upstream drift.                                  |
 | **generated-attribute cache** | The lockfile's record of computed inverse edges (core-data-model §1.6) so a trace audit reproduces without recompiling the world.        |
-| **CI mode**                   | `markspec lock --check` (or any command with `--locked`) — read-only, fails instead of writing.                                          |
+| **CI mode**                   | `markspec lock --check` fails on drift and leaves `markspec.lock` untouched.                                                             |
 
 ---
 
@@ -181,13 +181,17 @@ are rows without a `target-ulid`.
 | Command                         | Behavior                                                                                                                                                                                                                                                                     |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `markspec lock`                 | Resolve every upstream, write/refresh `markspec.lock`. Idempotent: re-running with no upstream change is a zero diff.                                                                                                                                                        |
-| `markspec lock --check`         | **CI mode.** Resolve, compare to the committed lockfile, **write nothing**; exit non-zero on any drift (new/changed/removed upstream, hash mismatch).                                                                                                                        |
+| `markspec lock --check`         | **CI mode.** Resolve and compare to the committed lockfile. Exit non-zero on any drift (new, changed, or removed upstream, or hash mismatch). The command never writes `markspec.lock`.                                                                                      |
 | `markspec lock --update[=<id>]` | Re-resolve all (or one) upstreams to current latest within the specifier range; the explicit "I am intentionally moving the pin" verb.                                                                                                                                       |
 | `markspec fmt`                  | **Reads** the lockfile edge ledger (§3.1) to **heal stale trace references** (target display ID renamed → rewrite to current name) and surfaces stale-pin warnings; **never writes** the lockfile. Locking is not a formatting concern (AGENTS.md formatters/linters split). |
 | `markspec compile` / `lsp`      | Read the lockfile to pin federated resolution (compile-output §5); never write it.                                                                                                                                                                                           |
 
 Only `markspec lock` (and `--update`) mutate the file. This mirrors the
 `Cargo.lock` discipline: the build reads it, one explicit command writes it.
+
+Both `lock` and `lock --check` may fetch a remote profile into a cold cache and
+add `.markspec/cache/` to an existing `.gitignore`. These writes can occur
+before the command rejects an invalid mapping delivered by the profile.
 
 ## 5. Security
 
@@ -273,13 +277,13 @@ The lockfile family is `MSL-L###`. See ADR-012 for the full catalogue.
 
 ## 10. CLI surface
 
-| Command                         | Behaviour                                                                 |
-| ------------------------------- | ------------------------------------------------------------------------- |
-| `markspec lock`                 | Resolve, write/refresh `markspec.lock`. Idempotent.                       |
-| `markspec lock --check`         | CI: resolve, compare to committed lockfile, never write. Exit 1 on drift. |
-| `markspec lock --update[=<id>]` | Force re-resolve all upstreams, or one by id/slug.                        |
-| `markspec compile --frozen`     | Require lockfile, fail on drift before compiling.                         |
-| `markspec fmt`                  | Reads lockfile (stale-pin warning); never writes.                         |
+| Command                         | Behaviour                                                                                     |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
+| `markspec lock`                 | Resolve, write/refresh `markspec.lock`. Idempotent.                                           |
+| `markspec lock --check`         | Compare against the committed lockfile and exit 1 on drift. Leaves `markspec.lock` untouched. |
+| `markspec lock --update[=<id>]` | Force re-resolve all upstreams, or one by id/slug.                                            |
+| `markspec compile --frozen`     | Require lockfile, fail on drift before compiling.                                             |
+| `markspec fmt`                  | Reads lockfile (stale-pin warning); never writes.                                             |
 
 ## Annex — Cross-reference summary
 

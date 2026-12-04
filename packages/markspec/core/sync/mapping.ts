@@ -311,9 +311,10 @@ export function parseMappingLayer(
  * Merge groups of mapping layers in order of increasing priority. Each group
  * contains files from one source, such as a profile tier or project folder.
  * A system with an error is omitted from the effective mappings.
- * With `deferIncomplete`, check only the explicit row directions and
- * identity of systems whose lowest layer lacks a direction or identity.
- * Omit their mappings until a lower-priority source can be loaded.
+ * With `deferIncomplete`, check contradictions in the directions and identity
+ * determined by the supplied layers even when the lowest layer lacks a
+ * direction or identity. Omit those mappings until a lower-priority source
+ * can be loaded.
  */
 export function mergeMappingLayers(
   groups: readonly (readonly MappingLayer[])[],
@@ -385,7 +386,11 @@ export function mergeMappingLayers(
       const mismatch = identityMismatch(system, identity, sourcePath);
       if (mismatch) diagnostics.push(mismatch);
       for (const row of rows) {
-        const contradiction = lockedOutbound(row, row.direction, sourcePath);
+        const contradiction = lockedOutbound(
+          row,
+          row.direction ?? direction,
+          sourcePath,
+        );
         if (contradiction) diagnostics.push(contradiction);
       }
       if (diagnostics.length > diagnosticCount) failedSystems.add(system);
