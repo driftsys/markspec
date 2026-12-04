@@ -11,7 +11,10 @@ convention `modal-keywords.casing` changes modal keyword casing (see
 [Amendment 2026-11-26](#amendment-2026-11-26--modal-keyword-casing-from-the-profile)).
 Amended by #1058: a code span in a block with an odd number of unpaired
 backticks keeps its padding spaces, and `markspec fmt` then differs from
-`prim fmt` (see [Code-span padding](#code-span-padding-amendment-1058)).
+`prim fmt` (see [Code-span padding](#code-span-padding-amendment-1058)). Amended
+2026-12-04 by #1120: "trailing backslashes" in the Context means that
+`markspec fmt` removes trailing continuation backslashes from trailer lines; it
+never adds them.
 
 ## Context
 
