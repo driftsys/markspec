@@ -177,9 +177,9 @@ starts at or above that project; discovery does not read them from below it.
   [ADR-027](adr-027-cli-smoother-defaults.md)):_ bare `check` now processes each
   nested project as its own group, with its own profile, so the two no longer
   disagree on duplicate IDs or cross-project `Satisfies:` links, for nested
-  projects that are not listed under `exclude:`. A nested folder that is listed
-  there is not a separate project for MCP, and its entries stay in the enclosing
-  project's MCP graph, but `check` skips its files.
+  projects that are not listed under `exclude:`. MCP discovery, MCP compilation,
+  and `check` skip nested projects covered by the enclosing project's
+  `exclude:`.
 - Every tool and resource answers for all discovered projects and labels each
   result `## Project: <label>`, where the label is the project root relative to
   the primary root (the config root found by walking up from the start folder,
@@ -200,18 +200,17 @@ starts at or above that project; discovery does not read them from below it.
   `resources/list` and the tools compile or render the selected projects at the
   same time, keeping label order in the output.
 - `markspec_refresh` runs discovery again, so projects added or removed after
-  startup are picked up. It is exempt from the soft gate: it re-runs discovery
-  first and returns the soft-gate text when no project is found, whatever its
-  `project` argument names.
+  startup are picked up. It then reloads the project config and profile chain
+  and recompiles each selected project even when modification times are
+  unchanged. It returns the soft-gate text if rediscovery finds no project,
+  regardless of the `project` argument.
 - A `markspec://delivered/...` document is read from the first project, in label
   order, that delivers that path from that profile.
-- A repository that keeps a folder with its own config as a fixture can list
-  that folder in `exclude:` of the enclosing `.markspec.yaml`, so the MCP server
-  does not treat it as a separate project. The MCP compile walk does not apply
-  `exclude:`, so the enclosing project's MCP graph still includes the folder's
-  entries. `exclude:` also removes the folder from the scope of
-  `markspec check`, `markspec lint`, `markspec fmt`, and the LSP, which then do
-  not check, lint, format, or index its files at all.
+- A repository that keeps a folder with its own config as a fixture can list it
+  under `exclude:` in the enclosing `.markspec.yaml`. This keeps the fixture out
+  of MCP discovery and the enclosing project's MCP graph. `exclude:` also
+  removes the fixture from the scope of `markspec check`, `markspec lint`,
+  `markspec fmt`, and the LSP.
 
 This supersedes the earlier decision to skip downward search (follow-up #645).
 
@@ -224,9 +223,12 @@ This supersedes the earlier decision to skip downward search (follow-up #645).
   via `--root` or `MARKSPEC_PROJECT_ROOT`, which always outrank `cwd`.
 - The soft-gate message is more diagnosable: it names every directory that was
   searched instead of staying silent about what was tried.
-- `Project` remains a plain, set-once value — no async re-resolution path inside
-  it. The only mutable state is the project set held by `McpWorkspace` (§7),
-  which `markspec_refresh` replaces through `rediscover()`.
+- `Project` retains its discovered root. The creation, deletion, or change in
+  modification time of `.markspec.yaml` or a profile manifest invalidates its
+  cached graph. The next compile reloads the project config and profile chain.
+  Once the compile succeeds, `Project` exposes the new config and profile to
+  tools and resources. A thrown reload error keeps the previous profile and the
+  next compile retries the reload.
 - A `.markspec.yaml`-only candidate (`markspecDetected = true`, no
   `project.yaml` anywhere upward) resolves `projectRoot` to the directory
   containing `.markspec.yaml` (#647, fixed). Compile-backed tools work fully for

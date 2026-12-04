@@ -19,7 +19,7 @@ import { makeDisplayId } from "../../core/mod.ts";
 import type { Project } from "../project.ts";
 import { deliveredUri } from "../uri.ts";
 import { listResourceDescriptors, readResource } from "./mod.ts";
-import { workspaceOf } from "../tools/testing.ts";
+import { stubWorkspace, workspaceOf } from "../tools/testing.ts";
 
 function mkProject(
   entries: Entry[],
@@ -139,6 +139,38 @@ const DOC2: DeliveredDocument = {
   absPath: "/profiles/platform-arch/reference/guide.md",
   corpus: false,
 };
+
+Deno.test("listResourceDescriptors: keeps each project's profile with its compiled entries", async () => {
+  let delivers = [DOC1];
+  const first = {
+    ...mkProject([E1]),
+    get delivers() {
+      return delivers;
+    },
+  };
+  const second = mkProject([]);
+  const finishSecond = Promise.withResolvers<CompileResult>();
+  const workspace = stubWorkspace([
+    { label: "a", project: first },
+    {
+      label: "b",
+      project: { ...second, getCompiled: () => finishSecond.promise },
+    },
+  ]);
+
+  const listing = listResourceDescriptors(workspace);
+  // The first project's compile resolves while the second remains pending.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  delivers = [DOC2];
+  finishSecond.resolve(await second.getCompiled());
+
+  const resources = await listing;
+  assertEquals(
+    resources.filter(({ uri }) => uri.startsWith("markspec://delivered/"))
+      .map(({ uri }) => uri),
+    [deliveredUri(DOC1.profileId, DOC1.path)],
+  );
+});
 
 Deno.test("listResourceDescriptors: includes delivered docs with manifest description", async () => {
   const project = mkProject([E1], [DOC1, DOC2]);
