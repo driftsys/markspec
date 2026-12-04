@@ -336,7 +336,7 @@ its always-on Markdown rules (links, images, anchors); strict mode is off.
 | `markspec dependents <id> <paths...>` | `core/compiler`                   | List all entries that depend on a given entry.                                                                                                                                                                                                         |
 | `markspec report <kind> <paths...>`   | `core/reporter`                   | Generate traceability matrix or coverage report.                                                                                                                                                                                                       |
 | `markspec profile show`               | `core/profile`                    | Show the active profile chain and effective configuration.                                                                                                                                                                                             |
-| `markspec doctor`                     | `core/profile` + `core/validator` | Project health check: profile, config, and validation summary.                                                                                                                                                                                         |
+| `markspec doctor`                     | `core/profile` + `core/validator` | Project health check: profile, config, validation summary, and effective sync mappings.                                                                                                                                                                |
 | `markspec next-id <type> <paths...>`  | `core/compiler` + `core/profile`  | Print the next available display ID for a profile-declared type.                                                                                                                                                                                       |
 | `markspec create <type> <paths...>`   | `core/compiler` + `core/profile`  | Scaffold a new entry block for a profile-declared type (stdout).                                                                                                                                                                                       |
 | `markspec insert <type> <file>`       | `core/compiler` + `core/profile`  | Append a scaffolded entry block to the file (agent write path).                                                                                                                                                                                        |
@@ -537,7 +537,9 @@ docs/
   roll-up; deliberate non-feature: no trend artifacts in core
 - `adr-022-lockfile-and-external-sync.md` — `markspec.lock` format for upstream
   version pinning + sync state tracking (`markspec lock`,
-  `markspec sync status|log|show`)
+  `markspec sync status|log|show`); addendum #1098: profile-delivered sync
+  mappings (`profile.sync:`) merged with project folder layers (most specific
+  wins, `drop: true`), `MSL-S006`, listed by `doctor`
 - `adr-023-mcp-trigger-language.md` — MCP server's agent-facing trigger language
   (TRIGGER / PREFER over / SKIP grammar) + project-detection soft gate so tools
   self-describe "no MarkSpec project found" outside MarkSpec workspaces

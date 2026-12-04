@@ -211,6 +211,69 @@ Logs remain local to the current project:
 `<project-root>/.markspec/sync/<system>/log.ndjson`. Logs from enclosing folders
 are not read.
 
+## Addendum (2026-12-04): profile-delivered sync mappings (#1098)
+
+A profile can ship sync mappings, and a project mapping for the same `system`
+holds only its differences. The format and merge rules are in the
+[external sync model](../spec/internal/markspec-external-sync-model.md) §3 and
+the [profile manifest annex](../spec/model/annex-profile-schema.md). The
+decisions below bind the implementation.
+
+- **Manifest key.** `profile.sync:` is a list of `path` (required, relative to
+  the profile root) and `description` (optional) items, a sibling of
+  `profile.delivers:` (ADR-030). It uses the same error codes as `delivers:` for
+  malformed items, absolute paths, `..` segments and symlink escapes
+  (`PROFILE-LOAD-003`, `PROFILE-SYNC-001`, `PROFILE-SYNC-003`,
+  `PROFILE-SYNC-005`). The effective profile merges it as an additive union
+  keyed by `(profileId, path)`, parent tier first.
+- **Layers.** The effective mapping of a `system` merges, lowest first: the
+  profile chain tiers (parent first), the `.markspec/sync/` folders of the
+  enclosing projects (outermost first), then the project's own folder.
+- **Merge rule: extend.** The most specific value of `direction`, `identity`,
+  `conflict.default` and `cache.ttl` wins. Rows with the same `markspec` name
+  form a group, and a later group replaces the inherited group in place. A
+  `drop: true` row removes the inherited group (`MSL-S007` warns when nothing
+  matches). A row without `direction` takes the merged top-level `direction`.
+- **Partial overlays.** A layer that has an inherited mapping may omit
+  `direction` and `identity`. The lowest layer of a system must be complete.
+  Whole-mapping checks (`MSL-S002`, `MSL-S004`, missing fields) run on the
+  merged result and are located at the most specific layer's file. Because
+  `lock` validates project layers before profile acquisition (see the #873
+  addendum), an incomplete overlay gets an early check of explicit `MSL-S002`
+  and `MSL-S004` conditions, and of `MSL-S002` for locked rows whose direction
+  comes from a project layer's top-level `direction`. The complete check runs
+  after the profile chain loads.
+- **One system per source.** Two files declaring the same `system` in one
+  folder, or two `sync:` items of one profile tier doing so, are `MSL-S001`
+  errors, because the merge order between them would be undefined. This replaces
+  the earlier rule that kept both; no migration (pre-1.0).
+- **Profile checks.** A profile mapping row whose `markspec` attribute is
+  neither a core attribute nor declared by the effective profile is `MSL-S006`,
+  located at the profile mapping file. Project rows are not checked. `MSL-S020`
+  runs on the effective mappings.
+- **Placement.** Merge and finalize logic is pure and lives in `core/sync/`. The
+  profile loader is `core/profile/sync_mappings.ts`. Folder reading stays in the
+  CLI as a thin adapter. `Mapping.sources` lists the layer origins, lowest
+  first; `sourcePath` stays the most specific file.
+- **Consumers.** `lock`, `lock --check`, `compile --frozen` and `sync status`
+  use the effective mappings. `doctor` lists each effective mapping with its
+  layers (`syncMappings` in JSON output). LSP and MCP do not read mappings and
+  are unchanged.
+- **Write guarantee.** `markspec.lock` is never written when a mapping is
+  invalid. The guarantee is narrower than "fail before any write": a remote
+  profile can be fetched into a cold cache, and `.gitignore` updated, before the
+  profile's own delivered mapping is rejected.
+
+Alternatives considered:
+
+- Replace by `system`, the earlier nested-project rule. It is simpler, but a
+  project that changes one row copies the whole file, and the copies drift
+  again. That drift is the problem #1098 solves. Rejected.
+- Other manifest key names are not documented as considered.
+
+Out of scope: connector code, project-only data such as lookup tables, and
+attribute defaults (#1097, which may reuse the layer and merge rules).
+
 ## Addendum (2026-11-15): the snapshot hash excludes diagnostics (#963)
 
 The `snapshot` hash of an `[[upstream.dependency]]` row covers the compiled
