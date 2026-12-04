@@ -17,5 +17,5 @@ items:
   agents:
     - markspec-traceability-review
 metadata:
-  version: 0.3.0
+  version: 0.4.0
   author: driftsys

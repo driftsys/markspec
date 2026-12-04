@@ -44,8 +44,8 @@ cases:
 - **State-driven** — active while in a state: _"While P, the system shall Q."_
 - **Optional** — gated by a feature: _"Where feature F is enabled, the system
   shall…"_
-- **Unwanted behaviour** — fault response: _"If E occurs, the system shall W
-  within T."_
+- **Unwanted behaviour** — fault response: _"If E occurs, then the system shall
+  W within T."_
 
 See `markspec-ears` for do/don't examples of each pattern.
 
@@ -59,9 +59,10 @@ When <action>
 Then <expected outcome>
 ```
 
-Each scenario maps to a MarkSpec entry. The test entry's `Verifies:` trailer
-links it to the requirement. MarkSpec generates the inverse `Verified-by:` link;
-do not write it.
+The scenarios sit in a `gherkin` fence inside the requirement entry. A test
+entry links to the requirement with a `Verifies:` trailer. To verify one
+scenario only, add its name as a locator: `Verifies: ID [Scenario name]`.
+MarkSpec generates the inverse `Verified-by:` link; do not write it.
 
 See `markspec-gherkin` for do/don't examples, Scenario Outline, and Background.
 

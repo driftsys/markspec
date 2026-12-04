@@ -15,15 +15,16 @@ MarkSpec generates the inverse `Verified-by:` link; do not write it.
 ## Basic structure
 
 An entry with Gherkin scenarios looks like this (outer fence shows the full
-MarkSpec entry; the inner `gherkin` fence holds the scenarios):
+MarkSpec entry; the inner `gherkin` fence holds the scenarios, written with
+`~~~` so that it nests; `~~~` and three backticks both work):
 
-````text
+```text
 - [SWE_0060] Speed display rounds to nearest integer
 
   The instrument cluster shall display vehicle speed rounded to the nearest
   integer value in the configured unit.
 
-  ```gherkin
+  ~~~gherkin
   Scenario: Round half-up
     Given vehicle speed is 42.5 km/h
     When the cluster updates the display
@@ -33,10 +34,10 @@ MarkSpec entry; the inner `gherkin` fence holds the scenarios):
     Given vehicle speed is 100.0 km/h
     When the cluster updates the display
     Then the displayed value is 100 km/h
-  ```
+  ~~~
 
       Satisfies: STK_0002
-````
+```
 
 The fence language must be `gherkin` or `feature` — see _Toolchain support_
 below.
@@ -164,10 +165,14 @@ Verifies: SWE_0060 [Round half-up]
 ```
 
 - The `[` must follow whitespace after the ID. Case and spelling must match the
-  scenario name; runs of whitespace count as one space.
-- Only scenarios of a Requirement or Contract entry can be addressed. A name
-  used twice in one entry (`MSL-B060`) or an empty name (`MSL-B061`) cannot be
-  addressed, and a locator that names it gives `MSL-L007`.
+  scenario name; runs of whitespace count as one space. Square brackets inside
+  the name do not nest: the locator ends at the first `]` that is not escaped.
+  Write a `]` in a name as `\]` and a backslash as `\\`, so `[Round [half\] up]`
+  addresses `Round [half] up`. A `[` with no closing `]` gives `MSL-L009`.
+- Only scenarios of a Requirement or Contract entry can be addressed. `MSL-B060`
+  and `MSL-B061` are reported only in such an entry: a name used twice in one
+  entry (`MSL-B060`) or an empty name (`MSL-B061`) cannot be addressed, and a
+  locator that names it gives `MSL-L007`.
 - Only top-level `gherkin`/`feature` blocks give scenarios to a locator; a block
   nested in a list item gives none.
 - A `Verifies:` value with no locator verifies every scenario of the

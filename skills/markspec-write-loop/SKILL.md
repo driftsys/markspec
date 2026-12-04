@@ -38,7 +38,8 @@ Appends a scaffolded entry block to `<file>`. The block contains:
   `markspec check` of that project reads — plus any entries the profile delivers
   or a locked upstream provides),
 - a generated ULID in the `Id:` trailer,
-- skeleton `Type:` and `Satisfies:` trailers.
+- a `Type: <type>` trailer. It adds no `Satisfies:` line; write the relations
+  yourself.
 
 The file is modified in place. Only the new block is appended; existing content
 is never touched.
@@ -61,13 +62,15 @@ markspec fmt <file>
 
 - Stamps any missing `Id:` ULIDs.
 - Normalises trailer indent to 6 spaces.
-- Adds missing trailing backslashes on multi-line attribute values.
+- Reorders trailer lines into the canonical order.
+- Writes `Labels: A, B` (and `External-id: A, B`) as one line per value. It does
+  not split a comma-joined `Satisfies:` or `References:` line.
 - Formats the whole Markdown document — headings, lists, tables, prose
   (ADR-029).
 
 Run this before committing. See the
-[git hooks recipe](../../../docs/guide/recipes/git-hooks.md) for pre-commit
-setup using `markspec fmt` and `markspec check`.
+[git hooks recipe](../../docs/guide/recipes/git-hooks.md) for pre-commit setup
+using `markspec fmt` and `markspec check`.
 
 ## Step 3 — Check
 
@@ -75,12 +78,18 @@ setup using `markspec fmt` and `markspec check`.
 markspec check <file>
 ```
 
-Runs file-local and cross-file checks:
+With a file argument, `check` is structural only:
 
-- broken `Satisfies:` / `Verifies:` references,
 - duplicate display IDs or ULIDs,
-- missing `Id:` on Authored entries,
-- MSL- diagnostic codes (see `markspec-diagnostics`).
+- missing or malformed `Id:` on Authored entries,
+- malformed trailers, unknown `Type:` values, MSL- diagnostic codes (see
+  `markspec-diagnostics`).
+
+Link resolution against the profile's `traceability:` rules (`MSL-L006`), format
+drift (`MSL-F010`), targets missing from declared upstreams (`MSL-T014`) and the
+prose lint run only for a bare `markspec check`, which checks the whole project.
+Trace target types (`MSL-R083`) are checked with a file argument only when the
+target is in the same file. Run a bare check before opening a pull request.
 
 Exit 0 = clean. Exit 1 = errors. Exit 2 = warnings only.
 
@@ -92,7 +101,8 @@ Fix any errors and repeat until exit 0.
 | ------------------------------------ | ---------------- | ----------------------------------- |
 | `markspec insert <type> <file>`      | Yes — appends    | Start of the write loop             |
 | `markspec fmt <file>`                | Yes — normalises | After editing, before commit        |
-| `markspec check <file>`              | No               | After fmt, check for broken links   |
+| `markspec check <file>`              | No               | After fmt, structural check         |
+| `markspec check` (bare)              | No               | Before a pull request, full project |
 | `markspec next-id <type> <paths...>` | No               | Read-only ID preview (no insert)    |
 | `markspec create <type> <paths...>`  | No               | Print scaffold to stdout (no write) |
 

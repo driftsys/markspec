@@ -57,19 +57,17 @@ safety module shall monitor the brake pressure."
       `shall` (mandatory), `should` (recommended), `may` (optional). No bare
       "will"; no bare "must" unless `must` is the project's mandatory word
       (under `rfc8174`, `fmt` writes it as `MUST`).
-- [ ] No emphasis around modal verbs (`_shall_`, `**must**`). Underscore
-      emphasis hides a modal keyword: `_SHALL_` gets no MSL-M060 warning and no
-      `fmt` rewrite, and under `rfc8174` `fmt` does not uppercase `_must_`.
-      Asterisk emphasis (`*SHALL*`, `**SHALL**`) does not hide it. Double
-      underscores do not hide it either: the first `fmt` pass rewrites `__x__`
-      to `**x**`, and a second pass then rewrites the keyword (`__SHALL__`
-      becomes `**SHALL**`, then `**shall**`; under `rfc8174`, `__must__` becomes
-      `**must**`, then `**MUST**`). Only single-underscore emphasis (`_x_`)
-      hides a keyword. Under the default casing, a visible uppercase `SHALL` or
-      `MUST` gets MSL-M060 and the `fmt` lowercase rewrite. Under `rfc8174`,
-      `fmt` uppercases a visible lowercase `shall` or `must` in the body of
-      every Markdown entry, while the MSL-M062 info reports it only in a
-      `Requirement` entry.
+- [ ] No emphasis around modal verbs (`_shall_`, `**must**`). Emphasis can hide
+      a modal keyword from the checks. Under the default casing, a visible
+      uppercase `MUST` gets MSL-M060; `_SHALL_` gets no MSL-M060 warning, but
+      `markspec fmt` still lowercases it (`_SHALL_` becomes `_shall_`, and
+      `__SHALL__` becomes `**shall**`, both in one pass). Under `rfc8174`, `fmt`
+      uppercases a visible lowercase `shall` or `must` in the body of every
+      Markdown entry, while the MSL-M062 info reports a lowercase keyword only
+      in a `Requirement` entry. Single-underscore emphasis (`_must_`) hides the
+      keyword from that uppercase rewrite, and `__shall__` needs two `fmt`
+      passes (`**shall**`, then `**SHALL**`). Remove the emphasis from the
+      keyword.
 
 **Flag:** "It shall process them within the defined timeout." → name the subject
 and define both referents explicitly.
@@ -98,21 +96,30 @@ and define both referents explicitly.
       condition is a mode or state, not an event.
 - [ ] Optional: "Where `<feature>` is enabled, the `<subject>` shall…" — gated
       on a configuration flag or variant, not a runtime event.
-- [ ] Unwanted: "If `<fault/condition>`, the `<subject>` shall `<response>`
-      within `<time>`." — response time is mandatory.
+- [ ] Unwanted: "If `<fault/condition>`, then the `<subject>` shall `<response>`
+      within `<time>`." — `then` and the response time are mandatory; without
+      `then`, `markspec lint` reports MSL-Q100.
 - [ ] No more than two patterns combined in one sentence.
 
 ---
 
 ### 7. Gherkin correctness (if Gherkin style is used)
 
-- [ ] Each scenario has exactly one `When` step (one triggering action).
+- [ ] In a criteria scenario (an entry of a Requirement or Contract type), each
+      scenario has exactly one `When` step (one triggering action). In a Test
+      entry, the block is a procedure: a `When` after a `Then` opens a new
+      numbered step, so several `When` steps are allowed.
 - [ ] `Given` describes observable pre-conditions, not implementation setup.
 - [ ] `Then` assertions are independently verifiable outcomes, not internal
       state.
 - [ ] No pronoun references across steps ("it", "the result").
+- [ ] Every scenario of a criteria block has a `Then` step (MSL-B064).
+- [ ] Scenario names in one entry are unique and not empty (MSL-B060, MSL-B061);
+      a locator can address only such a scenario.
 - [ ] `Verifies:` trailer on the test entry links to the requirement these
-      scenarios verify. A hand-written `Verified-by:` is an error (MSL-A030).
+      scenarios verify. A `[Scenario name]` locator must match a scenario name
+      of the target (MSL-L007). A hand-written `Verified-by:` is an error
+      (MSL-A030).
 
 ---
 
@@ -129,3 +136,10 @@ For each finding:
 
 Summarise at the end: total entries reviewed, findings by criterion, entries
 with no findings.
+
+## Tool support
+
+Run `markspec lint` first. Its prose rules (modal verbs, EARS, passive voice,
+INCOSE rules, glossary terms) report many of the findings above with the rule
+code, so the review can concentrate on the criteria that a tool cannot judge:
+single responsibility, measurability, and independent verifiability.
