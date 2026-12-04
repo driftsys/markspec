@@ -66,6 +66,7 @@ export const compileCmd = new Command()
           defaultReadFile,
           loadAllMappings,
           readFileOrUndefined,
+          reportMappingDiagnostics,
         } = await import("./lock.ts");
 
         // The root `markspec lock` writes the lockfile at (#860).
@@ -104,11 +105,12 @@ export const compileCmd = new Command()
         );
         // Frozen compile reports invalid mappings and continues with the
         // mappings that loaded successfully.
-        const { mappings } = await loadAllMappings(
+        const { mappings, diagnostics } = await loadAllMappings(
           root,
           undefined,
           profileResult.chain?.effective,
         );
+        reportMappingDiagnostics(diagnostics);
 
         const resolved = await resolveUpstreams({
           entries,

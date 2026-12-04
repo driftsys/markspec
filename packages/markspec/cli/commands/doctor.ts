@@ -5,13 +5,16 @@
  */
 
 import { Command } from "@cliffy/command";
+import { relative } from "@std/path";
 import {
   detectOfflineEdgeDrift,
   type Diagnostic,
   formatEdgeDriftMessage,
   isBelowFloor,
   isCorpusEntry,
+  loadProfileForCommand,
   parseLockfile,
+  validateMappings,
   VERSION,
 } from "../../core/mod.ts";
 import {
@@ -50,9 +53,8 @@ export const doctorCmd = new Command()
     // The lockfile sits where `markspec lock` writes it (#860): the root a
     // bare `check` resolves, which can differ from the nearest project.yaml
     // (a config hidden by an enclosing project).
-    const lockRoot = await (await cliProjectRootResolver()).ownerOf(
-      Deno.cwd(),
-    ) ?? projectRoot;
+    const resolver = await cliProjectRootResolver();
+    const lockRoot = await resolver.ownerOf(Deno.cwd()) ?? projectRoot;
     let floor: string | undefined;
     let lockfilePresent = false;
     let lockfileDiagnostics: readonly Diagnostic[] = [];
@@ -121,8 +123,58 @@ export const doctorCmd = new Command()
 
     const leaf = chain ? chain.tiers[chain.tiers.length - 1] : null;
     const tierCount = chain ? chain.tiers.length : 0;
-    const effective = chain?.effective ?? null;
+    const effective = chain?.effective;
     const modeInfo = effective?.disciplineMode;
+
+    const { loadAllMappings } = await import("./lock.ts");
+    // Doctor never fetches a profile it did not already load: when the lock
+    // root is an enclosing project, its profile is read from the cache or a
+    // local path only, and its mappings are skipped on a cache miss.
+    const profileNotes: Diagnostic[] = [];
+    let mappingProfile = effective;
+    let profileCacheMiss = false;
+    if (lockRoot !== projectRoot) {
+      const outer = await loadProfileForCommand(lockRoot, readFile, {
+        cacheOnly: true,
+      });
+      profileNotes.push(...outer.diagnostics);
+      mappingProfile = outer.chain?.effective;
+      if (outer.cacheMiss) {
+        profileCacheMiss = true;
+        profileNotes.push({
+          severity: "info",
+          code: "sync-mappings-profile-not-cached",
+          message:
+            `profile mappings of ${lockRoot} were not read (profile cache miss)`,
+          location: undefined,
+        });
+      }
+    }
+    const { mappings, diagnostics: mappingDiagnostics } = await loadAllMappings(
+      lockRoot,
+      resolver,
+      mappingProfile,
+      {
+        folder: (path) => relative(lockRoot, path),
+        profile: ({ profileId, profileVersion, path }) =>
+          `${profileId}@${profileVersion} ${path}`,
+      },
+      profileCacheMiss,
+    );
+    const syncMappings = mappings.map(({ system, sources }) => ({
+      system,
+      sources,
+    }));
+    const mappingIssues = [
+      ...profileNotes,
+      ...mappingDiagnostics,
+      ...validateMappings(mappings),
+    ]
+      .map(({ severity, code, location, message }) => ({
+        severity,
+        code,
+        message: location ? `${location.file}: ${message}` : message,
+      }));
 
     // Group entries by derivedDiscipline (Slice 1 field). Falls back to
     // "system" when the compiler hasn't classified the entry (pre-Phase-4
@@ -165,9 +217,9 @@ export const doctorCmd = new Command()
         });
       }
     }
-    // Fold into the same diagnostics list the JSON output already reports
-    // (toolchain-below-floor lives here too) so both are visible together.
-    diagnostics.push(...corpusIssues);
+    // Include these issues in the JSON diagnostics array. The text report
+    // prints each issue under its corresponding section.
+    diagnostics.push(...corpusIssues, ...mappingIssues);
 
     if (options.format === "json") {
       const output: Record<string, unknown> = {
@@ -192,6 +244,7 @@ export const doctorCmd = new Command()
           }
           : null,
         diagnostics,
+        syncMappings,
         toolchain: {
           cliVersion: VERSION,
           floor: floor ?? null,
@@ -273,14 +326,19 @@ export const doctorCmd = new Command()
           console.error(`  ${d.severity}[${d.code}]: ${d.message}`);
         }
       }
+      console.error("Sync mappings:");
+      if (syncMappings.length === 0) console.error("  (none)");
+      for (const { system, sources } of syncMappings) {
+        console.error(`  ${system}: ${sources.join(", ")}`);
+      }
+      for (const { severity, code, message } of mappingIssues) {
+        console.error(`  ${severity}[${code}]: ${message}`);
+      }
     }
 
-    // clig.dev: warnings → exit 2 so CI can gate on toolchain skew, corpus
-    // health, lockfile parse failures, or drift. Hard errors (no config/profile)
-    // throw earlier and yield 1. Lockfile drift stays exit 2 here — the hard
-    // MSL-L212 exit 1 lives in `markspec check` (#658).
-    if (
-      belowFloor || corpusIssues.length > 0 || edgeDrift ||
-      lockfileDiagnostics.length > 0
-    ) Deno.exit(2);
+    // A completed health report exits 2 for any issue, including mapping
+    // errors and lockfile drift. An info note (for example, profile mappings
+    // not read on a cache miss) is not an issue. Fatal setup failures exit 1
+    // earlier.
+    if (diagnostics.some((d) => d.severity !== "info")) Deno.exit(2);
   });

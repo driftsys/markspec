@@ -1,6 +1,10 @@
 import type { ReadFile } from "../config/mod.ts";
 import { collectSyncAttributeNames } from "../model/attribute_names.ts";
-import type { Diagnostic, EffectiveProfile } from "../model/mod.ts";
+import type {
+  DeliveredSyncMapping,
+  Diagnostic,
+  EffectiveProfile,
+} from "../model/mod.ts";
 import { type MappingLayer, parseMappingLayer } from "../sync/mapping.ts";
 import { type RealPath, resolvedPathIsContained } from "../util/paths.ts";
 
@@ -17,11 +21,15 @@ export interface LoadProfileSyncMappingsResult {
  * before reading it. Check all rows against the effective profile. Successful
  * parses contribute layers even when a row has an undeclared attribute.
  * A missing target and other resolution failures report distinct messages.
+ * `sourceLabel` controls the source recorded on layers and diagnostics.
+ * File access always uses the declared absolute path.
  */
 export async function loadProfileSyncMappings(
   profile: EffectiveProfile,
   readFile: ReadFile,
   realPath?: RealPath,
+  sourceLabel: (mapping: DeliveredSyncMapping) => string = (mapping) =>
+    mapping.absPath,
 ): Promise<LoadProfileSyncMappingsResult> {
   const groups = new Map<string, MappingLayer[]>();
   const diagnostics: Diagnostic[] = [];
@@ -36,7 +44,8 @@ export async function loadProfileSyncMappings(
     }
 
     const origin = `${profileId}@${profileVersion}`;
-    const location = { file: absPath, line: 1, column: 1 };
+    const source = sourceLabel(mapping);
+    const location = { file: source, line: 1, column: 1 };
     const label = `sync mapping '${path}' declared by ${origin}`;
     if (realPath) {
       const realBase = await realPath(baseDir).catch(() => undefined);
@@ -88,7 +97,7 @@ export async function loadProfileSyncMappings(
       });
       continue;
     }
-    const parsed = parseMappingLayer(content, absPath);
+    const parsed = parseMappingLayer(content, source);
     diagnostics.push(...parsed.diagnostics);
     if (!parsed.layer) continue;
 

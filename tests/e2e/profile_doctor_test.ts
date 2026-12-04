@@ -80,6 +80,7 @@ Deno.test("doctor: clean project exits 0", async () => {
   assertEquals(code, 0);
   assertStringIncludes(stderr, "test-project");
   assertStringIncludes(stderr, "@acme/test");
+  assertStringIncludes(stderr, "Sync mappings:\n  (none)\n");
 });
 
 Deno.test("doctor: --format json outputs structured data", async () => {
@@ -98,6 +99,7 @@ Deno.test("doctor: --format json outputs structured data", async () => {
   assertEquals(data.profile.version, "0.2.0");
   assertEquals(data.profile.tiers, 2);
   assertEquals(Array.isArray(data.diagnostics), true);
+  assertEquals(data.syncMappings, []);
 });
 
 Deno.test("doctor: no project.yaml exits 1", async () => {

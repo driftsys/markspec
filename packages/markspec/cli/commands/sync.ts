@@ -247,13 +247,14 @@ async function listEffectiveSyncSystems(root: string): Promise<string[]> {
   if (profile.cacheMiss) {
     console.error("note: profile mappings were not read (profile cache miss)");
     const folders = await loadFolderMappingLayers(root);
+    const invalidFolders = reportMappingDiagnostics(folders.diagnostics);
     const { diagnostics } = mergeMappingLayers(folders.groups, {
       deferIncomplete: true,
     });
     const invalid = reportMappingDiagnostics(
       diagnostics.filter((d) => d.severity === "error"),
     );
-    if (folders.invalid || invalid) Deno.exit(1);
+    if (invalidFolders || invalid) Deno.exit(1);
     // A folder layer can name a system even when it needs a profile base.
     return [
       ...new Set(
@@ -262,11 +263,11 @@ async function listEffectiveSyncSystems(root: string): Promise<string[]> {
     ];
   }
 
-  const { mappings, invalid } = await loadAllMappings(
+  const { mappings, diagnostics } = await loadAllMappings(
     root,
     undefined,
     profile.chain?.effective,
   );
-  if (invalid) Deno.exit(1);
+  if (reportMappingDiagnostics(diagnostics)) Deno.exit(1);
   return mappings.map((mapping) => mapping.system);
 }

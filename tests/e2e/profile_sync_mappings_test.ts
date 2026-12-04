@@ -8,11 +8,13 @@ const PROFILE_MANIFEST_PATH = "profiles/base/markspec.yaml";
 const PROFILE_MAPPING_PATH = "profiles/base/sync/issues.yaml";
 const PROJECT_MAPPING_PATH = ".markspec/sync/project-issues.yaml";
 const PROJECT_LAYER = "schema: 1\nsystem: jira\n";
-const PROFILE_MAPPING = PROJECT_LAYER + `direction: bidirectional
+const TITLE_MAPPING = PROJECT_LAYER + `direction: bidirectional
 identity: {external-id-scheme: jira}
 attributes:
   - {markspec: Title, external: summary, locked: true}
-  - {markspec: Status, external: status, locked: true}
+`;
+const PROFILE_MAPPING = TITLE_MAPPING +
+  `  - {markspec: Status, external: status, locked: true}
   - {markspec: Labels, external: labels, locked: true}
 `;
 
@@ -41,6 +43,278 @@ const BOUND_ENTRY = `- [STK_0001] A requirement
       Status: approved
       Labels: safety
 `;
+
+const PROFILE_MAPPING_LABEL = "@test/sync-base@1.0.0 sync/issues.yaml";
+const PROJECT_MAPPING_LABEL = join(".markspec", "sync", "project-issues.yaml");
+
+Deno.test("doctor: lists an effective profile-only mapping", async () => {
+  const { code, stderr } = await markspec(["doctor"], PROJECT_FILES);
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(
+    stderr,
+    `Sync mappings:\n  jira: ${PROFILE_MAPPING_LABEL}\n`,
+  );
+});
+
+Deno.test("doctor: lists mapping sources from lowest to highest precedence", async () => {
+  const project = {
+    files: {
+      ...PROJECT_FILES,
+      [PROJECT_MAPPING_PATH]: PROJECT_LAYER,
+    },
+    cwd: "docs",
+  };
+  const text = await markspec(["doctor"], project);
+  assertEquals(text.code, 0, text.stderr);
+  assertStringIncludes(
+    text.stderr,
+    `Sync mappings:\n  jira: ${PROFILE_MAPPING_LABEL}, ${PROJECT_MAPPING_LABEL}\n`,
+  );
+
+  const json = await markspec(["doctor", "--format", "json"], project);
+  assertEquals(json.code, 0, json.stderr);
+  assertEquals(JSON.parse(json.stdout).syncMappings, [
+    { system: "jira", sources: [PROFILE_MAPPING_LABEL, PROJECT_MAPPING_LABEL] },
+  ]);
+});
+
+Deno.test("doctor: reads mappings from the lock root inside an excluded project", async () => {
+  const project = {
+    files: {
+      ...PROJECT_FILES,
+      ".markspec.yaml": `${
+        PROJECT_FILES[".markspec.yaml"]
+      }exclude:\n  - scratch/\n`,
+      [PROJECT_MAPPING_PATH]: PROJECT_LAYER,
+      "scratch/project.yaml": "name: scratch\nversion: 0.1.0\n",
+      "scratch/.markspec.yaml": "profiles:\n  - ./profiles/base\n",
+      [`scratch/${PROFILE_MANIFEST_PATH}`]:
+        PROJECT_FILES[PROFILE_MANIFEST_PATH],
+      [`scratch/${PROFILE_MAPPING_PATH}`]: "schema: [\n",
+      "scratch/.markspec/sync/bad.yaml": "schema: [\n",
+    },
+    cwd: "scratch",
+  };
+  const lock = await markspecPersist(["lock"], project);
+  try {
+    assertEquals(lock.code, 0, lock.stderr);
+    await Deno.stat(join(lock.dir, "markspec.lock"));
+
+    const doctor = await markspecInDir(join(lock.dir, "scratch"), [
+      "doctor",
+      "--format",
+      "json",
+    ]);
+    assertEquals(doctor.code, 0, doctor.stderr || doctor.stdout);
+    const report = JSON.parse(doctor.stdout);
+    assertEquals(report.lockfile.present, true);
+    assertEquals(report.diagnostics, []);
+    assertEquals(report.syncMappings, [
+      {
+        system: "jira",
+        sources: [PROFILE_MAPPING_LABEL, PROJECT_MAPPING_LABEL],
+      },
+    ]);
+  } finally {
+    await Deno.remove(lock.dir, { recursive: true });
+  }
+});
+
+Deno.test("doctor: skips cold Git profile mappings at the enclosing lock root", async () => {
+  const fixtureDir = await Deno.makeTempDir();
+  try {
+    const fixture = await setupGitFixture({
+      workspaceDir: fixtureDir,
+      name: "profile",
+      files: {
+        [PROFILE_MANIFEST_PATH]: PROJECT_FILES[PROFILE_MANIFEST_PATH],
+        [PROFILE_MAPPING_PATH]: PROFILE_MAPPING,
+      },
+      tag: "v1.0.0",
+    });
+    const gitignore = "build/\n";
+    const run = await markspecPersist(["doctor", "--format", "json"], {
+      files: {
+        "project.yaml": PROJECT_FILES["project.yaml"],
+        ".markspec.yaml": `profiles:
+  - "git+${fixture.url}/profiles/base#${fixture.tag}"
+exclude:
+  - scratch/
+`,
+        ".gitignore": gitignore,
+        [PROJECT_MAPPING_PATH]: TITLE_MAPPING,
+        // An overlay that needs a profile base: not an error while the
+        // profile is not cached.
+        ".markspec/sync/doors.yaml": "schema: 1\nsystem: doors\n",
+        "scratch/project.yaml": "name: scratch\nversion: 0.1.0\n",
+      },
+      cwd: "scratch",
+      permissions: ["--allow-run=git", "--allow-env"],
+    });
+    try {
+      await assertRejects(
+        () => Deno.stat(join(run.dir, ".markspec/cache")),
+        Deno.errors.NotFound,
+      );
+      assertEquals(
+        await Deno.readTextFile(join(run.dir, ".gitignore")),
+        gitignore,
+      );
+
+      const report = JSON.parse(run.stdout);
+      assertEquals(report.project.name, "scratch");
+      assertEquals(
+        report.diagnostics.filter(({ code }: { code: string }) =>
+          code.startsWith("MSL-S")
+        ),
+        [],
+      );
+      // The cache-miss note is information, not a health issue.
+      assertEquals(run.code, 0, run.stderr);
+      assertEquals(report.syncMappings, [
+        { system: "jira", sources: [PROJECT_MAPPING_LABEL] },
+      ]);
+      assertEquals(
+        report.diagnostics.find(({ code }: { code: string }) =>
+          code === "sync-mappings-profile-not-cached"
+        )?.severity,
+        "info",
+      );
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  } finally {
+    await Deno.remove(fixtureDir, { recursive: true });
+  }
+});
+
+Deno.test("doctor: labels a shared mapping file by each layer's origin", async () => {
+  const path = ".markspec/sync/jira.yaml";
+  const { code, stdout, stderr } = await markspec([
+    "doctor",
+    "--format",
+    "json",
+  ], {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml": "profiles:\n  - ./\n",
+    "markspec.yaml": PROJECT_FILES[PROFILE_MANIFEST_PATH].replace(
+      "sync/issues.yaml",
+      path,
+    ),
+    [path]: PROFILE_MAPPING,
+  });
+  assertEquals(code, 0, stderr);
+  assertEquals(JSON.parse(stdout).syncMappings, [{
+    system: "jira",
+    sources: [
+      `@test/sync-base@1.0.0 ${path}`,
+      join(".markspec", "sync", "jira.yaml"),
+    ],
+  }]);
+});
+
+for (
+  const [severity, diagnosticCode, overlay, sources, message] of [
+    [
+      "error",
+      "MSL-S001",
+      "schema: [\n",
+      [PROFILE_MAPPING_LABEL],
+      "Malformed mapping.yaml",
+    ],
+    ["error", "MSL-S002", PROJECT_LAYER + "direction: outbound\n", [], "Title"],
+    [
+      "warning",
+      "MSL-S007",
+      PROJECT_LAYER + "attributes:\n  - {markspec: Missing, drop: true}\n",
+      [PROFILE_MAPPING_LABEL, PROJECT_MAPPING_LABEL],
+      "No inherited mapping row for 'Missing' to drop",
+    ],
+  ] as const
+) {
+  Deno.test(`doctor: reports ${diagnosticCode} in its health report and exits 2`, async () => {
+    const files = {
+      ...PROJECT_FILES,
+      [PROJECT_MAPPING_PATH]: overlay,
+    };
+    const text = await markspec(["doctor"], files);
+    assertEquals(text.code, 2, text.stderr);
+    const listing = sources.length > 0
+      ? `jira: ${sources.join(", ")}`
+      : "(none)";
+    assertStringIncludes(text.stderr, `Sync mappings:\n  ${listing}\n`);
+    assertStringIncludes(text.stderr, `${severity}[${diagnosticCode}]:`);
+    assertStringIncludes(text.stderr, PROJECT_MAPPING_LABEL);
+    assertStringIncludes(text.stderr, message);
+
+    const json = await markspec(["doctor", "--format", "json"], files);
+    assertEquals(json.code, 2, json.stderr);
+    const report = JSON.parse(json.stdout);
+    assertEquals(
+      report.syncMappings,
+      sources.length > 0 ? [{ system: "jira", sources }] : [],
+    );
+    const issues = report.diagnostics.filter(
+      (d: { code: string; message: string }) =>
+        d.code === diagnosticCode && d.message.includes(message),
+    );
+    assertEquals(issues.length, 1, json.stdout);
+    assertEquals(issues[0].severity, severity);
+    assertStringIncludes(issues[0].message, PROJECT_MAPPING_LABEL);
+    assertEquals(json.stderr.includes(diagnosticCode), false, json.stderr);
+  });
+}
+
+Deno.test("doctor: reports an invalid profile mapping with its profile source", async () => {
+  const { code, stdout, stderr } = await markspec([
+    "doctor",
+    "--format",
+    "json",
+  ], {
+    ...PROJECT_FILES,
+    [PROFILE_MAPPING_PATH]: PROJECT_LAYER,
+  });
+  assertEquals(code, 2, stderr || stdout);
+  const report = JSON.parse(stdout);
+  assertEquals(report.syncMappings, []);
+  assertEquals(report.diagnostics, [{
+    severity: "error",
+    code: "MSL-S001",
+    message:
+      `${PROFILE_MAPPING_LABEL}: The lowest mapping layer requires a 'direction' field`,
+  }]);
+});
+
+Deno.test("doctor: reports MSL-S020 when two systems write Title locally", async () => {
+  const doorsPath = ".markspec/sync/doors.yaml";
+  const { code, stdout, stderr } = await markspec([
+    "doctor",
+    "--format",
+    "json",
+  ], {
+    ...PROJECT_FILES,
+    [PROFILE_MAPPING_PATH]: TITLE_MAPPING,
+    [doorsPath]: `schema: 1
+system: doors
+direction: inbound
+identity: {external-id-scheme: doors}
+attributes:
+  - {markspec: Title, external: title}
+`,
+  });
+  const report = JSON.parse(stdout);
+  const issues = report.diagnostics.filter((d: { code: string }) =>
+    d.code === "MSL-S020"
+  );
+  assertEquals(issues.length, 1, stdout);
+  assertEquals(issues[0].severity, "error");
+  assertStringIncludes(issues[0].message, "attribute 'Title'");
+  assertEquals(code, 2, stderr || stdout);
+  assertEquals(report.syncMappings, [
+    { system: "jira", sources: [PROFILE_MAPPING_LABEL] },
+    { system: "doors", sources: [join(".markspec", "sync", "doors.yaml")] },
+  ]);
+});
 
 /** Read the only binding's locked attribute names from the CLI output file. */
 async function lockedAttributes(dir: string): Promise<string[]> {
