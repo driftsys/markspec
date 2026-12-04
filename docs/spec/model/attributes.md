@@ -10,18 +10,18 @@ metadata declared by the active profile.
 These attributes apply to every entry regardless of type. They are defined by
 core and are always available, even in core-only mode (no profile configured).
 
-| Attribute           | Required | Cardinality | Value                                                                                                                  |
-| ------------------- | -------- | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Id`                | Yes      | Single      | Bare ULID (Authored shape) or URI with scheme (Reference shape)                                                        |
-| `Type`              | No       | Single      | Core or profile-declared type name                                                                                     |
-| `Labels`            | No       | Multi       | Free-form tags; one `Labels:` line per tag                                                                             |
-| `Discipline`        | No       | Single      | ADR-017 — author-asserted discipline kind (`software`, `hardware`, …). Overrides the classifier's derivation channels. |
-| `Discipline-frozen` | No       | Single      | ADR-017 — cached snapshot of a past derivation: `<kind>` or `<kind> @ <YYYY-MM-DD>`. Excluded from re-derivation.      |
-| `References`        | No       | Multi       | Display ID, optionally followed by a locator in `[…]`                                                                  |
-| `External-id`       | No       | Single      | Cross-system identifier (Jira, DOORS, …)                                                                               |
-| `Supersedes`        | No       | Single      | Display ID of the predecessor entry (Authored only)                                                                    |
-| `Superseded-by`     | —        | Generated   | Inverse of `Supersedes`; written by `markspec fmt`                                                                     |
-| `Deprecated`        | No       | Single      | Quoted retirement reason string                                                                                        |
+| Attribute           | Required | Cardinality | Value                                                                                                                                                            |
+| ------------------- | -------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Id`                | Yes      | Single      | Bare ULID (Authored shape) or URI with scheme (Reference shape)                                                                                                  |
+| `Type`              | No       | Single      | Core or profile-declared type name                                                                                                                               |
+| `Labels`            | No       | Multi       | Free-form unless the profile declares a label vocabulary. A label absent from the vocabulary produces an `MSL-A063` warning. Write one `Labels:` line per label. |
+| `Discipline`        | No       | Single      | ADR-017 — author-asserted discipline kind (`software`, `hardware`, …). Overrides the classifier's derivation channels.                                           |
+| `Discipline-frozen` | No       | Single      | ADR-017 — cached snapshot of a past derivation: `<kind>` or `<kind> @ <YYYY-MM-DD>`. Excluded from re-derivation.                                                |
+| `References`        | No       | Multi       | Display ID, optionally followed by a locator in `[…]`                                                                                                            |
+| `External-id`       | No       | Single      | Cross-system identifier (Jira, DOORS, …)                                                                                                                         |
+| `Supersedes`        | No       | Single      | Display ID of the predecessor entry (Authored only)                                                                                                              |
+| `Superseded-by`     | —        | Generated   | Inverse of `Supersedes`; written by `markspec fmt`                                                                                                               |
+| `Deprecated`        | No       | Single      | Quoted retirement reason string                                                                                                                                  |
 
 ### Id
 
@@ -52,9 +52,9 @@ in the [Type taxonomy](types.md) chapter. Unknown values raise `MSL-T020`.
 
 ### Labels
 
-`Labels:` is a multi-value attribute. Each value is a free-form tag. The
-preferred form is one line per tag; CSV is accepted and normalized by
-`markspec fmt`:
+`Labels:` is a multi-value attribute. The preferred form is one line per tag.
+MarkSpec accepts comma-separated labels and `markspec fmt` writes one tag per
+line.
 
 ```markdown
 # One tag per line (preferred)
@@ -68,9 +68,9 @@ preferred form is one line per tag; CSV is accepted and normalized by
     Labels: ASIL-B, safety-critical, DRAFT
 ```
 
-Labels are plain strings — they carry no semantics in core. Profiles can declare
-**label concerns** (a structured vocabulary of expected labels) and the
-validator then checks that label values are from the declared set.
+Profiles can declare **label concerns** to define a vocabulary. When the merged
+vocabulary contains labels, `MSL-A063` warns about labels in entry trailers or
+defaults that are absent from it. Without a vocabulary, labels are free-form.
 
 ### References
 

@@ -13,6 +13,7 @@ import type {
   EffectiveTypeDef,
   Entry,
   EntryShape,
+  LabelConcern,
   ProvenancedMapEntry,
 } from "../model/mod.ts";
 import { makeDisplayId } from "../model/mod.ts";
@@ -1558,4 +1559,212 @@ Deno.test("runPipeline: merged label cardinality is validated on the entry", () 
     "project",
     "document",
   ]);
+});
+
+function labelVocabularyProfile(): EffectiveProfile {
+  const origin = "@test/p";
+  const concerns: LabelConcern[] = [
+    { name: "safety", kind: "flag", values: [] },
+    { name: "priority", kind: "enum", values: [{ name: "high" }] },
+    { name: "topics", kind: "set", values: [{ name: "brakes" }] },
+  ];
+  return {
+    ...buildProfileWithRequirement(),
+    labels: new Map(concerns.map((value) => [value.name, { value, origin }])),
+  };
+}
+
+function entryWithLabels(...values: string[]): Entry {
+  const trailers = values.map((value) => `      Labels: ${value}\n`).join("");
+  return entriesOf({
+    "req.md":
+      "- [REQ-0001] Requirement\n\n      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF\n" +
+      trailers,
+  })[0];
+}
+
+function labelDiagnostics(entry: Entry, profile: EffectiveProfile | null) {
+  return runPipeline([entry], profile).diagnostics.filter((diagnostic) =>
+    diagnostic.code === "MSL-A063"
+  );
+}
+
+Deno.test("runPipeline: an unknown authored label warns at its trailer line", () => {
+  const entry = entryWithLabels("unknown");
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), [{
+    code: "MSL-A063",
+    severity: "warning",
+    message: "label 'unknown' is not declared in the profile",
+    location: { file: "req.md", line: 4, column: 1 },
+  }]);
+});
+
+Deno.test("runPipeline: a repeated unknown label warns once", () => {
+  const profile = labelVocabularyProfile();
+  for (const values of [["unknown", "unknown"], ["unknown, unknown"]]) {
+    assertEquals(labelDiagnostics(entryWithLabels(...values), profile), [{
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'unknown' is not declared in the profile",
+      location: { file: "req.md", line: 4, column: 1 },
+    }]);
+  }
+});
+
+Deno.test("runPipeline: label warning uses the entry location", () => {
+  const entry = {
+    ...entryWithLabels("unknown"),
+    attributeLines: undefined,
+    location: { file: "req.md", line: 10, column: 3 },
+  };
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), [{
+    code: "MSL-A063",
+    severity: "warning",
+    message: "label 'unknown' is not declared in the profile",
+    location: entry.location,
+  }]);
+});
+
+Deno.test("runPipeline: declared flag, enum, and set labels pass", () => {
+  const entry = entryWithLabels("safety, high, brakes");
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), []);
+});
+
+Deno.test("runPipeline: enum and set concern names warn while their values pass", () => {
+  const entry = entryWithLabels("priority, high", "topics, brakes");
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), [
+    {
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'priority' is not declared in the profile",
+      location: { file: "req.md", line: 4, column: 1 },
+    },
+    {
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'topics' is not declared in the profile",
+      location: { file: "req.md", line: 5, column: 1 },
+    },
+  ]);
+});
+
+Deno.test("runPipeline: an undeclared DRAFT label warns when the vocabulary is non-empty", () => {
+  const entry = entryWithLabels("DRAFT");
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), [{
+    code: "MSL-A063",
+    severity: "warning",
+    message: "label 'DRAFT' is not declared in the profile",
+    location: { file: "req.md", line: 4, column: 1 },
+  }]);
+});
+
+Deno.test("runPipeline: only the unknown authored label warns when declared labels are authored and inherited", () => {
+  const profile = labelVocabularyProfile();
+  const defaulted = applyDefaultAttributes(
+    [entryWithLabels("safety", "unknown")],
+    profile,
+    {
+      project: {
+        file: ".markspec.yaml",
+        values: new Map([["Labels", ["high", "brakes"]]]),
+      },
+    },
+  );
+  assertEquals(defaulted.diagnostics, []);
+  assertEquals(defaulted.entries[0].typedAttributes.get("Labels"), [
+    "high",
+    "brakes",
+    "safety",
+    "unknown",
+  ]);
+  assertEquals(labelDiagnostics(defaulted.entries[0], profile), [{
+    code: "MSL-A063",
+    severity: "warning",
+    message: "label 'unknown' is not declared in the profile",
+    location: { file: "req.md", line: 5, column: 1 },
+  }]);
+});
+
+Deno.test("runPipeline: the same unknown label warns once per entry", () => {
+  const entries = entriesOf({
+    "req.md": `- [REQ-0001] First requirement
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+      Labels: unknown
+
+- [REQ-0002] Second requirement
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEG
+      Labels: unknown
+`,
+  });
+  const { diagnostics } = runPipeline(entries, labelVocabularyProfile());
+  assertEquals(diagnostics.filter((d) => d.code === "MSL-A063"), [
+    {
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'unknown' is not declared in the profile",
+      location: { file: "req.md", line: 4, column: 1 },
+    },
+    {
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'unknown' is not declared in the profile",
+      location: { file: "req.md", line: 9, column: 1 },
+    },
+  ]);
+});
+
+Deno.test("runPipeline: labels are free-form without a profile or vocabulary", () => {
+  const entry = entryWithLabels("unknown");
+  for (const profile of [null, buildProfileWithRequirement()]) {
+    assertEquals(labelDiagnostics(entry, profile), []);
+  }
+});
+
+Deno.test("runPipeline: inherited labels are skipped even without trailer lines", () => {
+  const entry = { ...entryWithLabels("authored"), attributeLines: undefined };
+  const defaulted = applyDefaultAttributes([entry], null, {
+    project: {
+      file: ".markspec.yaml",
+      values: new Map([["Labels", "inherited"]]),
+    },
+  });
+  assertEquals(defaulted.diagnostics, []);
+  assertEquals(defaulted.entries[0].typedAttributes.get("Labels"), [
+    "inherited",
+    "authored",
+  ]);
+  assertEquals(
+    labelDiagnostics(defaulted.entries[0], labelVocabularyProfile()),
+    [{
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'authored' is not declared in the profile",
+      location: entry.location,
+    }],
+  );
+});
+
+Deno.test("runPipeline: label checks skip delivered corpus entries", () => {
+  const entry: Entry = {
+    ...entryWithLabels("unknown"),
+    origin: { kind: "profile", profileId: "@test/p", profileVersion: "1.0.0" },
+  };
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), []);
+});
+
+Deno.test("runPipeline: repeated trailers warn once per unknown label at its first line", () => {
+  const entry = entryWithLabels("safety, first, second", "first, third");
+  assertEquals(
+    labelDiagnostics(entry, labelVocabularyProfile()).map((diagnostic) => [
+      diagnostic.message,
+      diagnostic.location?.line,
+    ]),
+    [
+      ["label 'first' is not declared in the profile", 4],
+      ["label 'second' is not declared in the profile", 4],
+      ["label 'third' is not declared in the profile", 5],
+    ],
+  );
 });

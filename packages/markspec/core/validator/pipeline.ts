@@ -4,7 +4,8 @@
  * Validator pipeline. Composes Stage 1 (core hygiene — existing
  * `validate`), Stage 2 (type classification — {@linkcode classifyEntriesStage}),
  * Stage 2.5 (list-value normalization — {@linkcode normalizeListValues}),
- * Stage 3 (typed attribute validation — {@linkcode validateAttributesForEntry}),
+ * Stage 3 (typed attribute validation via {@linkcode validateAttributesForEntry}
+ * and authored label checks against the profile label vocabulary),
  * Stage 4 (traceability rules — {@linkcode validateTraceabilityForEntry}),
  * then the Gherkin checks: Stage 4.4 (MSL-B062), Stage 4.5 (scenario
  * locators), Stage 4.6 (procedure steps, MSL-B063) and Stage 4.7 (block
@@ -19,7 +20,10 @@ import type {
   InheritedAttribute,
 } from "../model/mod.ts";
 import { CORE_DISCIPLINE_REGISTRY, emittableEntries } from "../model/mod.ts";
-import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
+import {
+  defaultLabelVocabulary,
+  disciplineDefaultForEntry,
+} from "../model/default_attributes.ts";
 import { validate } from "./mod.ts";
 import {
   classifyEntriesStage,
@@ -32,7 +36,11 @@ import { validateCaptions } from "./captions.ts";
 import { validateModalKeywords } from "./modal_keywords.ts";
 import { validatePerTypeAttributes } from "./per_type_attrs.ts";
 import { validateTraceTargetTypes } from "./trace_types.ts";
-import { effectiveScope, validateAttributesForEntry } from "./attributes.ts";
+import {
+  effectiveScope,
+  validateAttributesForEntry,
+  validateAuthoredLabels,
+} from "./attributes.ts";
 import { normalizeListValues } from "./normalize.ts";
 import { validateTraceabilityForEntry } from "./traceability.ts";
 import { validateFeatureAc } from "./feature_ac.ts";
@@ -228,13 +236,17 @@ export function runPipeline(
   // partition, but they remain in `finalEntries` for Stage 4's resolution
   // maps below.
   if (profile !== null) {
+    const labelVocabulary = defaultLabelVocabulary(profile);
     for (const entry of finalEmittable) {
       const stage3 = validateAttributesForEntry(
         entry,
         profile,
         disciplineDefaultForEntry(entry, opts.disciplineDefaults) !== undefined,
       );
-      diagnostics.push(...stage3);
+      diagnostics.push(
+        ...stage3,
+        ...validateAuthoredLabels(entry, labelVocabulary),
+      );
     }
   }
 

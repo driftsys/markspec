@@ -8,7 +8,6 @@
 import { isAbsolute, relative, resolve } from "@std/path";
 import {
   type AttrDecl,
-  type Attribute,
   attributeSpec,
   CORE_KINDS,
   CORE_RELATION_KEYS,
@@ -40,43 +39,10 @@ import type { DefaultAttributeValues } from "../util/default_attributes.ts";
 import { validateDefaultValues } from "../util/value_types.ts";
 
 export type { InheritedAttribute, InheritedSource } from "../model/mod.ts";
-
-/** An authored or inherited attribute value ready for display. */
-export interface EffectiveAttributeRow extends Attribute {
-  /** Source of an inherited value. Absent for authored values. */
-  readonly inherited?: InheritedSource;
-}
-
-/**
- * Return authored rows in source order, followed by inherited rows with their
- * sources. If the appended rows do not match, keep all raw rows as authored
- * and include only inherited Discipline, which is stored separately.
- */
-export function effectiveAttributeRows(
-  entry: Entry,
-): readonly EffectiveAttributeRow[] {
-  if (!entry.inheritedAttributes?.length) return entry.rawAttributes;
-
-  const { rawAttributes } = entry;
-  const inheritedRows = entry.inheritedAttributes.flatMap(
-    ({ key, values, source }) =>
-      values.map((value) => ({ key, value, inherited: source })),
-  );
-  const appendedRows = inheritedRows.filter(({ key }) => key !== "Discipline");
-  const authoredCount = rawAttributes.length - appendedRows.length;
-  const tailMatches = authoredCount >= 0 &&
-    appendedRows.every(({ key, value }, index) => {
-      const raw = rawAttributes[authoredCount + index];
-      return raw.key === key && raw.value === value;
-    });
-  if (!tailMatches) {
-    return [
-      ...rawAttributes,
-      ...inheritedRows.filter(({ key }) => key === "Discipline"),
-    ];
-  }
-  return [...rawAttributes.slice(0, authoredCount), ...inheritedRows];
-}
+export {
+  type EffectiveAttributeRow,
+  effectiveAttributeRows,
+} from "../model/default_attributes.ts";
 
 /** Return the source label, with the front-matter file path when requested. */
 export function formatInheritedSource(

@@ -1017,10 +1017,21 @@ The following attributes apply to every family:
 | `Superseded-by`     | `id`          | —        | Generated inverse of `Supersedes`                                                                                                                                            |
 | `Deprecated`        | `string`      | no       | Retirement reason (non-replacement case)                                                                                                                                     |
 
+When the merged profile vocabulary contains labels, MarkSpec reports an
+`MSL-A063` warning for a label in a `Labels:` trailer or default absent from the
+vocabulary. The vocabulary contains flag names and the value names of enum and
+set concerns. Label matching is case-sensitive. Without a vocabulary, labels are
+free-form. See
+[profile labels](../model/annex-profile-schema.md#b6-labels-profilelabels).
+
+See `MSL-A063` in the
+[attribute diagnostics table](../internal/markspec-core-data-model.md#44-attributes-a).
+
 **Draft state** is carried by the `DRAFT` label — a plain universal tag with no
 exclusive-group semantics. Authors set `Labels: DRAFT` on entries that are
 merged but not yet authoritative. Front-matter `labels: [DRAFT]` applies the
-label to the document and its project-authored entries.
+label to the document and its project-authored entries. When the merged profile
+vocabulary contains labels, MarkSpec checks `DRAFT` like any other label.
 
 **Retirement** is structural, expressed two ways:
 
@@ -1241,7 +1252,7 @@ parser accepts and which form the formatter produces.
 | `path`        | single      | —                 | —               | Filesystem path                                             |
 | `path-or-id`  | single      | —                 | —               | Filesystem path or element display ID                       |
 | `enum`        | single      | —                 | —               | One value from a closed vocabulary                          |
-| `tag-list`    | repeatable  | ✓                 | ✓               | Free-form tags                                              |
+| `tag-list`    | repeatable  | ✓                 | ✓               | List of tags                                                |
 | `text`        | single      | —                 | —               | Free-form single-line text                                  |
 | `citation`    | repeatable  | ✓                 | ✗               | Slug + optional free-text locator (locator may contain `,`) |
 | `external-id` | repeatable  | ✓                 | ✓               | `scheme:value` qualified identifier                         |
@@ -1366,9 +1377,11 @@ relations, including `Satisfies` and `Verifies`, are forbidden as defaults.
 #### Validation and output
 
 MarkSpec checks the default's key, value type, allowed values, and maximum
-cardinality. It also checks discipline kinds and checks labels when the
-effective profile supplies a label vocabulary. Default diagnostics identify the
-source file at line 1 and column 1. A bad default is omitted. See
+cardinality. It also checks discipline kinds. When the merged profile vocabulary
+contains labels, `MSL-A063` warns about a default label absent from that
+vocabulary. The same code applies to labels written on entries. Default
+diagnostics identify the source file at line 1 and column 1. MarkSpec omits an
+invalid default. See
 [attribute diagnostics](../internal/markspec-core-data-model.md#44-attributes-a).
 
 For project-wide resolution, an unresolved allocation target produces

@@ -215,6 +215,38 @@ syntax and diagnostics.
 Diagnostics: `MSL-A060` to `MSL-A065` for invalid defaults at their source,
 `MSL-L006`, `MSL-T014` and `MSL-R083` for default trace targets, and
 `PROFILE-DEFAULT-001` for a profile `default:` that does not fit its own
-declaration.
+declaration. (Amended by [#1104](#amendment-2026-12-04-1104). `MSL-A063` also
+applies to labels written on entries.)
 
-Satisfies: issue #1097 acceptance criteria. Amends ADR-007 and ADR-017.
+## Amendment (2026-12-04, #1104)
+
+The profile label vocabulary applies to labels written on entries and to label
+defaults.
+
+- **D1. Diagnostic.** An unknown label in an entry's `Labels:` trailer produces
+  an `MSL-A063` warning that names the label.
+- **D2. Vocabulary.** The check reuses `defaultLabelVocabulary(profile)`. It
+  includes flag names and the value names of enum and set concerns from the
+  merged profile. The check runs with a loaded profile whose vocabulary contains
+  at least one label.
+- **D3. Defaults.** The entry check reads authored trailers. Default validation
+  reports invalid label defaults at their source and omits them, so the entry
+  check does not repeat those warnings.
+- **D4. Count and location.** Each entry gets one warning per unknown label,
+  including labels in repeated trailers and comma-separated lists. The warning
+  points to the first trailer containing the label, or to the entry when the
+  trailer line is unavailable.
+- **D5. Origin.** The entry check applies to project entries. Entries from
+  delivered corpora and upstream projects belong to other profiles.
+- **D6. Pipeline.** The check runs in the typed-attribute stage of the core
+  validation pipeline used by `check`, `compile`, the LSP, and MCP. This stage
+  runs only when a profile is loaded.
+
+A separate diagnostic code for labels written on entries was rejected because
+one code lets users filter warnings for both sources together. Warning severity
+matches default label validation and lets the build continue when a profile's
+vocabulary lists only some of the labels in use. Checking that an entry uses at
+most one value from an enum concern is outside the scope of #1104.
+
+Satisfies: issue #1097 and issue #1104 acceptance criteria. Amends ADR-007 and
+ADR-017.

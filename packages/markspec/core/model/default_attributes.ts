@@ -1,10 +1,12 @@
 /** @module core/model/default_attributes */
 
 import {
+  type Attribute,
   ATTRIBUTE_CATALOG,
   type EffectiveProfile,
   type Entry,
   type InheritedAttribute,
+  type InheritedSource,
   isCorpusEntry,
   type SourceLocation,
 } from "./mod.ts";
@@ -61,4 +63,41 @@ export function defaultLabelVocabulary(
     for (const label of value.values) labels.add(label.name);
   }
   return labels;
+}
+
+/** An authored or inherited attribute value with its provenance. */
+export interface EffectiveAttributeRow extends Attribute {
+  /** Source of an inherited value. Absent for authored values. */
+  readonly inherited?: InheritedSource;
+}
+
+/**
+ * Return authored rows in source order, followed by inherited rows with their
+ * sources. If the appended rows do not match, keep all raw rows as authored
+ * and include only inherited Discipline, which is stored separately.
+ */
+export function effectiveAttributeRows(
+  entry: Entry,
+): readonly EffectiveAttributeRow[] {
+  if (!entry.inheritedAttributes?.length) return entry.rawAttributes;
+
+  const { rawAttributes } = entry;
+  const inheritedRows = entry.inheritedAttributes.flatMap(
+    ({ key, values, source }) =>
+      values.map((value) => ({ key, value, inherited: source })),
+  );
+  const appendedRows = inheritedRows.filter(({ key }) => key !== "Discipline");
+  const authoredCount = rawAttributes.length - appendedRows.length;
+  const tailMatches = authoredCount >= 0 &&
+    appendedRows.every(({ key, value }, index) => {
+      const raw = rawAttributes[authoredCount + index];
+      return raw.key === key && raw.value === value;
+    });
+  if (!tailMatches) {
+    return [
+      ...rawAttributes,
+      ...inheritedRows.filter(({ key }) => key === "Discipline"),
+    ];
+  }
+  return [...rawAttributes.slice(0, authoredCount), ...inheritedRows];
 }

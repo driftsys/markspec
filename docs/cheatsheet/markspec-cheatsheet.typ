@@ -200,7 +200,7 @@ Apply to every entry (both shapes).
   table.header[*Attr*][*Description*],
   [`Id`], [ULID or URI; required],
   [`Type`], [Core or profile-declared type],
-  [`Labels`], [Free-form tags (`DRAFT`, …)],
+  [`Labels`], [Free-form unless the profile declares a label vocabulary. Labels absent from it produce an `MSL-A063` warning.],
   [`References`], [Cite referenced entries (locator ok)],
   [`External-id`], [Cross-system identifier],
   [`Supersedes`], [Same-shape predecessor (Authored only)],
