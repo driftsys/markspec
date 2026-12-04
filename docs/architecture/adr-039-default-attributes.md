@@ -239,11 +239,12 @@ defaults.
   trailer line is unavailable.
 - **D5. Origin.** The entry check applies to project entries. Entries from
   delivered corpora and upstream projects belong to other profiles.
-- **D6. Pipeline.** The check runs in the profile stage of the core validation
-  pipeline used by `check`, `compile`, the LSP, and MCP.
+- **D6. Pipeline.** The check runs in the typed-attribute stage of the core
+  validation pipeline used by `check`, `compile`, the LSP, and MCP. This stage
+  runs only when a profile is loaded.
 
 A separate diagnostic code for labels written on entries was rejected because
-one code lets users filter warnings for both sources together. Error severity
-was rejected because defaults already produce a warning and some existing
-profiles declare only part of the labels their projects use. Checking that an
-entry uses at most one value from an enum concern is outside the scope of #1104.
+one code lets users filter warnings for both sources together. Warning severity
+matches default label validation and lets the build continue when a profile's
+vocabulary lists only some of the labels in use. Checking that an entry uses at
+most one value from an enum concern is outside the scope of #1104.

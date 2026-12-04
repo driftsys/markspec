@@ -200,19 +200,19 @@ Once a type is established (explicit or inferred), tooling reports:
 The core defines a short universal attribute set (ADR-003 §Part 2 “Entry”;
 ADR-002 §Part 1 §Universal attributes; ADR-004 §Part 3):
 
-| Attribute       | Type          | Required      | Origin              | Description                                                                             |
-| --------------- | ------------- | ------------- | ------------------- | --------------------------------------------------------------------------------------- |
-| `Id`            | `id`          | yes           | assigned ‖ authored | ULID for Authored (assigned by `fmt` at creation), URI for Reference (author-provided). |
-| `Title`         | _structural_  | yes           | authored            | First-line text after `[DISPLAY_ID]` in the title line; not a trailer key.              |
-| `Source`        | `path‖uri`    | no            | authored            | SSoT pointer outside MarkSpec's authoring layer. Drives type inference step 3.          |
-| `Origin`        | `enum`        | no            | authored            | `authored` (default) or `synthesized`.                                                  |
-| `Type`          | `enum`        | no (inferred) | authored ‖ inferred | Information type (§1.3).                                                                |
-| `Labels`        | `tag-list`    | no            | authored            | Free-form classification. `DRAFT` is a well-known value (ADR-002 §Draft state).         |
-| `References`    | `citation`    | no            | authored            | Bibliographic citations to Reference entries, with optional free-text locator.          |
-| `External-id`   | `external-id` | no            | authored            | Cross-system identifier(s) (PLM, DOORS, Codebeamer, Polarion).                          |
-| `Supersedes`    | `id`          | no            | authored            | Same-shape entry this one replaces (ADR-002 §Retirement).                               |
-| `Superseded-by` | `id`          | _(generated)_ | generated           | Inverse of `Supersedes`. Never committed.                                               |
-| `Deprecated`    | `string`      | no            | authored            | Retirement reason when no successor exists.                                             |
+| Attribute       | Type          | Required      | Origin              | Description                                                                                                                                                                    |
+| --------------- | ------------- | ------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Id`            | `id`          | yes           | assigned ‖ authored | ULID for Authored (assigned by `fmt` at creation), URI for Reference (author-provided).                                                                                        |
+| `Title`         | _structural_  | yes           | authored            | First-line text after `[DISPLAY_ID]` in the title line; not a trailer key.                                                                                                     |
+| `Source`        | `path‖uri`    | no            | authored            | SSoT pointer outside MarkSpec's authoring layer. Drives type inference step 3.                                                                                                 |
+| `Origin`        | `enum`        | no            | authored            | `authored` (default) or `synthesized`.                                                                                                                                         |
+| `Type`          | `enum`        | no (inferred) | authored ‖ inferred | Information type (§1.3).                                                                                                                                                       |
+| `Labels`        | `tag-list`    | no            | authored            | Free-form unless the profile declares a label vocabulary. A label absent from the vocabulary produces an `MSL-A063` warning. `DRAFT` marks draft state (ADR-002 §Draft state). |
+| `References`    | `citation`    | no            | authored            | Bibliographic citations to Reference entries, with optional free-text locator.                                                                                                 |
+| `External-id`   | `external-id` | no            | authored            | Cross-system identifier(s) (PLM, DOORS, Codebeamer, Polarion).                                                                                                                 |
+| `Supersedes`    | `id`          | no            | authored            | Same-shape entry this one replaces (ADR-002 §Retirement).                                                                                                                      |
+| `Superseded-by` | `id`          | _(generated)_ | generated           | Inverse of `Supersedes`. Never committed.                                                                                                                                      |
+| `Deprecated`    | `string`      | no            | authored            | Retirement reason when no successor exists.                                                                                                                                    |
 
 `Title` is recorded as a model-level field but is **not** written as a trailer
 key — it is the text on the title line. The trailers carry the other items.

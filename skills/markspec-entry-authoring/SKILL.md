@@ -83,31 +83,31 @@ project". `kind` is one of `type`, `attribute`, `relation`, `label`,
 
 ## Core trailer attributes
 
-| Attribute         | Cardinality | Purpose                                                                                                                                                                      |
-| ----------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Id:`             | exactly 1   | ULID on an Authored entry (stamped by `markspec fmt`); URI on a Reference entry.                                                                                             |
-| `Type:`           | 0–1         | Declared type name from the active profile, such as `requirement` if the profile declares it. A core name such as `Requirement` gives `MSL-T001`.                            |
-| `Satisfies:`      | 0–N         | Upstream display IDs this entry satisfies (one per line; `ID [Scenario]` locator allowed).                                                                                   |
-| `Derived-from:`   | 0–N         | Source entries for derived requirements (free-text locator allowed).                                                                                                         |
-| `References:`     | 0–N         | Citation of a Reference entry (a URI `Id:`); citing an Authored entry gives `MSL-R085`. It creates a link in the graph. One citation per line; a CSV value gives `MSL-A011`. |
-| `Verifies:`       | 0–N         | On a test entry: the Requirement or Contract it verifies (`ID [Scenario]` locator allowed). Never `Verified-by:`.                                                            |
-| `Tests:`          | 0–N         | On a test entry: the Component, Unit, or Contract it tests.                                                                                                                  |
-| `Allocated-to:`   | 0–N         | The Component that a requirement is allocated to.                                                                                                                            |
-| `Realizes:`       | 0–N         | The specification entry that an element realizes.                                                                                                                            |
-| `Depends-on:`     | 0–N         | The Component or Unit that this entry depends on.                                                                                                                            |
-| `Part-of:`        | 0–N         | The Component that contains this entry.                                                                                                                                      |
-| `Provides:`       | 0–N         | The Contract that this entry provides.                                                                                                                                       |
-| `Requires:`       | 0–N         | The Contract that this entry requires.                                                                                                                                       |
-| `Generated-from:` | 0–N         | The entry that this entry is generated from.                                                                                                                                 |
-| `Supersedes:`     | 0–1         | The entry that this entry replaces.                                                                                                                                          |
-| `Caused-by:`      | 0–N         | On a Record or Risk: the entries that cause it. Not a core attribute: a profile must declare it, or `check` gives `MSL-A005`.                                                |
-| `Mitigated-by:`   | 0–N         | On a Risk: the Specification entries that mitigate it.                                                                                                                       |
-| `Affects:`        | 0–N         | On a Record: the Component, Unit, or Contract that it affects.                                                                                                               |
-| `External-id:`    | 0–N         | Identifier in another system, such as `jira:ABC-12`. `markspec fmt` writes `External-id: A, B` as one line per value.                                                        |
-| `Source:`         | 0–1         | File path (with an optional `:line` suffix) or URI of the source of this entry.                                                                                              |
-| `Discipline:`     | 0–1         | Author-asserted discipline, such as `software` or `hardware`; it overrides the derived discipline.                                                                           |
-| `Deprecated:`     | 0–1         | Quoted reason that this entry is retired.                                                                                                                                    |
-| `Labels:`         | 0–N         | Free-form tags: ASIL level, domain, review state. `markspec fmt` writes `Labels: A, B` as one line per value.                                                                |
+| Attribute         | Cardinality | Purpose                                                                                                                                                                                         |
+| ----------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Id:`             | exactly 1   | ULID on an Authored entry (stamped by `markspec fmt`); URI on a Reference entry.                                                                                                                |
+| `Type:`           | 0–1         | Declared type name from the active profile, such as `requirement` if the profile declares it. A core name such as `Requirement` gives `MSL-T001`.                                               |
+| `Satisfies:`      | 0–N         | Upstream display IDs this entry satisfies (one per line; `ID [Scenario]` locator allowed).                                                                                                      |
+| `Derived-from:`   | 0–N         | Source entries for derived requirements (free-text locator allowed).                                                                                                                            |
+| `References:`     | 0–N         | Citation of a Reference entry (a URI `Id:`); citing an Authored entry gives `MSL-R085`. It creates a link in the graph. One citation per line; a CSV value gives `MSL-A011`.                    |
+| `Verifies:`       | 0–N         | On a test entry: the Requirement or Contract it verifies (`ID [Scenario]` locator allowed). Never `Verified-by:`.                                                                               |
+| `Tests:`          | 0–N         | On a test entry: the Component, Unit, or Contract it tests.                                                                                                                                     |
+| `Allocated-to:`   | 0–N         | The Component that a requirement is allocated to.                                                                                                                                               |
+| `Realizes:`       | 0–N         | The specification entry that an element realizes.                                                                                                                                               |
+| `Depends-on:`     | 0–N         | The Component or Unit that this entry depends on.                                                                                                                                               |
+| `Part-of:`        | 0–N         | The Component that contains this entry.                                                                                                                                                         |
+| `Provides:`       | 0–N         | The Contract that this entry provides.                                                                                                                                                          |
+| `Requires:`       | 0–N         | The Contract that this entry requires.                                                                                                                                                          |
+| `Generated-from:` | 0–N         | The entry that this entry is generated from.                                                                                                                                                    |
+| `Supersedes:`     | 0–1         | The entry that this entry replaces.                                                                                                                                                             |
+| `Caused-by:`      | 0–N         | On a Record or Risk: the entries that cause it. Not a core attribute: a profile must declare it, or `check` gives `MSL-A005`.                                                                   |
+| `Mitigated-by:`   | 0–N         | On a Risk: the Specification entries that mitigate it.                                                                                                                                          |
+| `Affects:`        | 0–N         | On a Record: the Component, Unit, or Contract that it affects.                                                                                                                                  |
+| `External-id:`    | 0–N         | Identifier in another system, such as `jira:ABC-12`. `markspec fmt` writes `External-id: A, B` as one line per value.                                                                           |
+| `Source:`         | 0–1         | File path (with an optional `:line` suffix) or URI of the source of this entry.                                                                                                                 |
+| `Discipline:`     | 0–1         | Author-asserted discipline, such as `software` or `hardware`; it overrides the derived discipline.                                                                                              |
+| `Deprecated:`     | 0–1         | Quoted reason that this entry is retired.                                                                                                                                                       |
+| `Labels:`         | 0–N         | Tags for ASIL level, domain, or review state. Free-form unless the profile declares a label vocabulary. `MSL-A063` warns about labels absent from it. `markspec fmt` writes one label per line. |
 
 This is the core baseline. A child profile may declare additional attributes and
 trace relations — discover them via `markspec://profile` (see _Discover the

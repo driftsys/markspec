@@ -1600,6 +1600,32 @@ Deno.test("runPipeline: an unknown authored label warns at its trailer line", ()
   }]);
 });
 
+Deno.test("runPipeline: a repeated unknown label warns once", () => {
+  const profile = labelVocabularyProfile();
+  for (const values of [["unknown", "unknown"], ["unknown, unknown"]]) {
+    assertEquals(labelDiagnostics(entryWithLabels(...values), profile), [{
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'unknown' is not declared in the profile",
+      location: { file: "req.md", line: 4, column: 1 },
+    }]);
+  }
+});
+
+Deno.test("runPipeline: label warning uses the entry location", () => {
+  const entry = {
+    ...entryWithLabels("unknown"),
+    attributeLines: undefined,
+    location: { file: "req.md", line: 10, column: 3 },
+  };
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), [{
+    code: "MSL-A063",
+    severity: "warning",
+    message: "label 'unknown' is not declared in the profile",
+    location: entry.location,
+  }]);
+});
+
 Deno.test("runPipeline: declared flag, enum, and set labels pass", () => {
   const entry = entryWithLabels("safety, high, brakes");
   assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), []);
