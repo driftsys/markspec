@@ -181,6 +181,20 @@ This unified both the validator (Stage 4, `pipeline.ts` + `traceability.ts`) and
 the lock ledger resolver (`core/lock/resolve.ts`, `extractEdgeLedger`). The
 compiler graph was already display-ID-keyed and required no change.
 
+Inverse generation (`core/compiler/inverses.ts`, #1106) uses the same rule. A
+forward value resolves by ULID first, then by display ID, and the first entry in
+input order wins when several share a display ID. The generated inverse values
+and the generated links stay keyed by the source and target ULIDs, so a value
+written as a display ID and the same value written as a ULID give one inverse
+value and one link. A target with no ULID gets no generated inverse. An authored
+inverse is resolved the same way before the `MSL-L005` comparison: values that
+name the same sources as the generated ones, as display IDs or ULIDs, are a
+match. On a mismatch the authored values are kept as written and the missing
+generated ULIDs are added. Rewriting display-ID values to ULIDs before
+generation, and emitting display IDs as inverse values, were rejected: the first
+changes the compiled forward values and the second changes the compiled output
+of every existing ULID-written link.
+
 ## `fmt` canonicalisation / rename-healing rules
 
 For each trace-attribute value token `v` in a file:
