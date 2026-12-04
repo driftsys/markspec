@@ -14,7 +14,7 @@ import {
   assertStringIncludes,
 } from "@std/assert";
 import { dirname, join, resolve } from "@std/path";
-import { makeDisplayId } from "../core/mod.ts";
+import { type CompileResult, makeDisplayId } from "../core/mod.ts";
 import {
   buildRootOverrides,
   checkFileStaleness,
@@ -26,7 +26,10 @@ import {
   type ProjectEnv,
   SOFT_GATE_MESSAGE,
 } from "./project.ts";
-import { listChildren } from "./tools/testing.ts";
+import { listResourceDescriptors, readResource } from "./resources/mod.ts";
+import { dispatchTool } from "./tools/mod.ts";
+import { listChildren, workspaceOf } from "./tools/testing.ts";
+import { deliveredUri, PROFILE_URI } from "./uri.ts";
 
 /** Platform-native project root used by `makeEnv`'s cwd. */
 const PROJ = resolve("/proj");
@@ -537,6 +540,441 @@ const PROFILE_MANIFEST_PATH = join(PROJ, "profile", "markspec.yaml");
 const PROFILE_DIR = join(PROJ, "profile");
 const CORPUS_MD_PATH = join(PROFILE_DIR, "reference", "platform.md");
 
+/** Local profile with an attribute default applied to the project entry. */
+function revisionProfile(revision: string): string {
+  return `id: revision-profile
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Revision
+      type: enum
+      values: ["1", "2"]
+      default: "${revision}"
+`;
+}
+
+/** Project with a local profile whose manifest and mtimes can be edited. */
+function makeProfileEnv() {
+  return makeEnv({
+    [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+    [MARKSPEC_YAML_PATH]: { content: "profiles: [./profile]\n", mtime: 1 },
+    [PROFILE_MANIFEST_PATH]: { content: revisionProfile("1"), mtime: 1 },
+    [REQ_MD_PATH]: { content: REQ_DOC, mtime: 1 },
+  });
+}
+
+/** The effective Revision default of the project entry. */
+function inheritedRevision(
+  result: CompileResult,
+): readonly string[] | undefined {
+  return result.entries.get(makeDisplayId("STK_TEST_0001"))
+    ?.inheritedAttributes?.find((attr) => attr.key === "Revision")?.values;
+}
+
+Deno.test("forceRefresh: reloads the profile and project config with unchanged mtimes", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  const project = await createProject(env);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+  assertEquals(project.config?.name, "test");
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  bumpMtime(PROJECT_YAML_PATH, PROJECT_YAML.replace("test", "updated"), 1);
+
+  assertEquals(inheritedRevision(await project.forceRefresh()), ["2"]);
+  assertEquals(project.profile?.attributes.get("Revision")?.value.default, [
+    "2",
+  ]);
+  assertEquals(project.config?.name, "updated");
+});
+
+Deno.test("getCompiled: reloads a profile manifest when its mtime changes", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  const project = await createProject(env);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 2);
+
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
+Deno.test("getCompiled: detects a manifest edit made during its previous load", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let editDuringRead = false;
+  const project = await createProject({
+    ...env,
+    async readFile(path) {
+      const content = await env.readFile(path);
+      if (path === PROFILE_MANIFEST_PATH && editDuringRead) {
+        editDuringRead = false;
+        bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 3);
+      }
+      return content;
+    },
+  });
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("1"), 2);
+  editDuringRead = true;
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+  assertEquals(editDuringRead, false);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
+Deno.test("forceRefresh: waits for an in-flight compile before reloading the profile", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  const walkStarted = Promise.withResolvers<void>();
+  const resumeWalk = Promise.withResolvers<void>();
+  let blockNextWalk = true;
+  const project = await openProject(PROJ, {
+    ...env,
+    async *walk(root) {
+      if (blockNextWalk) {
+        blockNextWalk = false;
+        walkStarted.resolve();
+        await resumeWalk.promise;
+      }
+      yield* env.walk(root);
+    },
+  }, { eager: false });
+
+  const compiling = project.getCompiled();
+  await walkStarted.promise;
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  const refreshing = project.forceRefresh();
+  resumeWalk.resolve();
+
+  assertEquals(inheritedRevision(await compiling), ["1"]);
+  assertEquals(inheritedRevision(await refreshing), ["2"]);
+});
+
+Deno.test("forceRefresh: waits again when getCompiled takes the free slot", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  const intervening = Promise.withResolvers<CompileResult>();
+  let failFirstWalk = true;
+  const project = await openProject(PROJ, {
+    ...env,
+    walk(root) {
+      if (failFirstWalk) {
+        failFirstWalk = false;
+        // The throw rejects discovery. Queue the caller after runCompile's
+        // cleanup and before the forced waiter's rejection continuation.
+        queueMicrotask(() => {
+          queueMicrotask(() => {
+            project.getCompiled().then(intervening.resolve, intervening.reject);
+          });
+        });
+        throw new Error("first walk failed");
+      }
+      return env.walk(root);
+    },
+  }, { eager: false });
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  const compiling = project.getCompiled();
+  const refreshing = project.forceRefresh();
+  await assertRejects(() => compiling, Error, "first walk failed");
+  assertEquals(inheritedRevision(await intervening.promise), ["1"]);
+  assertEquals(inheritedRevision(await refreshing), ["2"]);
+});
+
+Deno.test("getCompiled: reloads the activated profile and tracks its new manifest", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  const project = await createProject(env);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+  const otherManifest = join(PROJ, "other", "markspec.yaml");
+  bumpMtime(otherManifest, revisionProfile("2"), 1);
+  bumpMtime(MARKSPEC_YAML_PATH, "profiles: [./other]\n", 2);
+
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+  assertEquals(project.profileChain?.tiers.at(-1)?.sourcePath, otherManifest);
+
+  bumpMtime(otherManifest, revisionProfile("1"), 2);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+});
+
+Deno.test("getCompiled: retries a malformed profile manifest when it is fixed", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  bumpMtime(PROFILE_MANIFEST_PATH, "id: [unclosed\n", 1);
+  const project = await createProject(env);
+  assertEquals(inheritedRevision(await project.getCompiled()), undefined);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 2);
+
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
+Deno.test("getCompiled: retries a failed extends chain when the leaf is repaired", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  bumpMtime(
+    PROFILE_MANIFEST_PATH,
+    `${revisionProfile("1")}extends: ./missing\n`,
+    1,
+  );
+  const project = await createProject(env);
+  assertEquals(inheritedRevision(await project.getCompiled()), undefined);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 2);
+
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
+Deno.test("getCompiled: detects profile manifest deletion and recreation", async () => {
+  const { env, bumpMtime, removeFile } = makeProfileEnv();
+  const project = await createProject(env);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+
+  removeFile(PROFILE_MANIFEST_PATH);
+  assertEquals(inheritedRevision(await project.getCompiled()), undefined);
+  assertEquals(project.profileChain, null);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
+Deno.test("forceRefresh: a thrown reload keeps the previous profile and retries", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let failNextManifestRead = false;
+  const project = await createProject({
+    ...env,
+    readFile(path) {
+      if (path === PROFILE_MANIFEST_PATH && failNextManifestRead) {
+        failNextManifestRead = false;
+        return Promise.reject(new Error("simulated manifest read failure"));
+      }
+      return env.readFile(path);
+    },
+  });
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+  const profileChain = project.profileChain;
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  failNextManifestRead = true;
+  await assertRejects(
+    () => project.forceRefresh(),
+    Error,
+    "manifest read failure",
+  );
+  assertStrictEquals(project.profileChain, profileChain);
+
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
+Deno.test("forceRefresh: a project config read failure keeps the previous config and profile", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let failProjectRead = false;
+  const project = await openProject(PROJ, {
+    ...env,
+    readFile(path) {
+      if (path === PROJECT_YAML_PATH && failProjectRead) {
+        return Promise.reject(
+          new Error("simulated project config read failure"),
+        );
+      }
+      return env.readFile(path);
+    },
+  });
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+  const config = project.config;
+  const profileChain = project.profileChain;
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  bumpMtime(PROJECT_YAML_PATH, PROJECT_YAML.replace("test", "updated"), 1);
+  failProjectRead = true;
+  await assertRejects(
+    () => project.forceRefresh(),
+    Error,
+    "project config read failure",
+  );
+  assertStrictEquals(project.config, config);
+  assertStrictEquals(project.profileChain, profileChain);
+
+  failProjectRead = false;
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+  assertEquals(project.config?.name, "updated");
+});
+
+Deno.test("forceRefresh: retries a failed compile with the profile it already loaded", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let failNextWalk = false;
+  const project = await openProject(PROJ, {
+    ...env,
+    walk(root) {
+      if (failNextWalk) {
+        failNextWalk = false;
+        throw new Error("project walk failed");
+      }
+      return env.walk(root);
+    },
+  });
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  bumpMtime(PROJECT_YAML_PATH, PROJECT_YAML.replace("test", "updated"), 1);
+  failNextWalk = true;
+  await assertRejects(
+    () => project.forceRefresh(),
+    Error,
+    "project walk failed",
+  );
+  assertEquals(project.config?.name, "updated");
+  assertEquals(project.profile?.attributes.get("Revision")?.value.default, [
+    "2",
+  ]);
+
+  // This same-mtime edit is invisible to the retry. It must compile with
+  // revision 2, the profile already loaded by the failed attempt.
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("1"), 1);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
+Deno.test("defaultEnv: a manifest read error preserves the previous profile", async () => {
+  const root = await Deno.makeTempDir({ prefix: "markspec-mcp-profile-" });
+  try {
+    const manifest = join(root, "profile", "markspec.yaml");
+    const mtime = new Date("2026-01-01T00:00:00Z");
+    await Deno.mkdir(dirname(manifest));
+    await Deno.writeTextFile(manifest, revisionProfile("1"));
+    await Deno.utime(manifest, mtime, mtime);
+    await Deno.writeTextFile(
+      join(root, ".markspec.yaml"),
+      "profiles: [./profile]\n",
+    );
+    await Deno.writeTextFile(join(root, "req.md"), REQ_DOC);
+    const project = await openProject(root, defaultEnv());
+    assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+
+    await Deno.remove(manifest);
+    await Deno.mkdir(manifest);
+    await assertRejects(() => project.forceRefresh());
+    assertEquals(project.profile?.attributes.get("Revision")?.value.default, [
+      "1",
+    ]);
+
+    await Deno.remove(manifest);
+    await Deno.writeTextFile(manifest, revisionProfile("2"));
+    await Deno.utime(manifest, mtime, mtime);
+    assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+for (const name of [".markspec.yaml", "project.yaml"]) {
+  Deno.test(`defaultEnv: an I/O read error on ${name} rejects the compile`, async () => {
+    const root = await Deno.makeTempDir();
+    try {
+      const config = join(root, name);
+      const mtime = new Date("2026-01-01T00:00:00Z");
+      await Deno.writeTextFile(
+        config,
+        name === "project.yaml" ? PROJECT_YAML : "profiles: []\n",
+      );
+      await Deno.utime(config, mtime, mtime);
+      const project = await openProject(root, defaultEnv());
+      await project.getCompiled();
+
+      // Keep the profile key unchanged so the failing read happens when the
+      // compiler loads its validator inputs.
+      await Deno.remove(config);
+      await Deno.mkdir(config);
+      await Deno.utime(config, mtime, mtime);
+      const ioError = await assertRejects(
+        () => Deno.readTextFile(config),
+        Error,
+      );
+      await Deno.writeTextFile(join(root, "req.md"), REQ_DOC);
+
+      const error = await assertRejects(() => project.getCompiled(), Error);
+      assertEquals(error.name, ioError.name);
+      assertEquals(error.message, ioError.message);
+    } finally {
+      await Deno.remove(root, { recursive: true });
+    }
+  });
+}
+
+Deno.test("getCompiled: does not read the profile again when its inputs are unchanged", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let manifestReads = 0;
+  const project = await createProject({
+    ...env,
+    readFile(path) {
+      if (path === PROFILE_MANIFEST_PATH) manifestReads++;
+      return env.readFile(path);
+    },
+  });
+  const compiled = await project.getCompiled();
+  assertEquals(manifestReads, 1);
+  assertStrictEquals(await project.getCompiled(), compiled);
+
+  bumpMtime(REQ_MD_PATH, REQ_DOC.replace("Test entry", "Edited entry"), 2);
+  const updated = await project.getCompiled();
+  assertEquals(
+    updated.entries.get(makeDisplayId("STK_TEST_0001"))?.title,
+    "Edited entry",
+  );
+  assertEquals(manifestReads, 1);
+});
+
+Deno.test("resources/list: includes documents from the profile loaded by its compile", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  const project = await createProject(env);
+  await project.getCompiled();
+  const workspace = workspaceOf(project);
+  bumpMtime(PROFILE_MANIFEST_PATH, PROFILE_MANIFEST, 2);
+  bumpMtime(CORPUS_MD_PATH, CORPUS_MD, 1);
+
+  const resources = await listResourceDescriptors(workspace);
+  const uri = deliveredUri("platform-arch", "reference/platform.md");
+  assertEquals(resources.some((resource) => resource.uri === uri), true);
+  assertEquals(
+    resources.some(({ uri }) =>
+      uri === "markspec://profile/type/platform-component"
+    ),
+    true,
+  );
+  assertStringIncludes(
+    (await readResource(PROFILE_URI, workspace)).text,
+    "platform-arch",
+  );
+  assertEquals((await readResource(uri, workspace)).text, CORPUS_MD);
+  assertStringIncludes(
+    await dispatchTool("profile_describe", {
+      kind: "type",
+      name: "platform-component",
+    }, workspace),
+    "PLT_{n:04d}",
+  );
+});
+
+Deno.test("resources/read: delivered documents use the reloaded profile even when compilation rejects", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let failWalk = false;
+  const project = await openProject(PROJ, {
+    ...env,
+    walk(root) {
+      if (failWalk) throw new Error("project walk failed");
+      return env.walk(root);
+    },
+  });
+  await project.getCompiled();
+  const workspace = workspaceOf(project);
+  const uri = deliveredUri("platform-arch", "reference/platform.md");
+  bumpMtime(PROFILE_MANIFEST_PATH, PROFILE_MANIFEST, 2);
+  bumpMtime(CORPUS_MD_PATH, CORPUS_MD, 1);
+  failWalk = true;
+
+  assertEquals((await readResource(uri, workspace)).text, CORPUS_MD);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("1"), 3);
+  await assertRejects(
+    () => readResource(uri, workspace),
+    Error,
+    "delivered document not found",
+  );
+});
+
 /**
  * Build a ProjectEnv wired for a project whose profile (activated via a
  * local `./profile` specifier, mirroring `tests/e2e/delivered_test.ts`)
@@ -1039,6 +1477,65 @@ Deno.test("defaultEnv: empty discovery boundary compiles no descendant entries",
     await Deno.remove(directory, { recursive: true });
   }
 });
+
+for (const trigger of ["forced refresh", "manifest edit", "compile retry"]) {
+  Deno.test(`discovery exclusions with unchanged mtime update on ${trigger}`, async () => {
+    const root = await Deno.makeTempDir({ prefix: "markspec-mcp-scope-" });
+    try {
+      const config = join(root, ".markspec.yaml");
+      const manifest = join(root, "profile", "markspec.yaml");
+      const mtime = new Date("2026-01-01T00:00:00Z");
+      await Deno.mkdir(dirname(manifest));
+      await Deno.writeTextFile(manifest, revisionProfile("1"));
+      await Deno.utime(manifest, mtime, mtime);
+      await Deno.writeTextFile(config, "profiles: [./profile]\n");
+      await Deno.utime(config, mtime, mtime);
+      await Deno.writeTextFile(join(root, "req.md"), REQ_DOC);
+      const env = defaultEnv();
+      let failNextWalk = false;
+      const project = await openProject(root, {
+        ...env,
+        walk(root, refreshScope) {
+          if (failNextWalk) {
+            failNextWalk = false;
+            throw new Error("project walk failed");
+          }
+          return env.walk(root, refreshScope);
+        },
+      });
+      assertEquals((await project.getCompiled()).entries.size, 1);
+
+      await Deno.writeTextFile(
+        config,
+        "profiles: [./profile]\nexclude: [req.md]\n",
+      );
+      await Deno.utime(config, mtime, mtime);
+      if (trigger !== "forced refresh") {
+        // A manifest edit triggers the reload, but the cached scope has
+        // only seen the unchanged .markspec.yaml mtime.
+        const later = new Date("2026-01-02T00:00:00Z");
+        await Deno.writeTextFile(manifest, revisionProfile("2"));
+        await Deno.utime(manifest, later, later);
+      }
+
+      if (trigger === "compile retry") {
+        failNextWalk = true;
+        await assertRejects(
+          () => project.getCompiled(),
+          Error,
+          "project walk failed",
+        );
+      }
+      const result = trigger === "forced refresh"
+        ? await project.forceRefresh()
+        : await project.getCompiled();
+      assertEquals(result.entries.size, 0);
+      assertEquals((await project.getCompiled()).entries.size, 0);
+    } finally {
+      await Deno.remove(root, { recursive: true });
+    }
+  });
+}
 
 Deno.test("defaultEnv: discovery respects ignore rules and nested project boundaries", async () => {
   const directory = await Deno.makeTempDir({

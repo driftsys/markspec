@@ -85,12 +85,13 @@ request when that limit expires; a client without one keeps waiting. Such a
 discovery stays stuck until the server restarts, as before this retry was added;
 a server-side timeout would add code for a case that has not occurred.
 
-Each `Project` stays **set-once**: no getters, no mutation, no async
-re-resolution after it is opened. This avoids restructuring `Project`'s five
-tool/resource-facing fields (`projectRoot`, `markspecDetected`, `config`,
-`profileChain`, `profile`) around a mutable or lazily-resolved root. The set of
-projects is the only mutable part: section 7 introduces an `McpWorkspace` that
-holds one `Project` per discovered root and swaps the set on `markspec_refresh`.
+Each `Project` retains its discovered root. Compilation rereads `project.yaml`
+and the tool config in `.markspec.yaml`, and reloads the profile chain when its
+inputs change or a forced refresh is requested. `Project` getters expose the
+current config and profile to tools and resources. A config and profile that
+load without error are published before the compile and kept when the compile
+fails. Section 7 describes how `McpWorkspace` holds one `Project` per discovered
+root and updates the set on `markspec_refresh`.
 
 ### 3. MCP `roots` is not used
 
@@ -177,9 +178,9 @@ starts at or above that project; discovery does not read them from below it.
   [ADR-027](adr-027-cli-smoother-defaults.md)):_ bare `check` now processes each
   nested project as its own group, with its own profile, so the two no longer
   disagree on duplicate IDs or cross-project `Satisfies:` links, for nested
-  projects that are not listed under `exclude:`. A nested folder that is listed
-  there is not a separate project for MCP, and its entries stay in the enclosing
-  project's MCP graph, but `check` skips its files.
+  projects that are not listed under `exclude:`. MCP discovery, MCP compilation,
+  and `check` skip nested projects covered by the enclosing project's
+  `exclude:`.
 - Every tool and resource answers for all discovered projects and labels each
   result `## Project: <label>`, where the label is the project root relative to
   the primary root (the config root found by walking up from the start folder,
@@ -200,18 +201,17 @@ starts at or above that project; discovery does not read them from below it.
   `resources/list` and the tools compile or render the selected projects at the
   same time, keeping label order in the output.
 - `markspec_refresh` runs discovery again, so projects added or removed after
-  startup are picked up. It is exempt from the soft gate: it re-runs discovery
-  first and returns the soft-gate text when no project is found, whatever its
-  `project` argument names.
+  startup are picked up. It then reloads the project config and profile chain
+  and recompiles each selected project even when modification times are
+  unchanged. It returns the soft-gate text if rediscovery finds no project,
+  regardless of the `project` argument.
 - A `markspec://delivered/...` document is read from the first project, in label
   order, that delivers that path from that profile.
-- A repository that keeps a folder with its own config as a fixture can list
-  that folder in `exclude:` of the enclosing `.markspec.yaml`, so the MCP server
-  does not treat it as a separate project. The MCP compile walk does not apply
-  `exclude:`, so the enclosing project's MCP graph still includes the folder's
-  entries. `exclude:` also removes the folder from the scope of
-  `markspec check`, `markspec lint`, `markspec fmt`, and the LSP, which then do
-  not check, lint, format, or index its files at all.
+- A repository that keeps a folder with its own config as a fixture can list it
+  under `exclude:` in the enclosing `.markspec.yaml`. This keeps the fixture out
+  of MCP discovery and the enclosing project's MCP graph. `exclude:` also
+  removes the fixture from the scope of `markspec check`, `markspec lint`,
+  `markspec fmt`, and the LSP.
 
 This supersedes the earlier decision to skip downward search (follow-up #645).
 
@@ -224,9 +224,13 @@ This supersedes the earlier decision to skip downward search (follow-up #645).
   via `--root` or `MARKSPEC_PROJECT_ROOT`, which always outrank `cwd`.
 - The soft-gate message is more diagnosable: it names every directory that was
   searched instead of staying silent about what was tried.
-- `Project` remains a plain, set-once value — no async re-resolution path inside
-  it. The only mutable state is the project set held by `McpWorkspace` (§7),
-  which `markspec_refresh` replaces through `rediscover()`.
+- `Project` retains its discovered root. The creation, deletion, or change in
+  modification time of `.markspec.yaml` or a profile manifest invalidates its
+  cached graph. The next compile reloads the project config and profile chain.
+  When they load without error, `Project` exposes the new config and profile to
+  tools and resources before the compile runs, and keeps them when the compile
+  fails. A thrown reload error keeps the previous profile and the next compile
+  retries the reload.
 - A `.markspec.yaml`-only candidate (`markspecDetected = true`, no
   `project.yaml` anywhere upward) resolves `projectRoot` to the directory
   containing `.markspec.yaml` (#647, fixed). Compile-backed tools work fully for
@@ -309,3 +313,58 @@ kept as it was written.
   items above, the tools and resources that do not use per-project sections are
   `project_list`, the delivered-document resources, and `entry_search` when it
   selects several projects.
+
+## Amendment (2026-12-04, #1102)
+
+This amendment replaces the set-once rule for `Project` in section 2 and in
+Consequences. It also updates the section 7 bullets on nested-project parity
+with `markspec check`, `markspec_refresh`, and excluded fixture folders.
+
+### Decision
+
+- **Profile inputs.** The profile inputs of a project are `.markspec.yaml` and
+  every profile manifest path the profile loader read. That set also holds the
+  `sourcePath` of each tier of the loaded chain and every absolute
+  `location.file` of the load diagnostics, so a manifest that fails to load, or
+  that was read before a failed `extends:` resolution, is still watched. The set
+  is recomputed after each load. A missing file counts as its own state.
+- **Invalidation.** A change to the profile inputs' modification-time key
+  invalidates the cached graph. The next compile reloads `project.yaml`, the
+  `.markspec.yaml` tool config and the profile chain. The graph also tracks
+  changes to project files, `markspec.lock` and `project.yaml`. Profile inputs
+  are checked by modification time only. Use `markspec_refresh` after editing a
+  profile input while preserving its modification time.
+- **Forced refresh.** `markspec_refresh` always reloads the config and the
+  profile chain before it compiles, whatever the modification times say.
+- **Walk scope.** A profile reload also refreshes the cached walk scope
+  (`exclude:`), so an edited `exclude:` list applies to the same compile.
+- **Live view.** `Project.config`, `profileChain`, `profile` and `delivers` are
+  getters over the latest successfully loaded state. A successful reload
+  publishes the config and profile before compiling and clears the pending
+  reload. If compilation fails, the graph is retried using the loaded profile
+  unless its inputs change again. `profile_describe`, profile resources and
+  delivered-document reads attempt compilation and still use the available
+  profile if it fails. `listResourceDescriptors` captures each project's profile
+  after that project's compile settles. `project_list` reads the last loaded
+  profile without triggering a compile.
+- **Serialization.** The reload runs inside the compile started by
+  `ensureCompile`, so two callers never reload at the same time.
+- **Errors.** A reload that throws keeps the previous profile and config, and
+  the reload stays pending for the next compile. The `readConfigFile`
+  environment hook treats a missing path as absent and propagates other I/O read
+  errors on `.markspec.yaml` or `project.yaml`. A `ConfigError` while parsing
+  `project.yaml` still yields no project config.
+
+### Alternatives considered
+
+- **Reload the profile chain on every compile.** Rejected: a remote profile
+  chain can read many manifests from the cache, and most compiles have no
+  profile change.
+- **Reload only on `markspec_refresh`.** Rejected: the acceptance criteria of
+  #1102 ask for profile manifests and `.markspec.yaml` profile activation to
+  invalidate the compile cache.
+
+### Consequences
+
+- Callers that copy `config`, `profile` or `delivers` once must read them again
+  from the `Project` at use time.

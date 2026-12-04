@@ -14,6 +14,7 @@ import {
   type EffectiveProfile,
   loadProfileForCommand,
   makeDisplayId,
+  type ProfileChain,
   type ProseFormatter,
 } from "../core/mod.ts";
 import {
@@ -74,26 +75,29 @@ function refuseWrite(path: string): Promise<void> {
 }
 
 /** Compile the fixture project with its own profile, once per test file. */
-const fixture: Promise<{ compiled: CompileResult; profile: EffectiveProfile }> =
-  (async () => {
-    const chain = (await loadProfileForCommand(FIXTURE_ROOT, readFile)).chain;
-    assertExists(chain, "fixture profile should load");
-    const files = ["hazards", "software", "stakeholder", "system"].map((f) =>
-      join(FIXTURE_ROOT, "docs", `${f}.md`)
-    );
-    const compiled = await compile(files, {
-      readFile: (p) => Deno.readTextFile(p),
-      profile: chain.effective,
-    });
-    return { compiled, profile: chain.effective };
-  })();
+const fixture: Promise<{
+  compiled: CompileResult;
+  profile: EffectiveProfile;
+  profileChain: ProfileChain;
+}> = (async () => {
+  const chain = (await loadProfileForCommand(FIXTURE_ROOT, readFile)).chain;
+  assertExists(chain, "fixture profile should load");
+  const files = ["hazards", "software", "stakeholder", "system"].map((f) =>
+    join(FIXTURE_ROOT, "docs", `${f}.md`)
+  );
+  const compiled = await compile(files, {
+    readFile: (p) => Deno.readTextFile(p),
+    profile: chain.effective,
+  });
+  return { compiled, profile: chain.effective, profileChain: chain };
+})();
 
 async function handler(allowedOrigins?: readonly string[]) {
-  const { compiled, profile } = await fixture;
+  const { compiled, profileChain } = await fixture;
   const source: DeskSource = {
     projectRoot: FIXTURE_ROOT,
     projectName: "io.example.braking",
-    profile,
+    profileChain,
     getCompiled: () => Promise.resolve(compiled),
     readFile,
     readFileBytes: bytesOf(readFile),
@@ -979,12 +983,12 @@ async function handlerFor(
   compiled: CompileResult,
   readFileFn: DeskSource["readFile"] = readFile,
 ) {
-  const { profile } = await fixture;
+  const { profileChain } = await fixture;
   return createDeskHandler({
     token: TOKEN,
     source: {
       projectRoot: FIXTURE_ROOT,
-      profile,
+      profileChain,
       getCompiled: () => Promise.resolve(compiled),
       readFile: readFileFn,
       readFileBytes: bytesOf(readFileFn),
@@ -1041,12 +1045,19 @@ Deno.test("desk api: documents renders cross-references for known targets", asyn
  * the test can change between requests, as an edit on disk would.
  */
 async function editableHandler() {
-  const { compiled, profile } = await fixture;
+  const { compiled, profileChain } = await fixture;
   const systemPath = join(FIXTURE_ROOT, "docs", "system.md");
   const state = {
     text: await Deno.readTextFile(systemPath),
     compiled,
-    // Reads of `source.profile`. On `/documents`, only the render reads it.
+    profileChain: {
+      tiers: profileChain.tiers,
+      get effective() {
+        state.profileReads++;
+        return profileChain.effective;
+      },
+    },
+    // On `/documents`, only the render reads the chain's effective profile.
     profileReads: 0,
   };
   const readState: DeskSource["readFile"] = (p) =>
@@ -1056,9 +1067,8 @@ async function editableHandler() {
     allowedOrigins: ["http://localhost:5173"],
     source: {
       projectRoot: FIXTURE_ROOT,
-      get profile() {
-        state.profileReads++;
-        return profile;
+      get profileChain() {
+        return state.profileChain;
       },
       getCompiled: () => Promise.resolve(state.compiled),
       readFile: readState,
@@ -1252,6 +1262,54 @@ Deno.test("desk api: documents answers a matching If-None-Match with 304", async
   assertEquals(state.profileReads, rendered, "a 304 must not render");
   assertEquals(second.headers.get("etag"), etag);
   assertEquals(second.headers.get("cache-control"), "no-store");
+});
+
+Deno.test("desk api: document ETag follows profile-only color changes", async () => {
+  const manifestPath = join(FIXTURE_ROOT, "profiles", "brk", "markspec.yaml");
+  const manifest = (await Deno.readTextFile(manifestPath))
+    .replace("profile:\n", "profile:\n  colors:\n    system: blue\n")
+    .replace(
+      "system-requirement:\n",
+      "system-requirement:\n      color: system\n",
+    );
+  async function loadProfile(hue: "blue" | "red"): Promise<ProfileChain> {
+    const { chain } = await loadProfileForCommand(
+      FIXTURE_ROOT,
+      (path) =>
+        path === manifestPath
+          ? Promise.resolve(manifest.replace("system: blue", `system: ${hue}`))
+          : readFile(path),
+    );
+    assertExists(chain);
+    return chain;
+  }
+
+  const { h, state } = await editableHandler();
+  state.profileChain = await loadProfile("blue");
+  const first = await h(get(SYSTEM_DOC));
+  assertEquals(first.status, 200);
+  assertStringIncludes(
+    (await first.json()).html,
+    'class="req-block hue-blue" id="entry-SYS_BRK_0001"',
+  );
+  const etag = first.headers.get("etag");
+  assertExists(etag);
+  const revalidate = () =>
+    h(get(SYSTEM_DOC, { headers: { "if-none-match": etag } }));
+
+  state.profileChain = await loadProfile("blue");
+  const unchanged = await revalidate();
+  assertEquals(unchanged.status, 304);
+  assertEquals(unchanged.headers.get("etag"), etag);
+
+  state.profileChain = await loadProfile("red");
+  const changed = await revalidate();
+  assertEquals(changed.status, 200);
+  assertNotEquals(changed.headers.get("etag"), etag);
+  assertStringIncludes(
+    (await changed.json()).html,
+    'class="req-block hue-red" id="entry-SYS_BRK_0001"',
+  );
 });
 
 Deno.test("desk api: documents matches any listed or weak ETag in If-None-Match", async () => {
@@ -1507,14 +1565,14 @@ Deno.test("desk api: an absolute path is never joined to the project root", asyn
 });
 
 Deno.test("desk api: files and documents read the resolved real path", async () => {
-  const { compiled, profile } = await fixture;
+  const { compiled, profileChain } = await fixture;
   const resolved = join(FIXTURE_ROOT, "docs", "resolved.md");
   const read: string[] = [];
   const h = createDeskHandler({
     token: TOKEN,
     source: {
       projectRoot: FIXTURE_ROOT,
-      profile,
+      profileChain,
       getCompiled: () => Promise.resolve(compiled),
       readFile: (p) => {
         read.push(p);
@@ -1544,7 +1602,7 @@ Deno.test("desk api: a symlink that leaves the project root is 404", async () =>
     await Deno.writeTextFile(join(root, "docs", "inside.md"), "# Inside\n");
     await Deno.writeTextFile(join(temp, "outside.md"), "# Secret\n");
     await Deno.symlink(join(temp, "outside.md"), join(root, "docs", "link.md"));
-    const { compiled, profile } = await fixture;
+    const { compiled, profileChain } = await fixture;
     const [first] = [...compiled.entries.values()];
     const entryAt = (name: string, file: string) =>
       [
@@ -1566,7 +1624,7 @@ Deno.test("desk api: a symlink that leaves the project root is 404", async () =>
       token: TOKEN,
       source: {
         projectRoot: root,
-        profile,
+        profileChain,
         getCompiled: () => Promise.resolve(graph),
         readFile,
         readFileBytes: bytesOf(readFile),
@@ -1594,7 +1652,7 @@ Deno.test("toApiPath: converts Windows separators", () => {
 });
 
 Deno.test("desk api: entry location uses forward slashes for Windows paths", async () => {
-  const { compiled, profile } = await fixture;
+  const { compiled, profileChain } = await fixture;
   const entries = new Map(compiled.entries);
   for (const [id, entry] of compiled.entries) {
     entries.set(id, {
@@ -1612,7 +1670,7 @@ Deno.test("desk api: entry location uses forward slashes for Windows paths", asy
     token: TOKEN,
     source: {
       projectRoot: "C:\\proj",
-      profile,
+      profileChain,
       getCompiled: () => Promise.resolve({ ...compiled, entries }),
       readFile,
       readFileBytes: bytesOf(readFile),
@@ -1641,8 +1699,8 @@ Deno.test("desk api: tree and entry carry origin for upstream entries", async ()
 Deno.test("desk api: ETag fields cannot run into each other", async () => {
   const { compiled } = await fixture;
   assertNotEquals(
-    await documentEtag(3, compiled, "a", [], "bc"),
-    await documentEtag(3, compiled, "ab", [], "c"),
+    await documentEtag(3, compiled, undefined, "a", [], "bc"),
+    await documentEtag(3, compiled, undefined, "ab", [], "c"),
   );
 });
 
@@ -1852,7 +1910,9 @@ async function writableHandler(options: WritableOptions = {}) {
     loadProseFormatter: options.loadProseFormatter,
     source: {
       projectRoot: FIXTURE_ROOT,
-      profile: options.profile ?? fixed.profile,
+      profileChain: options.profile
+        ? { ...fixed.profileChain, effective: options.profile }
+        : fixed.profileChain,
       getCompiled: () => Promise.resolve(state.compiled),
       readFile: (p) => {
         if (p === SYSTEM_PATH && options.linkText !== undefined) {

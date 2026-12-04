@@ -96,6 +96,22 @@ export async function listResourceDescriptors(
 ): Promise<ResourceDescriptor[]> {
   const projects = workspace.projects();
   if (projects.length === 0) return [];
+  // Capture each profile when its compile settles. A concurrent refresh can
+  // change that profile while other projects are still compiling.
+  const results = await Promise.all(
+    projects.map(async ({ project }) => {
+      const [compile] = await Promise.allSettled([project.getCompiled()]);
+      return {
+        compile,
+        profileChain: project.profileChain,
+        delivers: project.delivers,
+      };
+    }),
+  );
+  const first = results[0].compile;
+  if (projects.length === 1 && first.status === "rejected") {
+    throw first.reason;
+  }
   const seen = new Set<string>();
   const add = (list: ResourceDescriptor[], d: ResourceDescriptor) => {
     if (seen.has(d.uri)) return;
@@ -111,8 +127,8 @@ export async function listResourceDescriptors(
     mimeType: "text/markdown",
   });
   // Profile detail URIs — one per element in each project's profile.
-  for (const { project } of projects) {
-    const overview = buildProfileView(project.profileChain).overview();
+  for (const { profileChain } of results) {
+    const overview = buildProfileView(profileChain).overview();
     for (const ref of overview.elements) {
       add(out, {
         uri: profileDetailUri(ref.kind, ref.name),
@@ -124,8 +140,8 @@ export async function listResourceDescriptors(
   }
   // Delivered documents (ADR-030) — one descriptor per profile-delivered
   // file, whether or not its entries join the graph.
-  for (const { project } of projects) {
-    for (const doc of project.delivers) {
+  for (const { delivers } of results) {
+    for (const doc of delivers) {
       add(out, {
         uri: deliveredUri(doc.profileId, doc.path),
         name: `delivered: ${doc.path}`,
@@ -145,19 +161,10 @@ export async function listResourceDescriptors(
     mimeType: "text/markdown",
   });
   // Entry URIs — each distinct display ID once, sorted.
-  // Compile every project at the same time. With several projects, one
-  // that cannot compile lists no entries and the others still do. A lone
-  // project fails as before.
-  const results = await Promise.allSettled(
-    projects.map(({ project }) => project.getCompiled()),
-  );
-  if (projects.length === 1 && results[0].status === "rejected") {
-    throw results[0].reason;
-  }
   const titles = new Map<string, string>();
-  for (const settled of results) {
-    if (settled.status === "rejected") continue;
-    for (const [id, entry] of settled.value.entries) {
+  for (const { compile } of results) {
+    if (compile.status === "rejected") continue;
+    for (const [id, entry] of compile.value.entries) {
       if (!titles.has(id)) titles.set(id, entry.title);
     }
   }
@@ -223,13 +230,14 @@ export async function readResource(
       await perProject(
         workspace,
         undefined,
-        ({ project }) =>
-          Promise.resolve(
-            renderProfile(
-              buildProfileView(project.profileChain),
-              project.delivers,
-            ),
-          ),
+        async ({ project }) => {
+          // Use the available profile even if compilation fails.
+          await project.getCompiled().catch(() => undefined);
+          return renderProfile(
+            buildProfileView(project.profileChain),
+            project.delivers,
+          );
+        },
         "",
       ),
     );
@@ -240,12 +248,14 @@ export async function readResource(
     const text = await perProject(
       workspace,
       undefined,
-      ({ project }) => {
+      async ({ project }) => {
+        // Use the available profile even if compilation fails.
+        await project.getCompiled().catch(() => undefined);
         const detail = buildProfileView(project.profileChain).describe(
           parsed.kind,
           parsed.name,
         );
-        return Promise.resolve(detail && renderProfileDetail(detail));
+        return detail && renderProfileDetail(detail);
       },
       "",
     );
@@ -301,7 +311,13 @@ export async function readResource(
 
   if (isDeliveredUri(uri)) {
     const parsed = parseDeliveredUri(uri)!;
-    const holder = workspace.projects().find(({ project }) =>
+    const projects = workspace.projects();
+    await Promise.all(
+      projects.map(({ project }) =>
+        project.getCompiled().catch(() => undefined)
+      ),
+    );
+    const holder = projects.find(({ project }) =>
       deliversDocument(project, parsed.profileId, parsed.path)
     );
     const text = await holder?.project.readDeliveredDocument(

@@ -82,6 +82,7 @@ export interface AttributeDetail {
   readonly cardinality: string;
   readonly required: boolean;
   readonly enumValues?: readonly string[];
+  readonly defaultValues?: readonly string[];
   readonly inverse?: { name: string; category: string };
   readonly declaredBy: readonly string[];
 }
@@ -466,6 +467,7 @@ function describeAttribute(
     cardinality: formatCardinality(decl.cardinality),
     required: decl.required,
     enumValues: decl.values,
+    defaultValues: decl.default,
     inverse: decl.inverse,
     declaredBy,
   };

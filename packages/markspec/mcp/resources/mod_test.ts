@@ -18,8 +18,13 @@ import type {
 import { makeDisplayId } from "../../core/mod.ts";
 import type { Project } from "../project.ts";
 import { deliveredUri } from "../uri.ts";
+import { createWorkspace } from "../workspace.ts";
 import { listResourceDescriptors, readResource } from "./mod.ts";
-import { workspaceOf } from "../tools/testing.ts";
+import {
+  editableProfileEnv,
+  stubWorkspace,
+  workspaceOf,
+} from "../tools/testing.ts";
 
 function mkProject(
   entries: Entry[],
@@ -86,6 +91,40 @@ Deno.test("readResource: routes profile URI", async () => {
   assertStringIncludes(r.text, "# MarkSpec Profile");
 });
 
+for (
+  const uri of ["markspec://profile", "markspec://profile/attribute/Revision"]
+) {
+  Deno.test(`readResource: ${uri} sees a manifest edit without refresh`, async () => {
+    const { env, editDefault } = editableProfileEnv();
+    const workspace = await createWorkspace(env);
+    const read = () => readResource(uri, workspace);
+    assertStringIncludes((await read()).text, "Defaults to revision 1.");
+
+    editDefault("2");
+
+    assertStringIncludes((await read()).text, "Defaults to revision 2.");
+    const { project } = workspace.projects()[0];
+    assertEquals(project.profile?.attributes.get("Revision")?.value.default, [
+      "2",
+    ]);
+  });
+
+  Deno.test(`readResource: ${uri} uses the new profile when compilation rejects`, async () => {
+    const { env, editDefault, failWalk } = editableProfileEnv();
+    const workspace = await createWorkspace(env);
+    await workspace.projects()[0].project.getCompiled();
+    editDefault("2");
+    failWalk();
+
+    assertStringIncludes(
+      (await readResource(uri, workspace)).text,
+      uri === "markspec://profile"
+        ? "Defaults to revision 2."
+        : "- **Default**: 2\n",
+    );
+  });
+}
+
 Deno.test("readResource: routes entries URI", async () => {
   const project = mkProject([E1]);
   const r = await readResource("markspec://entries", workspaceOf(project));
@@ -139,6 +178,52 @@ const DOC2: DeliveredDocument = {
   absPath: "/profiles/platform-arch/reference/guide.md",
   corpus: false,
 };
+
+Deno.test("listResourceDescriptors: keeps each project's profile with its compiled entries", async () => {
+  const { env } = editableProfileEnv();
+  const profileWorkspace = await createWorkspace(env);
+  const profile = profileWorkspace.projects()[0].project.profileChain;
+  let profileChain = profile;
+  let delivers = [DOC1];
+  const first = {
+    ...mkProject([E1]),
+    get profileChain() {
+      return profileChain;
+    },
+    get delivers() {
+      return delivers;
+    },
+  };
+  const second = mkProject([]);
+  const finishSecond = Promise.withResolvers<CompileResult>();
+  const workspace = stubWorkspace([
+    { label: "a", project: first },
+    {
+      label: "b",
+      project: { ...second, getCompiled: () => finishSecond.promise },
+    },
+  ]);
+
+  const listing = listResourceDescriptors(workspace);
+  // The first project's compile resolves while the second remains pending.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  profileChain = null;
+  delivers = [DOC2];
+  finishSecond.resolve(await second.getCompiled());
+
+  const resources = await listing;
+  assertEquals(
+    resources.some(({ uri }) =>
+      uri === "markspec://profile/attribute/Revision"
+    ),
+    true,
+  );
+  assertEquals(
+    resources.filter(({ uri }) => uri.startsWith("markspec://delivered/"))
+      .map(({ uri }) => uri),
+    [deliveredUri(DOC1.profileId, DOC1.path)],
+  );
+});
 
 Deno.test("listResourceDescriptors: includes delivered docs with manifest description", async () => {
   const project = mkProject([E1], [DOC1, DOC2]);

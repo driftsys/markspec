@@ -10,7 +10,12 @@
  * shared with `markspec book build`.
  */
 
-import type { CompileResult, EffectiveProfile, Entry } from "../core/mod.ts";
+import type {
+  CompileResult,
+  EffectiveProfile,
+  Entry,
+  ProfileChain,
+} from "../core/mod.ts";
 import {
   effectiveAttributeRows,
   formatEntryOrigin,
@@ -90,14 +95,14 @@ export function projectEntriesOf(
 export function buildDocumentView(
   apiVersion: number,
   compiled: CompileResult,
-  profile: EffectiveProfile | undefined,
+  profileChain: ProfileChain | null | undefined,
   path: string,
   entries: readonly Entry[],
   text: string,
 ): DocumentView {
   const { html } = renderChapterHtml(text, {
     file: path,
-    profile,
+    profile: profileChain?.effective,
     effectiveEntry: effectiveEntryLookup(entries),
     knownDisplayIds: knownDisplayIds(compiled),
   });
@@ -117,12 +122,10 @@ export function buildDocumentView(
  * builds from the same arguments: a quoted SHA-256 hex digest of the inputs
  * that can change the view.
  *
- * The render reads the document text, the profile, the effective attribute
- * rows of the compiled document entries, and the set of known display IDs.
+ * The render reads the document text, the compiled entry types and effective
+ * attribute rows, the set of known display IDs, and the current profile.
  * The tag includes each row's key, value, and inherited source, if present.
- * Titles of entries in other files do not affect the tag. The profile is loaded
- * once per server session, so a profile edit does not change the tag until
- * the product is opened again.
+ * The profile field is a digest of the loaded chain or empty without a profile.
  * The whole known-ID set is hashed, not only the IDs found in the raw text:
  * the renderer links an ID after Markdown unescaping (`STK\_0001` renders as
  * `STK_0001`), so a text search would miss some links. Adding or removing any
@@ -131,6 +134,7 @@ export function buildDocumentView(
 export async function documentEtag(
   apiVersion: number,
   compiled: CompileResult,
+  profileChain: ProfileChain | null | undefined,
   path: string,
   entries: readonly Entry[],
   text: string,
@@ -142,13 +146,21 @@ export async function documentEtag(
     path,
     entries.map((e) => e.displayId).join("\n"),
     JSON.stringify(
-      entries.map((entry) =>
+      entries.map((entry) => [
+        entry.type,
         effectiveAttributeRows(entry).map((
           { key, value, inherited },
-        ) => [key, value, inherited?.kind, inherited?.file, inherited?.profile])
-      ),
+        ) => [
+          key,
+          value,
+          inherited?.kind,
+          inherited?.file,
+          inherited?.profile,
+        ]),
+      ]),
     ),
     await knownIdsDigest(compiled),
+    profileChain ? await profileDigest(profileChain) : "",
     text,
   ].map((field) => `${field.length}:${field}`).join("");
   return await quotedDigest(input);
@@ -172,6 +184,28 @@ function knownIdsDigest(compiled: CompileResult): Promise<string> {
   if (digest === undefined) {
     digest = sha256String([...knownDisplayIds(compiled)].sort().join("\n"));
     knownIdsDigests.set(compiled, digest);
+  }
+  return digest;
+}
+
+/** Digest of the ordered profile tiers, computed once per loaded chain. */
+const profileDigests = new WeakMap<ProfileChain, Promise<string>>();
+
+function profileDigest(chain: ProfileChain): Promise<string> {
+  let digest = profileDigests.get(chain);
+  if (digest === undefined) {
+    const tiers = chain.tiers.map(({ id, version, manifest }) => [
+      id,
+      version,
+      manifest,
+    ]);
+    // The parsed manifest keeps types and colors in maps. Serialize their
+    // entries in declaration order, which the profile merge preserves.
+    digest = sha256String(JSON.stringify(
+      tiers,
+      (_key, value: unknown) => value instanceof Map ? [...value] : value,
+    ));
+    profileDigests.set(chain, digest);
   }
   return digest;
 }

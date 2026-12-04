@@ -3,9 +3,8 @@
  *
  * Project context for the MCP server. Discovers the project root from a
  * starting CWD, loads the active profile, caches a `CompileResult`, and
- * refreshes the cache when a tracked file changes (mtime check), when
- * `markspec.lock`, `project.yaml` or `.markspec.yaml` changes (mtime check),
- * or when a caller invokes `forceRefresh()`.
+ * refreshes the cache when a tracked file, project config, lockfile, or
+ * profile input changes, or when a caller invokes `forceRefresh()`.
  *
  * All I/O is injected via {@linkcode ProjectEnv} so this module is testable
  * without filesystem access.
@@ -16,6 +15,7 @@ import {
   type CaptionConventions,
   compile,
   type CompileResult,
+  ConfigError,
   createProjectRootResolver,
   type DefaultAttributeSources,
   type DeliveredDocument,
@@ -170,6 +170,8 @@ export interface ProjectEnv {
   rootOverrides(): string[];
   /** Read a file's text content, or undefined if missing. */
   readFile: ReadFile;
+  /** Read a config or profile input, propagating errors other than absence. */
+  readConfigFile?: ReadFile;
   /** List a directory's direct children (e.g. `Deno.readDir`). Used by
    * project-root discovery below the start folder. */
   readDir(path: string): AsyncIterable<DiscoveryDirEntry>;
@@ -182,8 +184,8 @@ export interface ProjectEnv {
   realPath(path: string): Promise<string>;
   /** Return the file's last-modified time in milliseconds since epoch. */
   stat(path: string): Promise<{ mtime: number }>;
-  /** Async-iterate every file path under `root` (recursive). */
-  walk(root: string): AsyncIterable<string>;
+  /** Iterate file paths under `root`, reloading discovery config when asked. */
+  walk(root: string, refreshScope?: boolean): AsyncIterable<string>;
 }
 
 /** Per-tracked-file mtime + content-hash snapshot. */
@@ -255,7 +257,7 @@ export interface Project {
    * `false`. Starts with the load-bearing ADR-023 phrase.
    */
   readonly softGateMessage: string;
-  /** Loaded project config, or undefined when no `project.yaml` was found. */
+  /** Current project config, or undefined when no valid config was loaded. */
   readonly config: ProjectConfig | undefined;
   /** Active profile chain, or null when no profile is configured. */
   readonly profileChain: ProfileChain | null;
@@ -265,7 +267,7 @@ export interface Project {
   readonly delivers: readonly DeliveredDocument[];
   /** Return the current compiled graph, recompiling when stale. */
   getCompiled(): Promise<CompileResult>;
-  /** Force a recompile and return the fresh result. */
+  /** Reload project config and the profile chain, then compile. */
   forceRefresh(): Promise<CompileResult>;
   /**
    * The entry count of the last successful compile, or `undefined` when the
@@ -321,11 +323,16 @@ export function defaultEnv(flagRoots: readonly string[] = []): ProjectEnv {
         envGet("MARKSPEC_PROJECT_ROOT"),
         envGet("CLAUDE_PROJECT_DIR"),
       ),
-    readFile: async (path: string) => {
+    readFile: readDiskFile,
+    readConfigFile: async (path: string) => {
       try {
         return await Deno.readTextFile(path);
-      } catch {
-        return undefined;
+      } catch (error) {
+        if (
+          error instanceof Deno.errors.NotFound ||
+          error instanceof Deno.errors.NotADirectory
+        ) return undefined;
+        throw error;
       }
     },
     readDir: (path: string) => Deno.readDir(path),
@@ -335,7 +342,7 @@ export function defaultEnv(flagRoots: readonly string[] = []): ProjectEnv {
       const stat = await Deno.stat(path);
       return { mtime: stat.mtime?.getTime() ?? 0 };
     },
-    walk: (root: string) => walkFs(root, scopes),
+    walk: (root, refreshScope) => walkFs(root, scopes, refreshScope),
   };
 }
 
@@ -355,7 +362,8 @@ const WALK_SCOPE_FILES = [".markspec.yaml", "project.yaml", ".gitignore"];
  * when the modification time, creation or deletion of a `.markspec.yaml`,
  * `project.yaml` or `.gitignore` in the root or in one of its ancestor folders
  * changes. Checking these needs only `stat` calls: no file is read or parsed,
- * and no project resolver is built, on a walk with an unchanged scope.
+ * and no project resolver is built, on a walk with an unchanged scope unless
+ * the caller requests a reload.
  *
  * @param statMtime Modification time of a file, or `undefined` when it does
  *   not exist.
@@ -364,9 +372,9 @@ const WALK_SCOPE_FILES = [".markspec.yaml", "project.yaml", ".gitignore"];
 export function createWalkScopeCache(
   statMtime: (path: string) => Promise<number | undefined>,
   load: (root: string) => Promise<WalkScope>,
-): (root: string) => Promise<WalkScope> {
+): (root: string, refresh?: boolean) => Promise<WalkScope> {
   const cache = new Map<string, { key: string; scope: WalkScope }>();
-  return async (root) => {
+  return async (root, refresh = false) => {
     const parts: string[] = [];
     for (let dir = root;; dir = dirname(dir)) {
       for (const name of WALK_SCOPE_FILES) {
@@ -376,7 +384,7 @@ export function createWalkScopeCache(
     }
     const key = parts.join(",");
     const hit = cache.get(root);
-    if (hit && hit.key === key) return hit.scope;
+    if (!refresh && hit && hit.key === key) return hit.scope;
     const scope = await load(root);
     cache.set(root, { key, scope });
     return scope;
@@ -439,9 +447,10 @@ function diskIO() {
  */
 async function* walkFs(
   root: string,
-  scopes: (root: string) => Promise<WalkScope>,
+  scopes: ReturnType<typeof createWalkScopeCache>,
+  refreshScope: boolean | undefined,
 ): AsyncGenerator<string> {
-  const { exclude, inheritGitignoreFrom } = await scopes(root);
+  const { exclude, inheritGitignoreFrom } = await scopes(root, refreshScope);
   yield* discoverFiles(root, diskIO(), {
     extensions: TRACKED_EXTENSIONS,
     exclude,
@@ -526,10 +535,70 @@ export async function openProject(
   );
 }
 
-/** Config and profile chain loaded for a project root. */
+/** Profile chain and modification times of the files it depends on. */
+interface ProjectProfile {
+  readonly chain: ProfileChain | null;
+  readonly paths: readonly string[];
+  readonly mtimeKey: string;
+}
+
+/** Modification time as a key part, or `-` when stat fails. */
+async function mtimePart(env: ProjectEnv, path: string): Promise<string> {
+  try {
+    return String((await env.stat(path)).mtime);
+  } catch {
+    return "-";
+  }
+}
+
+/** Load the profile and record its input files, including failed manifests. */
+async function loadProjectProfile(
+  env: ProjectEnv,
+  root: string,
+): Promise<ProjectProfile> {
+  const mtimes = new Map<string, string>();
+  const readFile = env.readConfigFile ?? env.readFile;
+  const { chain, diagnostics } = await loadProfileForCommand(
+    root,
+    async (path) => {
+      // Sample before reading so an edit during the load is detected later.
+      mtimes.set(path, await mtimePart(env, path));
+      return await readFile(path);
+    },
+  );
+  const paths = [
+    ...new Set([
+      join(root, MARKSPEC_YAML_FILENAME),
+      // A failed chain can omit tiers it already read and report a
+      // diagnostic without a file path.
+      ...mtimes.keys(),
+      ...(chain?.tiers.map((tier) => tier.sourcePath) ?? []),
+      ...diagnostics.flatMap(({ location }) => location ? [location.file] : []),
+    ].filter(isAbsolute)),
+  ];
+  const parts = await Promise.all(
+    paths.map((path) => mtimes.get(path) ?? mtimePart(env, path)),
+  );
+  return { chain, paths, mtimeKey: parts.join("|") };
+}
+
+/** Read project config, treating an invalid config as absent. */
+async function loadProjectConfig(
+  env: ProjectEnv,
+  root: string,
+): Promise<ProjectConfig | undefined> {
+  try {
+    return (await loadConfig(root, env.readConfigFile ?? env.readFile))?.config;
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    return undefined;
+  }
+}
+
+/** Config and profile loaded when a project opens. */
 interface ProjectSetup {
   readonly config: ProjectConfig | undefined;
-  readonly profileChain: ProfileChain | null;
+  readonly profile: ProjectProfile | undefined;
 }
 
 /** Load config and profile for `projectRoot`; errors surface on first compile. */
@@ -538,20 +607,18 @@ async function loadProjectSetup(
   projectRoot: string | undefined,
 ): Promise<ProjectSetup> {
   let config: ProjectConfig | undefined;
-  let profileChain: ProfileChain | null = null;
+  let profile: ProjectProfile | undefined;
 
   if (projectRoot) {
     try {
-      const loaded = await loadConfig(projectRoot, env.readFile);
-      config = loaded?.config;
+      config = await loadProjectConfig(env, projectRoot);
     } catch { /* config errors surface on first compile */ }
 
     try {
-      const result = await loadProfileForCommand(projectRoot, env.readFile);
-      profileChain = result.chain;
+      profile = await loadProjectProfile(env, projectRoot);
     } catch { /* profile errors surface on first compile */ }
   }
-  return { config, profileChain };
+  return { config, profile };
 }
 
 /**
@@ -565,12 +632,16 @@ function buildProject(
   markspecDetected: boolean,
   softGateMessage: string,
   ownsFile: ((path: string) => boolean) | undefined,
-  { config, profileChain }: ProjectSetup,
+  setup: ProjectSetup,
   eager = true,
 ): Project {
+  let { config, profile } = setup;
+  let profileReloadPending = false;
   // Cache state.
   let inFlight: Promise<CompileResult> | null = null;
   let cached: CompileResult | null = null;
+  // A successful profile load can be newer than the last successful compile.
+  let compiledProfile = profile;
   let tracked: TrackedFile[] = [];
   // markspec.lock's mtime as of the last compile (federated upstream, slice
   // 4). `undefined` means "no lockfile at last compile". Tracked separately
@@ -578,17 +649,15 @@ function buildProject(
   // TRACKED_EXTENSIONS — the loop in `isStale()` would never notice it
   // appear, change, or disappear otherwise.
   let lockfileMtime: number | undefined;
-  // mtimes of `project.yaml` and `.markspec.yaml` as of the last compile.
-  // They feed the validator (declared upstream ids, caption conventions) but
-  // are not tracked project files, so `isStale()` compares them separately.
-  let validatorInputsMtime: string | undefined;
+  // `project.yaml` supplies declared upstream IDs to the validator.
+  let projectConfigMtime: string | undefined;
   const handlers = new Set<InvalidationHandler>();
 
   /** Discover all tracked file paths under `projectRoot`. */
-  async function discoverTracked(): Promise<string[]> {
+  async function discoverTracked(refreshScope: boolean): Promise<string[]> {
     if (!projectRoot) return [];
     const out: string[] = [];
-    for await (const path of env.walk(projectRoot)) {
+    for await (const path of env.walk(projectRoot, refreshScope)) {
       if (ownsFile && !ownsFile(path)) continue;
       const dot = path.lastIndexOf(".");
       if (dot < 0) continue;
@@ -641,19 +710,14 @@ function buildProject(
     }
   }
 
-  /** A string of the mtimes of `project.yaml` and `.markspec.yaml`; a missing
-   * file reads as `-`. */
-  async function configMtimeKey(): Promise<string> {
-    if (!projectRoot) return "";
-    const parts: string[] = [];
-    for (const name of ["project.yaml", ".markspec.yaml"]) {
-      try {
-        parts.push(String((await env.stat(join(projectRoot, name))).mtime));
-      } catch {
-        parts.push("-");
-      }
-    }
-    return parts.join("|");
+  /** Check whether the next compile must reload the profile. */
+  async function profileNeedsReload(): Promise<boolean> {
+    const current = profile;
+    if (profileReloadPending || !current) return true;
+    const parts = await Promise.all(
+      current.paths.map((path) => mtimePart(env, path)),
+    );
+    return parts.join("|") !== current.mtimeKey;
   }
 
   /** Read caption conventions and attribute defaults from `.markspec.yaml`
@@ -662,20 +726,18 @@ function buildProject(
     captionConventions: CaptionConventions;
     projectDefaults?: DefaultAttributeSources["project"];
     declaredUpstreamIds: string[];
-    mtimeKey: string;
+    config?: ProjectConfig;
+    configMtime?: string;
   }> {
-    const mtimeKey = await configMtimeKey();
     if (!projectRoot) {
-      return { captionConventions: {}, declaredUpstreamIds: [], mtimeKey };
+      return { captionConventions: {}, declaredUpstreamIds: [] };
     }
+    const configMtime = await mtimePart(env, join(projectRoot, "project.yaml"));
     const { config: toolConfig } = await loadToolConfig(
       projectRoot,
-      env.readFile,
+      env.readConfigFile ?? env.readFile,
     );
-    let loaded: ProjectConfig | undefined;
-    try {
-      loaded = (await loadConfig(projectRoot, env.readFile))?.config;
-    } catch { /* a malformed project.yaml declares no upstreams */ }
+    const loaded = await loadProjectConfig(env, projectRoot);
     const declaredUpstreamIds = [
       ...(loaded?.dependencies ?? []),
       ...(loaded?.references ?? []),
@@ -689,14 +751,33 @@ function buildProject(
         values: toolConfig.defaultAttributes,
       },
       declaredUpstreamIds,
-      mtimeKey,
+      config: loaded,
+      configMtime,
     };
   }
 
   /** Run compile() over current tracked set; update cache. */
-  async function runCompile(): Promise<CompileResult> {
+  async function runCompile(
+    forceProfileReload: boolean,
+  ): Promise<CompileResult> {
     try {
-      const paths = await discoverTracked();
+      let nextProfile = profile;
+      const reloadProfile = projectRoot !== undefined &&
+        (forceProfileReload || await profileNeedsReload());
+      if (reloadProfile) {
+        // Keep the reload pending until the config and profile are loaded, including
+        // when a forced reload fails with unchanged modification times.
+        profileReloadPending = true;
+        nextProfile = await loadProjectProfile(env, projectRoot);
+      }
+      const inputs = await readValidatorInputs();
+      config = inputs.config;
+      profile = nextProfile;
+      profileReloadPending = false;
+      const profileChain = profile?.chain;
+      // Refresh the walk scope for this profile, including when a previous
+      // attempt failed after loading it.
+      const paths = await discoverTracked(profile !== compiledProfile);
       const corpus = profileChain
         ? await loadDeliveredCorpus(
           profileChain.effective.delivers,
@@ -705,9 +786,6 @@ function buildProject(
         )
         : { entries: [], diagnostics: [] };
       const upstream = await loadLockedUpstreams();
-      // Validator inputs, read again on each compile so an edit of
-      // `project.yaml` or `.markspec.yaml` is picked up (see `isStale`).
-      const inputs = await readValidatorInputs();
       const { captionConventions, declaredUpstreamIds, projectDefaults } =
         inputs;
       const result = await compile(paths, {
@@ -761,7 +839,8 @@ function buildProject(
       // or a later `isStale()` would see the new mtime as already
       // "seen" and silently serve the stale pre-failure `cached` result.
       lockfileMtime = upstream.mtime;
-      validatorInputsMtime = inputs.mtimeKey;
+      projectConfigMtime = inputs.configMtime;
+      compiledProfile = profile;
       tracked = snapshot;
       cached = merged;
       // Fire handlers AFTER cache is committed but isolate handler errors so
@@ -797,14 +876,15 @@ function buildProject(
    * This is the single gate through which all recompiles must pass — it
    * prevents two concurrent callers from kicking off duplicate compiles.
    */
-  function ensureCompile(): Promise<CompileResult> {
-    if (!inFlight) inFlight = runCompile();
+  function ensureCompile(forceProfileReload = false): Promise<CompileResult> {
+    if (!inFlight) inFlight = runCompile(forceProfileReload);
     return inFlight;
   }
 
-  /** Detect any change in the tracked file set since the last compile. */
+  /** Check whether the cached graph needs recompiling. */
   async function isStale(): Promise<boolean> {
     if (!projectRoot) return false;
+    if (profile !== compiledProfile) return true;
     // 0) markspec.lock mtime change (federated upstream, slice 4) — a
     // re-lock must invalidate the cache even though `markspec.lock` isn't a
     // TRACKED_EXTENSIONS project file, so the loops below never notice it.
@@ -816,9 +896,11 @@ function buildProject(
       currentLockMtime = undefined;
     }
     if (currentLockMtime !== lockfileMtime) return true;
-    // 0b) project.yaml / .markspec.yaml edit (declared upstreams, caption
-    // conventions) — same reason as the lockfile above.
-    if ((await configMtimeKey()) !== validatorInputsMtime) return true;
+    if (await profileNeedsReload()) return true;
+    if (
+      await mtimePart(env, join(projectRoot, "project.yaml")) !==
+        projectConfigMtime
+    ) return true;
     // 1) Any tracked file that is stale (mtime fast path → SHA256 truth gate)?
     for (const t of tracked) {
       // A tracked file now owned by another project (one found below this
@@ -864,15 +946,23 @@ function buildProject(
     projectRoot,
     markspecDetected,
     softGateMessage,
-    config,
-    profileChain,
-    profile: profileChain?.effective,
-    delivers: profileChain?.effective.delivers ?? [],
+    get config() {
+      return config;
+    },
+    get profileChain() {
+      return profile?.chain ?? null;
+    },
+    get profile() {
+      return profile?.chain?.effective;
+    },
+    get delivers() {
+      return profile?.chain?.effective.delivers ?? [];
+    },
     async readDeliveredDocument(
       profileId: string,
       relPath: string,
     ): Promise<string | undefined> {
-      const doc = (profileChain?.effective.delivers ?? []).find(
+      const doc = profile?.chain?.effective.delivers.find(
         (d) => d.profileId === profileId && d.path === relPath,
       );
       if (!doc) return undefined;
@@ -909,16 +999,14 @@ function buildProject(
             "Operations require project context.",
         );
       }
-      // Wait for any in-flight compile to settle so its finally-block can
-      // reset inFlight before we start a fresh one. Then clear the cache so
-      // ensureCompile unconditionally kicks off a new compile.
-      if (inFlight) {
+      // Wait for the compile slot so this request starts a forced reload.
+      // runCompile clears inFlight in finally before an awaiter resumes.
+      while (inFlight) {
         try {
           await inFlight;
-        } catch { /* ignore — errors surface on next getCompiled() */ }
+        } catch { /* This request starts a new attempt. */ }
       }
-      cached = null;
-      return await ensureCompile();
+      return await ensureCompile(true);
     },
     compiledEntryCount(): number | undefined {
       return cached?.entries.size;

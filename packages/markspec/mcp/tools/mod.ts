@@ -274,10 +274,12 @@ const HANDLERS: Record<string, ToolHandler> = {
     return perProject(
       workspace,
       projectArgOf(args),
-      ({ project }) => {
+      async ({ project }) => {
+        // Use the available profile even if compilation fails.
+        await project.getCompiled().catch(() => undefined);
         const intro = buildProfileView(project.profileChain);
         const text = dispatchProfileDescribe(intro, args);
-        return Promise.resolve(text === noMatch ? undefined : text);
+        return text === noMatch ? undefined : text;
       },
       noMatch,
     );
