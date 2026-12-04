@@ -34,7 +34,7 @@ export interface CachedTree {
 }
 
 /** The desk API version this client was generated against. */
-export const EXPECTED_API_VERSION = 3;
+export const EXPECTED_API_VERSION = 4;
 
 /** Failure of a desk API call. `status` is 0 for a network failure. */
 export class DeskError extends Error {

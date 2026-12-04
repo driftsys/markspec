@@ -78,10 +78,13 @@ import { join } from "@std/path";
 import {
   type CompileResult,
   createEditorConfigResolver,
+  effectiveAttributeRows,
   type EffectiveProfile,
   type Entry,
   format,
   formatEntryOrigin,
+  formatInheritedSource,
+  type InheritedSource,
   isCorpusEntry,
   loadMarkdownFormatter,
   makeDisplayId,
@@ -108,7 +111,7 @@ export { toApiPath } from "./render.ts";
 export type { DocumentView, EntryHtmlView, SourceText } from "./render.ts";
 
 /** Version of the desk API contract. Bumped on a breaking change. */
-export const DESK_API_VERSION = 3;
+export const DESK_API_VERSION = 4;
 
 /**
  * Link kinds that become edges of the product graph: refinement (`Satisfies`,
@@ -180,7 +183,13 @@ export interface EntryView {
   readonly type?: string;
   readonly kind?: string;
   readonly body: string;
-  readonly attributes: readonly { key: string; value: string }[];
+  /** Authored attributes in source order, followed by inherited values. */
+  readonly attributes: readonly {
+    readonly key: string;
+    readonly value: string;
+    /** Default source and its display label. Absent for authored values. */
+    readonly inherited?: InheritedSource & { readonly label: string };
+  }[];
   /** Project-relative path and 1-based position of the entry. */
   readonly location: {
     readonly file: string;
@@ -423,10 +432,18 @@ export function buildEntryView(
     type: entry.type,
     kind: coreKindOf(entry.type, profile),
     body: entry.body,
-    attributes: entry.rawAttributes.map((a) => ({
-      key: a.key,
-      value: a.value,
-    })),
+    attributes: effectiveAttributeRows(entry).map(({ key, value, inherited }) =>
+      inherited
+        ? {
+          key,
+          value,
+          inherited: {
+            ...inherited,
+            label: formatInheritedSource(inherited, true),
+          },
+        }
+        : { key, value }
+    ),
     location: {
       file: toApiPath(projectRoot, file),
       line: entry.location.line,

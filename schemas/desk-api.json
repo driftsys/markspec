@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MarkDesk API",
-    "version": "3",
+    "version": "4",
     "description": "Loopback API served by `markspec desk --serve` for the MarkDesk app (ADR-035). The UI's typed client is generated from this document. Reads: product tree, entries, rendered documents, rendered entries, and project source text. Proposals: an assistant proposal for the body of one entry is previewed (no write) and applied; only an apply writes, and it changes only that entry's body. On start the server prints one JSON line to stdout, {\"url\", \"token\", \"apiVersion\", \"root\"}, where root is the absolute, symlink-resolved product root; every request except an allowed-origin CORS preflight carries that token as a bearer credential, and every request carries a loopback Host header. Browser clients must also send an allowed Origin: `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`, plus any `--allow-origin` values."
   },
   "servers": [
@@ -162,6 +162,7 @@
       "get": {
         "operationId": "getEntry",
         "summary": "One entry",
+        "description": "Returns the entry, its effective attributes, and its links. Each inherited attribute value carries its source and a display label.",
         "parameters": [
           {
             "name": "id",
@@ -258,7 +259,7 @@
       "get": {
         "operationId": "getDocument",
         "summary": "One rendered document",
-        "description": "Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the document text, the path, the entries of the file, and all display IDs in the graph. A title edit in another file keeps the tag; adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body, and the server does not render the document. Browser clients can read the ETag header: every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag`.",
+        "description": "Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the API version, the path, the document text, the display IDs of the file's entries, their effective attribute rows (authored and inherited values, with the source of each inherited value), and the set of all display IDs in the graph. A title edit in another file keeps the tag; adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body, and the server does not render the document. Browser clients can read the ETag header: every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag`.",
         "parameters": [
           {
             "name": "path",
@@ -910,7 +911,7 @@
         ],
         "properties": {
           "apiVersion": {
-            "const": 3
+            "const": 4
           },
           "project": {
             "type": "object",
@@ -1015,7 +1016,7 @@
         ],
         "properties": {
           "apiVersion": {
-            "const": 3
+            "const": 4
           },
           "displayId": {
             "type": "string"
@@ -1038,7 +1039,7 @@
           },
           "attributes": {
             "type": "array",
-            "description": "Authored trailer attributes in source order, followed by inherited values appended by default resolution.",
+            "description": "Authored trailer attributes in source order, followed by inherited values and any inherited Discipline.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -1052,6 +1053,37 @@
                 },
                 "value": {
                   "type": "string"
+                },
+                "inherited": {
+                  "type": "object",
+                  "description": "Default source. Omitted for authored values.",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "label"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "profile",
+                        "config",
+                        "front-matter"
+                      ]
+                    },
+                    "file": {
+                      "type": "string",
+                      "description": "Project-relative path to the default declaration, when available."
+                    },
+                    "profile": {
+                      "type": "string",
+                      "description": "ID of the profile tier that declared the default, when known."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Source label for display, including the file path for front matter when available."
+                    }
+                  }
                 }
               }
             }
@@ -1162,7 +1194,7 @@
         ],
         "properties": {
           "apiVersion": {
-            "const": 3
+            "const": 4
           },
           "path": {
             "type": "string"
@@ -1203,7 +1235,7 @@
         ],
         "properties": {
           "apiVersion": {
-            "const": 3
+            "const": 4
           },
           "displayId": {
             "type": "string"
@@ -1226,7 +1258,7 @@
         ],
         "properties": {
           "apiVersion": {
-            "const": 3
+            "const": 4
           },
           "path": {
             "type": "string"
@@ -1314,7 +1346,7 @@
         ],
         "properties": {
           "apiVersion": {
-            "const": 3
+            "const": 4
           },
           "changes": {
             "type": "array",
@@ -1334,7 +1366,7 @@
         ],
         "properties": {
           "apiVersion": {
-            "const": 3
+            "const": 4
           },
           "path": {
             "type": "string",

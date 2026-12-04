@@ -134,7 +134,7 @@ it("says so when a proposal changes only line breaks or spacing", async () => {
   mountApp({
     client: fakePromptClient({
       previewProposal: vi.fn(async () => ({
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         changes: [{
           displayId: "SYS_BRK_0001",
           kind: "body" as const,
@@ -284,7 +284,7 @@ it("Accept sends the raw reply text, not the preview body", async () => {
     },
     client: fakePromptClient({
       previewProposal: vi.fn(async () => ({
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         changes: [{
           displayId: "SYS_BRK_0001",
           kind: "body" as const,
@@ -325,11 +325,11 @@ it("accepts: applies with the submit ETag, then refreshes", async () => {
   const { client } = mountApp({
     client: fakePromptClient({
       document: vi.fn(async (path: string) => ({
-        view: { apiVersion: 3 as const, path, html: "", entries: [] },
+        view: { apiVersion: 4 as const, path, html: "", entries: [] },
         etag: documentReads++ === 0 ? '"e1"' : '"e2"',
       })),
       previewProposal: vi.fn(async () => ({
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         changes: [{
           displayId: "SYS_BRK_0001",
           kind: "body" as const,
@@ -406,7 +406,7 @@ it("cancels before the shell run starts: the run never starts", async () => {
       document: vi.fn(async (path: string) => {
         await read.promise;
         return {
-          view: { apiVersion: 3 as const, path, html: "", entries: [] },
+          view: { apiVersion: 4 as const, path, html: "", entries: [] },
           etag: '"e1"',
         };
       }),
@@ -430,7 +430,7 @@ it("cancels before the shell run starts: the run never starts", async () => {
 });
 
 it("reports a failed apply that ends after the selection changed", async () => {
-  const apply = deferred<{ apiVersion: 3; path: string; etag: string }>();
+  const apply = deferred<{ apiVersion: 4; path: string; etag: string }>();
   mountApp({
     client: fakePromptClient({ applyProposal: vi.fn(() => apply.promise) }),
   });
@@ -471,7 +471,7 @@ it("does not claim the write failed when the connection is lost during apply", a
 
 it("disables Accept while applying", async () => {
   const apply = deferred<
-    { apiVersion: 3; path: string; etag: string }
+    { apiVersion: 4; path: string; etag: string }
   >();
   const { client } = mountApp({
     client: fakePromptClient({ applyProposal: vi.fn(() => apply.promise) }),
@@ -487,7 +487,7 @@ it("disables Accept while applying", async () => {
   fireEvent.click(accept);
   expect(client.applyProposal).toHaveBeenCalledTimes(1);
   await act(async () => {
-    apply.resolve({ apiVersion: 3, path: "docs/system.md", etag: '"e2"' });
+    apply.resolve({ apiVersion: 4, path: "docs/system.md", etag: '"e2"' });
   });
   expect(client.applyProposal).toHaveBeenCalledTimes(1);
 });
@@ -704,7 +704,7 @@ it("never puts focus on Accept when focus left the panel during the run", async 
 });
 
 it("ignores a second Accept in the same tick", async () => {
-  const apply = deferred<{ apiVersion: 3; path: string; etag: string }>();
+  const apply = deferred<{ apiVersion: 4; path: string; etag: string }>();
   const { client } = mountApp({
     client: fakePromptClient({ applyProposal: vi.fn(() => apply.promise) }),
   });
@@ -716,7 +716,7 @@ it("ignores a second Accept in the same tick", async () => {
   });
   expect(client.applyProposal).toHaveBeenCalledTimes(1);
   await act(async () => {
-    apply.resolve({ apiVersion: 3, path: "docs/system.md", etag: '"e2"' });
+    apply.resolve({ apiVersion: 4, path: "docs/system.md", etag: '"e2"' });
   });
 });
 
@@ -782,7 +782,7 @@ it("links the disabled reason to the prompt box", async () => {
 });
 
 it("disables the column's Settings button while a write is applying", async () => {
-  const apply = deferred<{ apiVersion: 3; path: string; etag: string }>();
+  const apply = deferred<{ apiVersion: 4; path: string; etag: string }>();
   mountApp({
     client: fakePromptClient({ applyProposal: vi.fn(() => apply.promise) }),
   });
@@ -794,7 +794,7 @@ it("disables the column's Settings button while a write is applying", async () =
     expect((settings as HTMLButtonElement).disabled).toBe(true)
   );
   await act(async () => {
-    apply.resolve({ apiVersion: 3, path: "docs/system.md", etag: '"e2"' });
+    apply.resolve({ apiVersion: 4, path: "docs/system.md", etag: '"e2"' });
   });
   await waitFor(() =>
     expect((settings as HTMLButtonElement).disabled).toBe(false)

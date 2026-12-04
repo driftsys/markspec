@@ -28,7 +28,7 @@ function fakeBridge(
     openProduct: vi.fn(async (path: string): Promise<OpenedProduct> => ({
       url: "http://127.0.0.1:1",
       token: "t",
-      apiVersion: 3,
+      apiVersion: 4,
       root: path,
     })),
     listRecents: vi.fn(async () => recents),
@@ -45,7 +45,7 @@ function fakeClient(overrides: Partial<DeskClient> = {}): DeskClient {
   return {
     tree: vi.fn(async () => ({
       view: {
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         project: { name: "Brakes" },
         roots: [],
         nodes: [],
@@ -71,7 +71,7 @@ describe("refresh", () => {
     }]);
     const held = {
       view: {
-        apiVersion: 3 as const,
+        apiVersion: 4 as const,
         project: { name: "Brakes" },
         roots: [],
         nodes: [],
@@ -131,7 +131,7 @@ describe("open flow", () => {
     const client = fakeClient({
       tree: vi.fn(async () => ({
         view: {
-          apiVersion: 3 as const,
+          apiVersion: 4 as const,
           project: {},
           roots: [],
           nodes: [],
@@ -194,7 +194,7 @@ describe("open flow", () => {
   it("keeps the current product open when opening another fails", async () => {
     const openProduct = vi.fn(async (path: string): Promise<OpenedProduct> => {
       if (path === "/bad") throw { kind: "not-a-product", details: "nope" };
-      return { url: "u", token: "t", apiVersion: 3, root: path };
+      return { url: "u", token: "t", apiVersion: 4, root: path };
     });
     const bridge = fakeBridge(
       [{ root: "/p/brakes", name: null, exists: true }],
@@ -218,7 +218,7 @@ describe("open flow", () => {
       openProduct: vi.fn(async () => ({
         url: "u",
         token: "t",
-        apiVersion: 2,
+        apiVersion: 3,
         root: "/p",
       })),
     });
@@ -304,7 +304,7 @@ describe("open flow", () => {
     expect(await screen.findByText("Opening product…")).toBeTruthy();
     expect(screen.queryByText("MarkDesk")).toBeNull();
     expect(screen.queryByText("Open a product folder…")).toBeNull();
-    finish({ url: "u", token: "t", apiVersion: 3, root: "/p/brakes" });
+    finish({ url: "u", token: "t", apiVersion: 4, root: "/p/brakes" });
     expect(await screen.findByText("Brakes")).toBeTruthy();
   });
 
@@ -318,7 +318,7 @@ describe("open flow", () => {
     fireEvent.click(await screen.findByText("Open a product folder…"));
     expect(await screen.findByText("Opening product…")).toBeTruthy();
     expect(screen.queryByText("Open a product folder…")).toBeNull();
-    finish({ url: "u", token: "t", apiVersion: 3, root: "/x" });
+    finish({ url: "u", token: "t", apiVersion: 4, root: "/x" });
     await screen.findByText("x");
   });
 
@@ -326,7 +326,7 @@ describe("open flow", () => {
     let finish!: (p: OpenedProduct) => void;
     const openProduct = vi.fn(async (path: string): Promise<OpenedProduct> => {
       if (path === "/second") return new Promise((r) => (finish = r));
-      return { url: "u", token: "t", apiVersion: 3, root: path };
+      return { url: "u", token: "t", apiVersion: 4, root: path };
     });
     const bridge = fakeBridge(
       [
@@ -342,7 +342,7 @@ describe("open flow", () => {
     fireEvent.click(screen.getByText("Brakes"));
     expect((screen.getByText("Open folder…") as HTMLButtonElement).disabled)
       .toBe(true);
-    finish({ url: "u", token: "t", apiVersion: 3, root: "/second" });
+    finish({ url: "u", token: "t", apiVersion: 4, root: "/second" });
   });
 
   it("ignores a late network failure from a client of a previous open", async () => {
@@ -407,7 +407,7 @@ describe("open flow", () => {
       {
         openProduct: vi.fn(async (path: string) => {
           if (++calls > 1) throw { kind: "spawn-failed", details: "down" };
-          return { url: "u", token: "t", apiVersion: 3, root: path };
+          return { url: "u", token: "t", apiVersion: 4, root: path };
         }),
       },
     );
@@ -475,7 +475,7 @@ describe("open flow", () => {
       if (path === "/p/new") {
         throw { kind: "version-mismatch", details: "2" };
       }
-      return { url: path, token: "t", apiVersion: 3, root: path };
+      return { url: path, token: "t", apiVersion: 4, root: path };
     });
     const bridge = fakeBridge(
       [
@@ -527,7 +527,7 @@ describe("open flow", () => {
     const openProduct = vi.fn(async (path: string): Promise<OpenedProduct> => ({
       url: path,
       token: "t",
-      apiVersion: 3,
+      apiVersion: 4,
       root: path,
     }));
     const bridge = fakeBridge(
@@ -561,7 +561,7 @@ describe("open flow", () => {
       openProduct: vi.fn(async () => ({
         url: "u",
         token: "t",
-        apiVersion: 3,
+        apiVersion: 4,
         root: "/p/brakes",
       })),
       pickFolder: vi.fn(async () => "/p/brakes/docs"),
@@ -569,7 +569,7 @@ describe("open flow", () => {
     const client = fakeClient({
       tree: vi.fn(async () => ({
         view: {
-          apiVersion: 3 as const,
+          apiVersion: 4 as const,
           project: {},
           roots: [],
           nodes: [],

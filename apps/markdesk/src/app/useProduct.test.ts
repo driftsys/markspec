@@ -8,7 +8,7 @@ import {
 import { watchConnection } from "./useProduct";
 
 const cached: CachedDocument = {
-  view: { apiVersion: 3, path: "d.md", html: "<p>x</p>", entries: [] },
+  view: { apiVersion: 4, path: "d.md", html: "<p>x</p>", entries: [] },
   etag: '"e1"',
 };
 
@@ -28,7 +28,7 @@ function client(overrides: Partial<DeskClient>): DeskClient {
 describe("watchConnection", () => {
   it("passes the cached tree through to the client", async () => {
     const held = {
-      view: { apiVersion: 3, project: {}, roots: [], nodes: [], edges: [] },
+      view: { apiVersion: 4, project: {}, roots: [], nodes: [], edges: [] },
       etag: '"t1"',
     } as CachedTree;
     const tree = vi.fn(async (given?: CachedTree) => given!);
@@ -62,7 +62,7 @@ describe("watchConnection", () => {
 
   it("passes proposal calls through and reports a lost connection", async () => {
     const changes = [{ displayId: "A_1", kind: "body" as const, body: "x" }];
-    const preview = { apiVersion: 3 as const, changes: [] };
+    const preview = { apiVersion: 4 as const, changes: [] };
     const previewProposal = vi.fn(async () => preview);
     const applyProposal = vi.fn(async () => {
       throw new DeskError(0, "network", "down");

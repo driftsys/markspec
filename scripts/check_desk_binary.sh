@@ -3,7 +3,7 @@
 #
 # Starts `<binary> desk --serve --port 0 --root <root> --exit-on-stdin-eof`
 # with stdin connected to a pipe, requires a handshake line with
-# "apiVersion":3 on stdout within 30 s, then closes stdin and requires the
+# "apiVersion":4 on stdout within 30 s, then closes stdin and requires the
 # process to exit with code 0 within 10 s.
 #
 # Usage: scripts/check_desk_binary.sh [binary] [product-root]
@@ -30,7 +30,7 @@ pid=$!
 exec 3>"$work/stdin"
 
 waited=0
-until grep -q '"apiVersion":3' "$work/stdout" 2>/dev/null; do
+until grep -Eq '"apiVersion":4[,}]' "$work/stdout" 2>/dev/null; do
   if ! kill -0 "$pid" 2>/dev/null; then
     echo "error: markspec desk exited before its handshake" >&2
     cat "$work/stderr" >&2

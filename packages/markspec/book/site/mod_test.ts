@@ -1,7 +1,7 @@
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
 import { assertSnapshot } from "@std/testing/snapshot";
 import { spy } from "@std/testing/mock";
-import { parse } from "../../core/mod.ts";
+import { compile, type Entry, makeDisplayId, parse } from "../../core/mod.ts";
 import { renderChapterHtml, renderEntryHtml } from "./mod.ts";
 
 Deno.test("renderChapterHtml: rewrites a same-directory chapter link's .md extension to .html", () => {
@@ -121,6 +121,95 @@ Intro mentions SYS_BRK_0003 in prose.
 `;
 
 const KNOWN = new Set(["SYS_BRK_0003"]);
+
+Deno.test("renderChapterHtml: renders unique labels from every authored trailer in order", () => {
+  const { html } = renderChapterHtml(
+    ANCHOR_FIXTURE + "      Labels: ASIL-B, Safety, Braking\n",
+  );
+  assertStringIncludes(
+    html,
+    '<span class="pill-group"><span class="pill">ASIL-B</span>' +
+      '<span class="pill">Safety</span><span class="pill">Braking</span></span>',
+  );
+  assertEquals(html.includes("Labels: <code>"), false);
+});
+
+Deno.test("renderChapterHtml: uses effective label rows and keeps the first occurrence of each label", () => {
+  const options = {
+    file: "a.md",
+    effectiveEntry: (parsed: Entry): Entry => ({
+      ...parsed,
+      rawAttributes: [
+        ...parsed.rawAttributes,
+        { key: "Labels", value: "ASIL-B, Review" },
+      ],
+      inheritedAttributes: [{
+        key: "Labels",
+        values: ["ASIL-B, Review"],
+        source: { kind: "front-matter", file: 'a&"b.md' },
+      }],
+    }),
+  };
+  const { html } = renderChapterHtml(ANCHOR_FIXTURE, options);
+  assertStringIncludes(
+    html,
+    '<span class="pill">ASIL-B</span>' +
+      '<span class="pill inherited" title="inherited from a&amp;&quot;b.md">Review</span>',
+  );
+});
+
+Deno.test("renderEntryHtml: shows an inherited meta row with its escaped source and linked value", () => {
+  const [parsed] = parse(ANCHOR_FIXTURE);
+  const html = renderEntryHtml({
+    ...parsed,
+    rawAttributes: [
+      ...parsed.rawAttributes,
+      { key: "Allocated-to", value: "SWC-0001" },
+    ],
+    inheritedAttributes: [{
+      key: "Allocated-to",
+      values: ["SWC-0001"],
+      source: { kind: "profile", profile: "<base>" },
+    }],
+  }, { knownDisplayIds: new Set(["SWC-0001"]) });
+  assertStringIncludes(
+    html,
+    '<span class="inherited">Allocated-to: <code>' +
+      '<span class="cross-ref" data-display-id="SWC-0001">SWC-0001</span></code>' +
+      " (inherited from profile &lt;base&gt;)</span>",
+  );
+});
+
+Deno.test("renderEntryHtml: renders a separate inherited pill for each compiled label value", async () => {
+  const compiled = await compile(["a.md"], {
+    readFile: () => Promise.resolve(ANCHOR_FIXTURE),
+    defaults: {
+      project: {
+        file: ".markspec.yaml",
+        values: new Map([["Labels", ["Review", "Safety"]]]),
+      },
+    },
+  });
+  const entry = compiled.entries.get(makeDisplayId("SRS_BRK_0001"));
+  assertExists(entry);
+  assertStringIncludes(
+    renderEntryHtml(entry),
+    '<span class="pill">ASIL-B</span>' +
+      '<span class="pill inherited" title="inherited from .markspec.yaml">Review</span>' +
+      '<span class="pill inherited" title="inherited from .markspec.yaml">Safety</span>',
+  );
+});
+
+Deno.test("renderChapterHtml: uses parsed attributes when no effective entry is supplied", () => {
+  const { html } = renderChapterHtml(ANCHOR_FIXTURE);
+  assertStringIncludes(html, '<span class="pill">ASIL-B</span>');
+  assertStringIncludes(
+    html,
+    "<span>Satisfies: <code>SYS_BRK_0003</code></span>",
+  );
+  const options = { file: "a.md", effectiveEntry: () => undefined };
+  assertEquals(renderChapterHtml(ANCHOR_FIXTURE, options).html, html);
+});
 
 Deno.test("renderChapterHtml: entry block carries id and data-display-id", () => {
   const { html } = renderChapterHtml(ANCHOR_FIXTURE, { file: "a.md" });

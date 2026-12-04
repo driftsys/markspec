@@ -2,7 +2,7 @@
  * @module mcp/resources/entry
  *
  * Renders the `markspec://entry/{displayId}` resource. Output is Markdown:
- * title, metadata (type, shape, id, location), body, attributes table,
+ * title, metadata (type, shape, id, location), body, effective attributes,
  * outgoing links, incoming links.
  *
  * `titles` is a lookup from display ID to entry title, used to render
@@ -10,8 +10,10 @@
  */
 
 import {
+  effectiveAttributeRows,
   type Entry,
   formatEntryOrigin,
+  formatInheritedSource,
   isCorpusEntry,
   isUpstreamEntry,
   type Link,
@@ -54,13 +56,16 @@ export function renderEntry(
     lines.push(entry.body.trimEnd(), "");
   }
 
-  const nonIdAttrs = entry.rawAttributes.filter(
+  const nonIdAttrs = effectiveAttributeRows(entry).filter(
     (a) => a.key.toLowerCase() !== "id",
   );
   if (nonIdAttrs.length > 0) {
     lines.push("## Attributes", "");
-    for (const a of nonIdAttrs) {
-      lines.push(`- **${a.key}**: ${a.value}`);
+    for (const { key, value, inherited } of nonIdAttrs) {
+      const source = inherited
+        ? ` (inherited from ${formatInheritedSource(inherited, true)})`
+        : "";
+      lines.push(`- **${key}**: ${value}${source}`);
     }
     lines.push("");
   }

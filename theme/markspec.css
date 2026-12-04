@@ -139,8 +139,10 @@ h1, h2, h3, h4 { font-weight: 600; }
 .req-block .req-name { font-size: var(--size-body); font-weight: 500; }
 .req-block .req-body { margin-top: 4px; line-height: 1.65; }
 .req-block .req-meta { font-size: var(--size-small); font-style: italic; color: var(--ms-secondary); margin-top: 8px; }
+.req-block .req-meta .inherited { font-weight: 500; }
 .pill-group { display: inline-flex; gap: 4px; flex-wrap: wrap; flex-shrink: 0; }
 .pill { font-size: 10px; font-weight: 500; padding: 1px 7px; border-radius: 9px; background: var(--ms-bg-code); color: var(--ms-secondary); white-space: nowrap; }
+.pill.inherited { border-width: 1px; border-style: dashed; border-color: var(--ms-border); }
 .cross-ref { text-decoration: underline dashed; text-decoration-color: var(--ms-border); text-underline-offset: 2px; color: inherit; cursor: pointer; }
 
 /* ── Alerts ─────────────────────────────────────────────── */

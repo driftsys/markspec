@@ -20,6 +20,7 @@ import {
   buildProductTree,
   coreKindOf,
   createDeskHandler,
+  DESK_API_VERSION,
   type DeskSource,
   type EntryView,
   type ProductTree,
@@ -189,7 +190,7 @@ Deno.test("desk api: tree reads the product as nodes and edges", async () => {
   const tree = await res.json() as ProductTree;
   await assertMatchesSchema("ProductTree", tree);
 
-  assertEquals(tree.apiVersion, 3);
+  assertEquals(tree.apiVersion, 4);
   assertEquals(tree.project.name, "io.example.braking");
   // Nodes are sorted by display ID even though the fixture compiles in file
   // order.
@@ -267,6 +268,55 @@ Deno.test("desk api: entry is also addressable by its Id", async () => {
   );
   assertEquals(res.status, 200);
   assertEquals((await res.json()).displayId, "HAZ_BRK_0001");
+});
+
+Deno.test("desk api: entry attributes include inherited sources and Discipline", async () => {
+  const { h, state } = await editableHandler();
+  const path = join(FIXTURE_ROOT, "docs", "system.md");
+  const markdown = `---
+default-attributes:
+  Rationale: Review note
+---
+
+${state.text}`;
+  state.compiled = await compile([path], {
+    readFile: () => Promise.resolve(markdown),
+    profile: (await fixture).profile,
+    defaults: {
+      projectRoot: FIXTURE_ROOT,
+      project: {
+        file: join(FIXTURE_ROOT, ".markspec.yaml"),
+        values: new Map([["Discipline", "software"]]),
+      },
+    },
+  });
+  const res = await h(get("/api/v1/entries/SYS_BRK_0001"));
+  assertEquals(res.status, 200);
+  const entry = await res.json();
+  assertEquals(entry.attributes, [
+    { key: "Id", value: "01JBRK00000000000000000003" },
+    { key: "Satisfies", value: "STK_BRK_0001" },
+    {
+      key: "Rationale",
+      value: "Review note",
+      inherited: {
+        kind: "front-matter",
+        file: "docs/system.md",
+        label: "docs/system.md",
+      },
+    },
+    {
+      key: "Discipline",
+      value: "software",
+      inherited: {
+        kind: "config",
+        file: ".markspec.yaml",
+        label: ".markspec.yaml",
+      },
+    },
+  ]);
+  assertEquals(entry.apiVersion, 4);
+  await assertMatchesSchema("EntryView", entry);
 });
 
 Deno.test("desk api: unknown entry is 404 entry-not-found", async () => {
@@ -1044,6 +1094,139 @@ function withoutEntry(
 
 const SYSTEM_DOC = "/api/v1/documents?path=docs/system.md";
 
+async function compileSystemWithRationale(text: string, rationale: string) {
+  return await compile([join(FIXTURE_ROOT, "docs", "system.md")], {
+    readFile: () => Promise.resolve(text),
+    profile: (await fixture).profile,
+    defaults: {
+      projectRoot: FIXTURE_ROOT,
+      project: {
+        file: join(FIXTURE_ROOT, ".markspec.yaml"),
+        values: new Map([["Rationale", rationale]]),
+      },
+    },
+  });
+}
+
+Deno.test("desk api: documents renders a default and its source", async () => {
+  const { h, state } = await editableHandler();
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  const res = await h(get(SYSTEM_DOC));
+  assertEquals(res.status, 200);
+  assertStringIncludes(
+    (await res.json()).html,
+    '<span class="inherited">Rationale: <code>Review note</code>' +
+      " (inherited from .markspec.yaml)</span>",
+  );
+});
+
+Deno.test("desk api: documents matches effective rows by both line and display ID", async () => {
+  const { h, state } = await editableHandler();
+  state.text = `- [SYS_BRK_0001] First requirement
+
+      Id: 01JBRK00000000000000000003
+
+- [SYS_BRK_0002] Second requirement
+
+      Id: 01JBRK00000000000000000004
+`;
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  state.text = state.text.replace("SYS_BRK_0001", "SYS_BRK_0003") +
+    `
+- [SYS_BRK_0001] Moved requirement
+
+      Id: 01JBRK00000000000000000003
+`;
+
+  const res = await h(get(SYSTEM_DOC));
+  assertEquals(res.status, 200);
+  const { html } = await res.json();
+  assertStringIncludes(html, 'id="entry-SYS_BRK_0003"');
+  assertStringIncludes(html, 'id="entry-SYS_BRK_0001"');
+  assertEquals(html.match(/Rationale: <code>Review note<\/code>/g)?.length, 1);
+});
+
+Deno.test("desk api: documents revalidates when a default changes with the same file text", async () => {
+  const { h, state } = await editableHandler();
+  state.compiled = await compileSystemWithRationale(state.text, "Old note");
+  const first = await h(get(SYSTEM_DOC));
+  assertEquals(first.status, 200);
+  await first.body?.cancel();
+  const etag = first.headers.get("etag");
+  assertExists(etag);
+
+  state.compiled = await compileSystemWithRationale(state.text, "New note");
+  const second = await h(
+    get(SYSTEM_DOC, { headers: { "if-none-match": etag } }),
+  );
+  assertEquals(second.status, 200);
+  assertNotEquals(second.headers.get("etag"), etag);
+  assertStringIncludes(
+    (await second.json()).html,
+    "Rationale: <code>New note</code>",
+  );
+});
+
+Deno.test("desk api: documents revalidates when the compiled authored rows catch up to the file text", async () => {
+  const { h, state } = await editableHandler();
+  const oldText = state.text.replace(
+    "      Satisfies: STK_BRK_0001",
+    "      Satisfies: STK_BRK_0001\n      Rationale: Old note",
+  );
+  state.text = oldText.replace("Old note", "New note");
+  state.compiled = await compileSystemWithRationale(oldText, "Default note");
+  const first = await h(get(SYSTEM_DOC));
+  assertEquals(first.status, 200);
+  assertStringIncludes(
+    (await first.json()).html,
+    "Rationale: <code>Old note</code>",
+  );
+  const etag = first.headers.get("etag");
+  assertExists(etag);
+
+  state.compiled = await compileSystemWithRationale(state.text, "Default note");
+  const second = await h(
+    get(SYSTEM_DOC, { headers: { "if-none-match": etag } }),
+  );
+  assertEquals(second.status, 200);
+  assertNotEquals(second.headers.get("etag"), etag);
+  assertStringIncludes(
+    (await second.json()).html,
+    "Rationale: <code>New note</code>",
+  );
+});
+
+Deno.test("desk api: documents revalidates when only a default's source changes", async () => {
+  const { h, state } = await editableHandler();
+  const projectDefault = "# The project supplies the rationale.";
+  const oldText =
+    `---\ntitle: Braking\n${projectDefault}\n---\n\n${state.text}`;
+  state.text = oldText.replace(
+    projectDefault,
+    "default-attributes: { Rationale: Review note }",
+  );
+  state.compiled = await compileSystemWithRationale(oldText, "Review note");
+  const first = await h(get(SYSTEM_DOC));
+  assertEquals(first.status, 200);
+  assertStringIncludes(
+    (await first.json()).html,
+    "Rationale: <code>Review note</code> (inherited from .markspec.yaml)",
+  );
+  const etag = first.headers.get("etag");
+  assertExists(etag);
+
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  const second = await h(
+    get(SYSTEM_DOC, { headers: { "if-none-match": etag } }),
+  );
+  assertEquals(second.status, 200);
+  assertNotEquals(second.headers.get("etag"), etag);
+  assertStringIncludes(
+    (await second.json()).html,
+    "Rationale: <code>Review note</code> (inherited from docs/system.md)",
+  );
+});
+
 Deno.test("desk api: documents carries a strong ETag", async () => {
   const { h } = await editableHandler();
   const res = await h(get(SYSTEM_DOC));
@@ -1181,6 +1364,20 @@ Deno.test("desk api: entries html renders one entry", async () => {
   assertEquals(body.displayId, "SYS_BRK_0001");
   assertStringIncludes(body.html, 'data-display-id="SYS_BRK_0001"');
   assertEquals(body.origin, undefined);
+});
+
+Deno.test("desk api: entries html renders an inherited value and its source", async () => {
+  const { h, state } = await editableHandler();
+  state.compiled = await compileSystemWithRationale(state.text, "Review note");
+  const res = await h(get("/api/v1/entries/SYS_BRK_0001/html"));
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.apiVersion, DESK_API_VERSION);
+  assertStringIncludes(
+    body.html,
+    '<span class="inherited">Rationale: <code>Review note</code>' +
+      " (inherited from .markspec.yaml)</span>",
+  );
 });
 
 Deno.test("desk api: entries html resolves a percent-encoded id with a slash", async () => {
@@ -2448,7 +2645,12 @@ Deno.test("desk render: multi-value Satisfies links each known ID", async () => 
     "- [A_0001] One\n\n  One body.\n\n- [A_0002] Two\n\n  Two body.\n\n- [X_0001] Child\n\n      Satisfies: A_0001, A_0002\n",
   );
   const entry = compiled.entries.get(makeDisplayId("X_0001"))!;
-  const { html } = buildEntryHtmlView(3, compiled, undefined, entry);
+  const { html } = buildEntryHtmlView(
+    DESK_API_VERSION,
+    compiled,
+    undefined,
+    entry,
+  );
   for (const id of ["A_0001", "A_0002"]) {
     assertStringIncludes(
       html,

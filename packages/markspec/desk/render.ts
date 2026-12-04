@@ -11,8 +11,17 @@
  */
 
 import type { CompileResult, EffectiveProfile, Entry } from "../core/mod.ts";
-import { formatEntryOrigin, isCorpusEntry, sha256String } from "../core/mod.ts";
-import { renderChapterHtml, renderEntryHtml } from "../book/mod.ts";
+import {
+  effectiveAttributeRows,
+  formatEntryOrigin,
+  isCorpusEntry,
+  sha256String,
+} from "../core/mod.ts";
+import {
+  effectiveEntryLookup,
+  renderChapterHtml,
+  renderEntryHtml,
+} from "../book/mod.ts";
 
 /** `GET /api/v1/documents` response. */
 export interface DocumentView {
@@ -89,6 +98,7 @@ export function buildDocumentView(
   const { html } = renderChapterHtml(text, {
     file: path,
     profile,
+    effectiveEntry: effectiveEntryLookup(entries),
     knownDisplayIds: knownDisplayIds(compiled),
   });
   return {
@@ -107,10 +117,12 @@ export function buildDocumentView(
  * builds from the same arguments: a quoted SHA-256 hex digest of the inputs
  * that can change the view.
  *
- * The render reads the document text, the profile, and the set of known
- * display IDs. Titles of entries in other files are not inputs, so editing
- * them keeps the tag. The profile is loaded once per server session, so a
- * profile edit does not change the tag until the product is opened again.
+ * The render reads the document text, the profile, the effective attribute
+ * rows of the compiled document entries, and the set of known display IDs.
+ * The tag includes each row's key, value, and inherited source, if present.
+ * Titles of entries in other files do not affect the tag. The profile is loaded
+ * once per server session, so a profile edit does not change the tag until
+ * the product is opened again.
  * The whole known-ID set is hashed, not only the IDs found in the raw text:
  * the renderer links an ID after Markdown unescaping (`STK\_0001` renders as
  * `STK_0001`), so a text search would miss some links. Adding or removing any
@@ -129,6 +141,13 @@ export async function documentEtag(
     String(apiVersion),
     path,
     entries.map((e) => e.displayId).join("\n"),
+    JSON.stringify(
+      entries.map((entry) =>
+        effectiveAttributeRows(entry).map((
+          { key, value, inherited },
+        ) => [key, value, inherited?.kind, inherited?.file, inherited?.profile])
+      ),
+    ),
     await knownIdsDigest(compiled),
     text,
   ].map((field) => `${field.length}:${field}`).join("");

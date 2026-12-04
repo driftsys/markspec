@@ -689,7 +689,7 @@ mod tests {
         let opened = Handshake {
             url: "http://127.0.0.1:1".into(),
             token: "t".into(),
-            api_version: 3,
+            api_version: 4,
             root: "/p/brakes".into(),
         };
         let store = FakeRecentsStore::default();
@@ -714,7 +714,7 @@ mod tests {
         let opened = Handshake {
             url: "http://127.0.0.1:1".into(),
             token: "t".into(),
-            api_version: 3,
+            api_version: 4,
             root: "/p/brakes".into(),
         };
 
@@ -740,7 +740,7 @@ mod tests {
         let opened = Handshake {
             url: "http://127.0.0.1:1".into(),
             token: "t".into(),
-            api_version: 3,
+            api_version: 4,
             root: "/p/brakes".into(),
         };
 

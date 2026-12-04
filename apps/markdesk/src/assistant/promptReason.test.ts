@@ -3,7 +3,7 @@ import type { EntryView } from "../api/client";
 import { type PromptContext, promptDisabledReason } from "./promptReason";
 
 const ENTRY: EntryView = {
-  apiVersion: 3,
+  apiVersion: 4,
   displayId: "SAD_0001",
   title: "Brake pressure",
   body: "The brake controller shall apply full pressure within 200 ms.",

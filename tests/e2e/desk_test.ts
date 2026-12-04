@@ -59,7 +59,7 @@ Deno.test({
         apiVersion: number;
       };
       assertMatch(handshake.url, /^http:\/\/127\.0\.0\.1:\d+$/);
-      assertEquals(handshake.apiVersion, 3);
+      assertEquals(handshake.apiVersion, 4);
       const auth = { authorization: `Bearer ${handshake.token}` };
 
       const anonymous = await fetch(`${handshake.url}/api/v1/tree`);
@@ -348,7 +348,7 @@ Deno.test({
         headers: { authorization: `Bearer ${handshake.token}` },
       });
       assertEquals(res.status, 200);
-      assertEquals((await res.json()).apiVersion, 3);
+      assertEquals((await res.json()).apiVersion, 4);
     } finally {
       await reader.cancel().catch(() => {});
       try {

@@ -634,7 +634,8 @@ docs/
   `EntrySource` `feature-file`, type step 6a, `fmt` stamps `# Id:`, MSL-B069);
   amends ADR-015/016/037
 - `adr-039-default-attributes.md` — project, document, and profile defaults,
-  allocation applicability, discipline fallback, and provenance
+  allocation applicability, discipline fallback, and provenance; rendered views
+  (book, MarkDesk, MCP) show inherited values with their source (#1100)
 - `overview.md` — narrative architecture tour
 
 See [docs/architecture/overview.md](docs/architecture/overview.md) for a reading

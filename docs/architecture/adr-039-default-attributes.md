@@ -89,6 +89,50 @@ trailers before default resolution. Inherited `Allocated-to` links have no
 `[[edge]]` row for `fmt` to use in rename healing. After a target rename, edit
 the default at its source.
 
+## Rendered views (#1100)
+
+Amended by #1100. Rendered views show effective attributes: the authored values
+followed by the inherited values. An inherited value names its source with the
+same label as the traceability report (`formatInheritedSource(source, true)`).
+For a front-matter default, this label names the file. `markspec show` prints
+`front matter`.
+
+- **One core helper.** `effectiveAttributeRows(entry)` in `core/defaults`
+  returns `{ key, value, inherited? }` rows: the authored `rawAttributes` in
+  source order, then each inherited value, then an inherited `Discipline`, which
+  lives only in `inheritedAttributes`. The book site, the MarkDesk document and
+  entry views, and the MCP entry resource all use it; none recomputes the split.
+- **Tail order, no per-value flag.** Compiled entries append inherited values to
+  the end of `rawAttributes` in `inheritedAttributes` order, so the helper
+  identifies them by matching keys and values in that order. If the rows do not
+  match, the helper keeps all raw rows as authored and includes only inherited
+  `Discipline`. The core model and compiled output gain no flag.
+- **Effective entries for re-parsed views.** The book site and the MarkDesk
+  document view parse Markdown again. `RenderChapterOptions.effectiveEntry` maps
+  a parsed entry to the compiled entry of the same file, matched by
+  `location.line` and display ID. Without it, the parsed entry renders as
+  authored.
+- **HTML.** Pills come from every `Labels` row, split on commas, without
+  duplicates, so a second `Labels` trailer is no longer lost. An inherited pill
+  has the classes `pill inherited` and a `title` naming the source. An inherited
+  meta row has the class `inherited` and the text `(inherited from <source>)`.
+- **MarkDesk.** The document ETag also depends on the effective attribute rows
+  and inherited sources of the document's compiled entries. Entry attribute
+  items may carry `inherited: { kind, file?, profile?, label }`, and
+  `DESK_API_VERSION` is 4 (see [ADR-035](adr-035-markdesk.md)). The MCP entry
+  resource writes an inherited item as
+  `- **Key**: value (inherited from <source>)`.
+- **Not in scope.** `markspec doc build` (PDF) never compiles, so it shows
+  authored values only (#1122).
+
+Alternatives considered: showing authored values only, with inheritance in a
+tooltip or panel, was rejected because readers of a published book would not see
+values that `check`, `compile` and the report treat as the entry's own. A
+per-value `inherited` flag on `rawAttributes` was rejected because it changes
+the core model and compiled output for a rendering need. Re-running
+`applyDefaultAttributes` in the renderers was rejected because it duplicates the
+compile step and could disagree with the compiled graph.
+
 See [Default attributes](../spec/language/language.md#26-default-attributes) for
 syntax and diagnostics.
 

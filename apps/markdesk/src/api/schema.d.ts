@@ -35,7 +35,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** One entry */
+    /**
+     * One entry
+     * @description Returns the entry, its effective attributes, and its links. Each inherited attribute value carries its source and a display label.
+     */
     get: operations["getEntry"];
     put?: never;
     post?: never;
@@ -58,7 +61,7 @@ export interface paths {
     };
     /**
      * One rendered document
-     * @description Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the document text, the path, the entries of the file, and all display IDs in the graph. A title edit in another file keeps the tag; adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body, and the server does not render the document. Browser clients can read the ETag header: every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag`.
+     * @description Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the API version, the path, the document text, the display IDs of the file's entries, their effective attribute rows (authored and inherited values, with the source of each inherited value), and the set of all display IDs in the graph. A title edit in another file keeps the tag; adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body, and the server does not render the document. Browser clients can read the ETag header: every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag`.
      */
     get: operations["getDocument"];
     put?: never;
@@ -175,7 +178,7 @@ export interface components {
   schemas: {
     ProductTree: {
       /** @constant */
-      apiVersion: 3;
+      apiVersion: 4;
       project: {
         /** @description `project.yaml` name, when present. */
         name?: string;
@@ -210,7 +213,7 @@ export interface components {
     };
     EntryView: {
       /** @constant */
-      apiVersion: 3;
+      apiVersion: 4;
       displayId: string;
       /** @description The `Id:` value (ULID or URI), when stamped. */
       id?: string;
@@ -218,10 +221,21 @@ export interface components {
       type?: string;
       kind?: string;
       body: string;
-      /** @description Authored trailer attributes in source order, followed by inherited values appended by default resolution. */
+      /** @description Authored trailer attributes in source order, followed by inherited values and any inherited Discipline. */
       attributes: {
         key: string;
         value: string;
+        /** @description Default source. Omitted for authored values. */
+        inherited?: {
+          /** @enum {string} */
+          kind: "profile" | "config" | "front-matter";
+          /** @description Project-relative path to the default declaration, when available. */
+          file?: string;
+          /** @description ID of the profile tier that declared the default, when known. */
+          profile?: string;
+          /** @description Source label for display, including the file path for front matter when available. */
+          label: string;
+        };
       }[];
       location: {
         /** @description Path relative to the project root. */
@@ -249,7 +263,7 @@ export interface components {
     };
     DocumentView: {
       /** @constant */
-      apiVersion: 3;
+      apiVersion: 4;
       path: string;
       /** @description Rendered HTML fragment. Entry blocks carry `data-display-id`. The first block of each display ID carries `id="entry-<displayId>"`; later blocks with the same display ID carry no `id`. */
       html: string;
@@ -261,14 +275,14 @@ export interface components {
     };
     EntryHtmlView: {
       /** @constant */
-      apiVersion: 3;
+      apiVersion: 4;
       displayId: string;
       html: string;
       origin?: string;
     };
     SourceText: {
       /** @constant */
-      apiVersion: 3;
+      apiVersion: 4;
       path: string;
       text: string;
     };
@@ -299,12 +313,12 @@ export interface components {
     };
     ProposalPreview: {
       /** @constant */
-      apiVersion: 3;
+      apiVersion: 4;
       changes: components["schemas"]["PreviewedChange"][];
     };
     ProposalApplied: {
       /** @constant */
-      apiVersion: 3;
+      apiVersion: 4;
       /** @description Project-relative path of the written file, with `/` separators. */
       path: string;
       /** @description The new document ETag of the written file. */
