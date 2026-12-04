@@ -133,6 +133,49 @@ the core model and compiled output for a rendering need. Re-running
 `applyDefaultAttributes` in the renderers was rejected because it duplicates the
 compile step and could disagree with the compiled graph.
 
+## LSP profile diagnostics (#1101)
+
+The language server publishes the diagnostics that profile loading returns
+(`PROFILE-*`, including `PROFILE-DEFAULT-001`, and profile merge diagnostics),
+and the `.markspec.yaml` parse diagnostics, on the files they identify. Before
+this change an invalid profile dropped the effective profile and the editor
+showed nothing.
+
+- **One list.** A `ProjectContext` keeps one list of config diagnostics: those
+  of `loadProfileForCommand` and `loadToolConfig`, merged with
+  `mergeDiagnostics`, all severities. They are published, grouped by
+  `location.file`, after `load` and after every `reloadProfile`, including a
+  failed profile load. The context remembers the files it published on; a file
+  that no longer has a diagnostic gets an empty list. A diagnostic without a
+  location goes to the output channel.
+- **Entry diagnostics stay separate.** Config files are YAML, so the index does
+  not hold them and `publishAllDiagnostics` does not overwrite them. When a
+  config-diagnostic file is also indexed, both lists are merged on every publish
+  path, including the diagnostics of several projects that share one manifest.
+- **Watching manifests.** The server registers `**/markspec.yaml` and adds it to
+  the primary-root relative pattern. A `markspec.yaml` event never rebuilds the
+  registry.
+- **Routing.** A manifest event triggers a full `reloadProfile` on each context
+  that reads the file: a `sourcePath` of its loaded chain, a manifest path the
+  loader attempted during the last load (kept while the load failed, replaced on
+  each load, so fixing an `extends:` path recovers), or the `location.file` of a
+  config diagnostic. A file no context reads is ignored. Paths are compared
+  after normalization.
+- **Merge diagnostics.** `PROFILE-MERGE` diagnostics from tiers after the first
+  carry that tier's manifest path instead of `<merge>`, so they can be published
+  on a file.
+- **Lifecycle.** `clearPublishedDiagnostics` runs before `dispose`, and a
+  disposed context sends nothing. The server queues diagnostics sent before
+  `initialized` (the latest per URI) and registers no watcher after shutdown.
+- **Limit.** A manifest outside the watched folders is not watched; restart the
+  server after editing it.
+
+Alternatives considered: reloading every context on any `markspec.yaml` event
+was rejected because a profile cache or an unrelated directory with such a file
+would reload every project. Publishing profile diagnostics on `.markspec.yaml`
+only was rejected because the author edits the manifest that holds the error,
+and the issue asks for the manifest file.
+
 See [Default attributes](../spec/language/language.md#26-default-attributes) for
 syntax and diagnostics.
 
