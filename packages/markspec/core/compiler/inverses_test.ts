@@ -190,6 +190,49 @@ Deno.test("generateInverses: a display ID and a ULID produce the same inverse an
   }
 });
 
+Deno.test("generateInverses: a display-ID target without an Id is skipped", () => {
+  const target = { ...requirement, id: undefined };
+  const result = generateInverses([target, verification], displayIdProfile);
+  assertEquals(result.entries[0].typedAttributes.has("Verified-by"), false);
+  assertEquals(result.entries[0], target);
+  assertEquals(result.links, []);
+});
+
+Deno.test("generateInverses: a display-ID target with a locator produces an inverse and a located link", () => {
+  const source = {
+    ...verification,
+    typedAttributes: new Map([
+      ["Verifies", [`${requirement.displayId} [Brake at 20 m]`]],
+    ]),
+  };
+  const result = generateInverses([requirement, source], displayIdProfile);
+  assertEquals(result.entries[0].typedAttributes.get("Verified-by"), [
+    verificationId,
+  ]);
+  assertEquals(result.links, [{ ...generatedLink, locator: "Brake at 20 m" }]);
+});
+
+Deno.test("generateInverses: a ULID match takes precedence over a display-ID match", () => {
+  const displayIdMatch = entry({
+    ...requirement,
+    displayId: requirementId,
+    id: "01CCCCCCCCCCCCCCCCCCCCCCCC",
+  });
+  const source = {
+    ...verification,
+    typedAttributes: new Map([["Verifies", [requirementId]]]),
+  };
+  const result = generateInverses(
+    [displayIdMatch, requirement, source],
+    displayIdProfile,
+  );
+  assertEquals(result.entries[0], displayIdMatch);
+  assertEquals(result.entries[1].typedAttributes.get("Verified-by"), [
+    verificationId,
+  ]);
+  assertEquals(result.links, [generatedLink]);
+});
+
 Deno.test("generateInverses: naming a target by both IDs produces one inverse and link", () => {
   const source = {
     ...verification,
@@ -217,6 +260,36 @@ Deno.test("generateInverses: a duplicate display ID resolves to the first entry"
   assertEquals(result.links, [generatedLink]);
 });
 
+Deno.test("generateInverses: a duplicate display ID resolves to the first entry even without an Id", () => {
+  const first = { ...requirement, id: undefined };
+  const result = generateInverses(
+    [first, requirement, verification],
+    displayIdProfile,
+  );
+  assertEquals(result.entries, [first, requirement, verification]);
+  assertEquals(result.links, []);
+});
+
+Deno.test("generateInverses: a duplicate ULID resolves to the first entry", () => {
+  const duplicate = entry({
+    ...requirement,
+    displayId: "TST-0002",
+    type: "test",
+  });
+  const source = {
+    ...verification,
+    typedAttributes: new Map([["Verifies", [requirementId]]]),
+  };
+  const result = generateInverses(
+    [requirement, duplicate, source],
+    displayIdProfile,
+  );
+  assertEquals(result.entries[0].typedAttributes.get("Verified-by"), [
+    verificationId,
+  ]);
+  assertEquals(result.links, [generatedLink]);
+});
+
 Deno.test("generateInverses: a matching authored display ID is preserved without MSL-L005", () => {
   const target = {
     ...requirement,
@@ -230,6 +303,29 @@ Deno.test("generateInverses: a matching authored display ID is preserved without
   assertEquals(result.diagnostics, []);
   assertEquals(result.entries[0], target);
   assertEquals(result.links, [generatedLink]);
+});
+
+Deno.test("generateInverses: a strict superset of authored inverses emits MSL-L005", () => {
+  const otherTest = entry({
+    displayId: "TST-0002",
+    id: "01CCCCCCCCCCCCCCCCCCCCCCCC",
+    type: "test",
+  });
+  const target = {
+    ...requirement,
+    typedAttributes: new Map([
+      ["Verified-by", [verification.displayId, otherTest.displayId]],
+    ]),
+  };
+  const result = generateInverses(
+    [target, verification, otherTest],
+    displayIdProfile,
+  );
+  assertEquals(result.diagnostics.map(({ code }) => code), ["MSL-L005"]);
+  assertEquals(result.entries[0].typedAttributes.get("Verified-by"), [
+    verification.displayId,
+    otherTest.displayId,
+  ]);
 });
 
 Deno.test("generateInverses: a differing authored inverse warns and adds only missing ULIDs", () => {

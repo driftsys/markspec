@@ -60,7 +60,7 @@ export function generateInverses(
   const byId = new Map<string, Entry>();
   const byDisplayId = new Map<string, Entry>();
   for (const e of entries) {
-    if (e.id !== undefined) {
+    if (e.id !== undefined && !byId.has(e.id)) {
       byId.set(e.id, e);
     }
     if (!byDisplayId.has(e.displayId)) {
@@ -98,7 +98,7 @@ export function generateInverses(
       if (!forwardValues) continue;
 
       for (const forwardValue of forwardValues) {
-        // Resolve the target before the locator and copy the locator to the link.
+        // Split off the locator, resolve the target part, and keep the locator for the link.
         const { target: targetValue, locator } = parseTraceValue(forwardValue);
         const target = resolveTarget(targetValue);
         if (target?.id === undefined || target.type !== spec.inverse.category) {
