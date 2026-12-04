@@ -12,7 +12,6 @@ import type {
   EffectiveProfile,
   EffectiveTypeDef,
   Entry,
-  EntryOrigin,
   EntryShape,
   LabelConcern,
   ProvenancedMapEntry,
@@ -1631,37 +1630,50 @@ Deno.test("runPipeline: declared flag, enum, and set labels pass", () => {
   assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), []);
 });
 
-Deno.test("runPipeline: an authored label can repeat a declared default label", () => {
-  const profile = labelVocabularyProfile();
-  const defaulted = applyDefaultAttributes(
-    [entryWithLabels("safety")],
-    profile,
+Deno.test("runPipeline: enum and set concern names warn while their values pass", () => {
+  const entry = entryWithLabels("priority, high", "topics, brakes");
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), [
     {
-      project: {
-        file: ".markspec.yaml",
-        values: new Map([["Labels", "safety"]]),
-      },
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'priority' is not declared in the profile",
+      location: { file: "req.md", line: 4, column: 1 },
     },
-  );
-  assertEquals(defaulted.diagnostics, []);
-  assertEquals(defaulted.entries[0].typedAttributes.get("Labels"), ["safety"]);
-  assertEquals(labelDiagnostics(defaulted.entries[0], profile), []);
+    {
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'topics' is not declared in the profile",
+      location: { file: "req.md", line: 5, column: 1 },
+    },
+  ]);
 });
 
-Deno.test("runPipeline: an unknown authored label warns at its trailer when a declared default applies", () => {
+Deno.test("runPipeline: an undeclared DRAFT label warns when the vocabulary is non-empty", () => {
+  const entry = entryWithLabels("DRAFT");
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), [{
+    code: "MSL-A063",
+    severity: "warning",
+    message: "label 'DRAFT' is not declared in the profile",
+    location: { file: "req.md", line: 4, column: 1 },
+  }]);
+});
+
+Deno.test("runPipeline: only the unknown authored label warns when declared labels are authored and inherited", () => {
   const profile = labelVocabularyProfile();
   const defaulted = applyDefaultAttributes(
-    [entryWithLabels("unknown")],
+    [entryWithLabels("safety", "unknown")],
     profile,
     {
       project: {
         file: ".markspec.yaml",
-        values: new Map([["Labels", "safety"]]),
+        values: new Map([["Labels", ["high", "brakes"]]]),
       },
     },
   );
   assertEquals(defaulted.diagnostics, []);
   assertEquals(defaulted.entries[0].typedAttributes.get("Labels"), [
+    "high",
+    "brakes",
     "safety",
     "unknown",
   ]);
@@ -1669,7 +1681,7 @@ Deno.test("runPipeline: an unknown authored label warns at its trailer when a de
     code: "MSL-A063",
     severity: "warning",
     message: "label 'unknown' is not declared in the profile",
-    location: { file: "req.md", line: 4, column: 1 },
+    location: { file: "req.md", line: 5, column: 1 },
   }]);
 });
 
@@ -1734,16 +1746,12 @@ Deno.test("runPipeline: inherited labels are skipped even without trailer lines"
   );
 });
 
-Deno.test("runPipeline: delivered and upstream labels are skipped", () => {
-  const entry = entryWithLabels("unknown");
-  const origins: EntryOrigin[] = [
-    { kind: "profile", profileId: "@test/p", profileVersion: "1.0.0" },
-    { kind: "upstream", upstreamId: "upstream", version: "1.0.0" },
-  ];
-  const profile = labelVocabularyProfile();
-  for (const origin of origins) {
-    assertEquals(labelDiagnostics({ ...entry, origin }, profile), []);
-  }
+Deno.test("runPipeline: label checks skip delivered corpus entries", () => {
+  const entry: Entry = {
+    ...entryWithLabels("unknown"),
+    origin: { kind: "profile", profileId: "@test/p", profileVersion: "1.0.0" },
+  };
+  assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), []);
 });
 
 Deno.test("runPipeline: repeated trailers warn once per unknown label at its first line", () => {

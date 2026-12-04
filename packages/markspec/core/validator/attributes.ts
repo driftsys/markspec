@@ -219,7 +219,11 @@ function formatUpper(u: number): string {
   return u === Infinity ? "N" : String(u);
 }
 
-/** Warn once per unknown authored label, at its first trailer occurrence. */
+/**
+ * Warn once per unknown authored label at its first trailer occurrence.
+ * Run only when the profile vocabulary contains at least one label. Skip
+ * entries from delivered corpora and upstream projects.
+ */
 export function validateAuthoredLabels(
   entry: Entry,
   vocabulary: ReadonlySet<string>,

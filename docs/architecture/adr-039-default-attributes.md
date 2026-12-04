@@ -215,9 +215,8 @@ syntax and diagnostics.
 Diagnostics: `MSL-A060` to `MSL-A065` for invalid defaults at their source,
 `MSL-L006`, `MSL-T014` and `MSL-R083` for default trace targets, and
 `PROFILE-DEFAULT-001` for a profile `default:` that does not fit its own
-declaration.
-
-Satisfies: issue #1097 acceptance criteria. Amends ADR-007 and ADR-017.
+declaration. (Amended by [#1104](#amendment-2026-12-04-1104). `MSL-A063` also
+applies to labels written on entries.)
 
 ## Amendment (2026-12-04, #1104)
 
@@ -248,3 +247,6 @@ one code lets users filter warnings for both sources together. Warning severity
 matches default label validation and lets the build continue when a profile's
 vocabulary lists only some of the labels in use. Checking that an entry uses at
 most one value from an enum concern is outside the scope of #1104.
+
+Satisfies: issue #1097 and issue #1104 acceptance criteria. Amends ADR-007 and
+ADR-017.

@@ -1020,7 +1020,8 @@ The following attributes apply to every family:
 When the merged profile vocabulary contains labels, MarkSpec reports an
 `MSL-A063` warning for a label in a `Labels:` trailer or default absent from the
 vocabulary. The vocabulary contains flag names and the value names of enum and
-set concerns. Without a vocabulary, labels are free-form. See
+set concerns. Label matching is case-sensitive. Without a vocabulary, labels are
+free-form. See
 [profile labels](../model/annex-profile-schema.md#b6-labels-profilelabels).
 
 See `MSL-A063` in the
@@ -1029,7 +1030,8 @@ See `MSL-A063` in the
 **Draft state** is carried by the `DRAFT` label — a plain universal tag with no
 exclusive-group semantics. Authors set `Labels: DRAFT` on entries that are
 merged but not yet authoritative. Front-matter `labels: [DRAFT]` applies the
-label to the document and its project-authored entries.
+label to the document and its project-authored entries. When the merged profile
+vocabulary contains labels, MarkSpec checks `DRAFT` like any other label.
 
 **Retirement** is structural, expressed two ways:
 
