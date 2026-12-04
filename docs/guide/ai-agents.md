@@ -288,9 +288,10 @@ configuration needed. See [VS Code extension](editor-vscode.md#mcp-server).
 
 ## Skillset
 
-The skillset is a bundle of Claude Code skills that teach AI assistants
-MarkSpec-specific authoring conventions. Install it once per project; the skills
-activate automatically when Claude Code opens the directory.
+The skillset is a bundle of Claude Code skills, one always-on rule, and one
+agent that teach AI assistants MarkSpec-specific authoring conventions. Install
+it once per project; the skills activate automatically when Claude Code opens
+the directory.
 
 ### Install with upskill
 
@@ -311,14 +312,30 @@ upskill add --global driftsys/markspec:skills/markspec-core.bundle.yaml
 
 The bundle includes:
 
-| Skill                               | Activates on                    | What it does                                                   |
-| ----------------------------------- | ------------------------------- | -------------------------------------------------------------- |
-| `markspec-entry-authoring`          | Any entry authoring request     | Guides the agent through correct block syntax and attributes   |
-| `markspec-core-rules`               | Diagnostic triage               | Maps `MSL-` codes to their fix, suppression, and rationale     |
-| `markspec-write-loop`               | File modification tasks         | Enforces the `insert → fmt → check` agent write loop           |
-| `markspec-gherkin`                  | Test entry authoring            | Applies GWT / Gherkin structure to `test` entries              |
-| `markspec-traceability-review`      | PR reviews, traceability audits | Walks the graph, checks coverage, flags orphaned entries       |
-| `markspec-profile-bundle-authoring` | Profile manifest writing        | Validates manifest fields, extends chains, display-ID patterns |
+| Item                                   | Activates on                       | What it does                                                                        |
+| -------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------- |
+| `markspec-core-rules` (rule)           | Always on                          | Enforces Id integrity, format before commit, and prose quality                      |
+| `markspec-entry-authoring`             | Writing or editing an entry block  | Guides the agent through correct block syntax and attributes                        |
+| `markspec-write-loop`                  | Writing new entries to a file      | Teaches the `insert → fmt → check` agent write loop                                 |
+| `markspec-diagnostics`                 | `markspec check` output with codes | Maps `MSL-` diagnostic codes to their families, severity, and common fixes          |
+| `markspec-requirement-style`           | Choosing requirement body style    | Compares EARS, Gherkin, and plain prose, and points to the deep-dive skills         |
+| `markspec-ears`                        | Writing EARS-style requirements    | Shows the five EARS patterns with do and don't examples                             |
+| `markspec-gherkin`                     | Writing acceptance criteria        | Applies Given/When/Then structure, scenario locators, and block roles               |
+| `markspec-prose-review`                | Reviewing entry body prose         | Checks single responsibility, active voice, measurability, and ambiguity            |
+| `markspec-traceability-review` (agent) | Auditing a project's traceability  | Runs the CLI to find traceability gaps, untested requirements, and orphaned entries |
+
+The `markspec-profile-authoring` bundle
+(`skills/markspec-profile-authoring.bundle.yaml`) requires `markspec-core` and
+adds these items for authors of profile packages:
+
+```sh
+upskill add driftsys/markspec:skills/markspec-profile-authoring.bundle.yaml
+```
+
+| Item                                       | Activates on                   | What it does                                                                         |
+| ------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------ |
+| `markspec-profile-bundle-authoring`        | Creating a profile's bundle    | Teaches the `skills/` layout, `requires:` from `extends:`, and manifest registration |
+| `markspec-scaffold-profile-bundle` (agent) | Creating a new profile package | Reads the profile manifest and scaffolds the bundle manifest and `skills/` directory |
 
 ### Manual install (without upskill)
 
@@ -337,8 +354,10 @@ explicitly:
 
 ```
 /markspec-write-loop
-/markspec-traceability-review
 ```
+
+To audit a project, ask Claude Code to run the `markspec-traceability-review`
+agent.
 
 ## Agent write loop
 

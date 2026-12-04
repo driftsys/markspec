@@ -53,7 +53,7 @@ markspec/
 │       │   │   └── feature_file.ts  ←   `.feature` files: `# [ID] Title` header
 │       │   │                            comments → entries (ADR-038)
 │       │   ├── formatter/           ← write-back: ULID stamping, indentation
-│       │   │   ├── mod.ts             normalization, trailing backslashes
+│       │   │   ├── mod.ts             normalization, trailing `\` removal
 │       │   │   └── feature_file.ts  ←   stamps a missing `# Id:` in `.feature`
 │       │   │                            headers; changes nothing else
 │       │   ├── refs/                ← trace-value rewrite (rename-heal);

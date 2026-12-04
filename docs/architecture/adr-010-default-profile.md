@@ -46,6 +46,10 @@ binary (e.g., `packages/markspec-profile-default/markspec.yaml`). On startup it
 is registered in the loader as if the consumer had declared it at the bottom of
 their `profiles:` chain.
 
+Amended 2026-12-04 by #1120. The default profile is built into the binary at
+`packages/markspec/core/profile/default_profile.ts`; the
+`packages/markspec-profile-default/` path above does not exist.
+
 **Opt-out.** A consumer may disable the default profile by setting
 `default-profile: false` in `.markspec.yaml`:
 

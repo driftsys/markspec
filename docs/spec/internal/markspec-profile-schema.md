@@ -131,7 +131,7 @@ id: "@markspec/profile-aspice-4"
 version: 1.2.0
 description: ASPICE 4.0 software engineering profile
 license: MIT
-extends: "npm:@markspec/profile-default@^1.0"   # one parent, ADR-008 §5
+extends: "npm:@acme/profile-core@^1"             # one parent, ADR-008 §5
 markspec-schema: "1"                              # core schema pin, §8
 
 # ── Content subtree (participates in extends merge, §5) ────────────
@@ -646,12 +646,14 @@ markspec-schema: "1"          # major contract version of core-data-model.md
 
 `@markspec/profile-aspice-4/markspec.yaml`:
 
+The manifest omits `extends:`, so the built-in default profile is the root of
+the chain (unless the project sets `default-profile: false`).
+
 ```yaml
 id: "@markspec/profile-aspice-4"
 version: 0.1.0
 description: Minimal ASPICE 4.0 software-engineering profile
 license: MIT
-extends: "npm:@markspec/profile-default@^1"
 markspec-schema: "1"
 
 profile:
@@ -708,12 +710,14 @@ Notes:
 
 `@markspec/profile-iso-26262/markspec.yaml`:
 
+The manifest omits `extends:`, so the built-in default profile is the root of
+the chain (unless the project sets `default-profile: false`).
+
 ```yaml
 id: "@markspec/profile-iso-26262"
 version: 0.1.0
 description: Minimal ISO 26262 functional-safety profile
 license: MIT
-extends: "npm:@markspec/profile-default@^1"
 markspec-schema: "1"
 
 profile:
