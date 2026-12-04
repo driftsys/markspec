@@ -760,6 +760,40 @@ Deno.test("forceRefresh: a thrown reload keeps the previous profile and retries"
   assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
 });
 
+Deno.test("forceRefresh: a project config read failure keeps the previous config and profile", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let failProjectRead = false;
+  const project = await openProject(PROJ, {
+    ...env,
+    readFile(path) {
+      if (path === PROJECT_YAML_PATH && failProjectRead) {
+        return Promise.reject(
+          new Error("simulated project config read failure"),
+        );
+      }
+      return env.readFile(path);
+    },
+  });
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+  const config = project.config;
+  const profileChain = project.profileChain;
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  bumpMtime(PROJECT_YAML_PATH, PROJECT_YAML.replace("test", "updated"), 1);
+  failProjectRead = true;
+  await assertRejects(
+    () => project.forceRefresh(),
+    Error,
+    "project config read failure",
+  );
+  assertStrictEquals(project.config, config);
+  assertStrictEquals(project.profileChain, profileChain);
+
+  failProjectRead = false;
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+  assertEquals(project.config?.name, "updated");
+});
+
 Deno.test("forceRefresh: retries a failed compile with the profile it already loaded", async () => {
   const { env, bumpMtime } = makeProfileEnv();
   let failNextWalk = false;
