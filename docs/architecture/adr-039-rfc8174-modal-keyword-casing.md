@@ -21,6 +21,9 @@ and reports nothing when a requirement uses a lowercase `shall`.
 1. **Name of the new value.**
    - (a) `rfc8174`. Chosen: it names the convention (uppercase only when the
      word is used as a normative keyword).
+   - (b) `upper`, the other name the issue proposed. Not chosen: it names only
+     the casing, and the value uppercases only `shall` and `must`, not every
+     modal keyword.
 2. **What `fmt` does under the new value.**
    - (a) Keep all casing, as `preserve` does. This was the first plan and was
      revised by the user on 2026-11-26. Rejected: a lowercase `shall` in a
@@ -33,7 +36,10 @@ and reports nothing when a requirement uses a lowercase `shall`.
      the EARS keywords are kept as written.
 3. **Diagnostics under the new value.**
    - (a) Keep `MSL-M060`. Rejected: uppercase is the normative form.
-   - (b) Do not emit `MSL-M060`, and add the info diagnostic `MSL-M062` for a
+   - (b) Reuse `MSL-M060` with the opposite direction. Not chosen: the plan
+     records the decision (2026-11-26) without a separate reason. The new
+     diagnostic has info severity, where `MSL-M060` is a warning.
+   - (c) Do not emit `MSL-M060`, and add the info diagnostic `MSL-M062` for a
      lowercase modal keyword in a Requirement entry. Chosen.
 4. **Existing values.**
    - (a) Make `rfc2119` and `iso` distinct from the default. Rejected: no
@@ -56,6 +62,10 @@ and reports nothing when a requirement uses a lowercase `shall`.
    destinations and titles, autolinks, images and HTML keep any word as written.
    A table is cased one cell at a time. The rewrite reaches the final form in
    one pass, also when `not` starts the next line of the same paragraph (#1043).
+   Three cases still need a second pass or keep `not` as written: a backslash
+   hard break (`not` is kept), a keyword and `not` on two lines of a nested
+   blockquote, and a paragraph continuation line indented four or more spaces.
+   `docs/spec/language/language.md` §9.1 gives the details.
 3. The `check` fmt-drift gate (`MSL-F010`), LSP formatting and MarkDesk
    proposals apply the same rule: all four call the core `format()` function
    with the conventions of their own project's profile.
