@@ -315,8 +315,8 @@ kept as it was written.
 ## Amendment (2026-12-04, #1102)
 
 This amendment replaces the set-once rule for `Project` in section 2 and in
-Consequences. The decision text above is kept as it was written, except for
-those two paragraphs, which the same change rewrote.
+Consequences. It also updates the section 7 bullets on nested-project parity
+with `markspec check`, `markspec_refresh`, and excluded fixture folders.
 
 ### Decision
 
@@ -326,27 +326,32 @@ those two paragraphs, which the same change rewrote.
   `location.file` of the load diagnostics, so a manifest that fails to load, or
   that was read before a failed `extends:` resolution, is still watched. The set
   is recomputed after each load. A missing file counts as its own state.
-- **Invalidation.** The cached graph is stale when the modification-time key of
-  the profile inputs changed, in addition to the existing checks on tracked
-  files, `markspec.lock` and `project.yaml`. The next compile then reloads
-  `project.yaml`, the `.markspec.yaml` tool config and the profile chain.
+- **Invalidation.** A change to the profile inputs' modification-time key
+  invalidates the cached graph. The next compile reloads `project.yaml`, the
+  `.markspec.yaml` tool config and the profile chain. The graph also tracks
+  changes to project files, `markspec.lock` and `project.yaml`. Profile inputs
+  are checked by modification time only. Use `markspec_refresh` after editing a
+  profile input while preserving its modification time.
 - **Forced refresh.** `markspec_refresh` always reloads the config and the
   profile chain before it compiles, whatever the modification times say.
 - **Walk scope.** A profile reload also refreshes the cached walk scope
   (`exclude:`), so an edited `exclude:` list applies to the same compile.
 - **Live view.** `Project.config`, `profileChain`, `profile` and `delivers` are
-  getters over the current state. `profile_describe` and the profile resources
-  compile first and ignore a compile failure, so they show the reloaded profile.
-  `listResourceDescriptors` captures each project's profile after that project's
-  compile settles.
+  getters over the latest successfully loaded state. A successful reload
+  publishes the config and profile before compiling and clears the pending
+  reload. If compilation fails, the graph is retried using the loaded profile
+  unless its inputs change again. `profile_describe`, profile resources and
+  delivered-document reads attempt compilation and still use the available
+  profile if it fails. `listResourceDescriptors` captures each project's profile
+  after that project's compile settles. `project_list` reads the last loaded
+  profile without triggering a compile.
 - **Serialization.** The reload runs inside the compile started by
   `ensureCompile`, so two callers never reload at the same time.
 - **Errors.** A reload that throws keeps the previous profile and config, and
-  the next compile retries it: the key is not advanced and the reload stays
-  pending. A read error in `.markspec.yaml` or `project.yaml` (a `ConfigError`
-  or an I/O error other than absence) propagates through the `readConfigFile`
-  environment hook instead of being treated as an absent file. An invalid
-  `project.yaml` still reads as no config for the validator inputs.
+  the reload stays pending for the next compile. The `readConfigFile`
+  environment hook treats a missing path as absent and propagates other I/O read
+  errors on `.markspec.yaml` or `project.yaml`. A `ConfigError` while parsing
+  `project.yaml` still yields no project config.
 
 ### Alternatives considered
 

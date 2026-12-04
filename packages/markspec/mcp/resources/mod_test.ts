@@ -108,6 +108,21 @@ for (
       "2",
     ]);
   });
+
+  Deno.test(`readResource: ${uri} uses the new profile when compilation rejects`, async () => {
+    const { env, editDefault, failWalk } = editableProfileEnv();
+    const workspace = await createWorkspace(env);
+    await workspace.projects()[0].project.getCompiled();
+    editDefault("2");
+    failWalk();
+
+    assertStringIncludes(
+      (await readResource(uri, workspace)).text,
+      uri === "markspec://profile"
+        ? "Defaults to revision 2."
+        : "- **Default**: 2\n",
+    );
+  });
 }
 
 Deno.test("readResource: routes entries URI", async () => {
@@ -165,9 +180,16 @@ const DOC2: DeliveredDocument = {
 };
 
 Deno.test("listResourceDescriptors: keeps each project's profile with its compiled entries", async () => {
+  const { env } = editableProfileEnv();
+  const profileWorkspace = await createWorkspace(env);
+  const profile = profileWorkspace.projects()[0].project.profileChain;
+  let profileChain = profile;
   let delivers = [DOC1];
   const first = {
     ...mkProject([E1]),
+    get profileChain() {
+      return profileChain;
+    },
     get delivers() {
       return delivers;
     },
@@ -185,10 +207,17 @@ Deno.test("listResourceDescriptors: keeps each project's profile with its compil
   const listing = listResourceDescriptors(workspace);
   // The first project's compile resolves while the second remains pending.
   await new Promise((resolve) => setTimeout(resolve, 0));
+  profileChain = null;
   delivers = [DOC2];
   finishSecond.resolve(await second.getCompiled());
 
   const resources = await listing;
+  assertEquals(
+    resources.some(({ uri }) =>
+      uri === "markspec://profile/attribute/Revision"
+    ),
+    true,
+  );
   assertEquals(
     resources.filter(({ uri }) => uri.startsWith("markspec://delivered/"))
       .map(({ uri }) => uri),

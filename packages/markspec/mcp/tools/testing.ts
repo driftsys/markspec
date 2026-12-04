@@ -119,15 +119,23 @@ profile:
     [manifest]: revisionProfile("1"),
   });
   let mtime = 1;
+  let walkFails = false;
   return {
     env: {
       ...files,
       stat: (path: string) =>
         path === manifest ? Promise.resolve({ mtime }) : files.stat(path),
+      walk(root: string) {
+        if (walkFails) throw new Error("project walk failed");
+        return files.walk(root);
+      },
     },
     editDefault(revision: string) {
       files.store.set(manifest, revisionProfile(revision));
       mtime++;
+    },
+    failWalk() {
+      walkFails = true;
     },
   };
 }

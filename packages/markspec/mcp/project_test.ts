@@ -648,6 +648,36 @@ Deno.test("forceRefresh: waits for an in-flight compile before reloading the pro
   assertEquals(inheritedRevision(await refreshing), ["2"]);
 });
 
+Deno.test("forceRefresh: waits again when getCompiled takes the free slot", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  const intervening = Promise.withResolvers<CompileResult>();
+  let failFirstWalk = true;
+  const project = await openProject(PROJ, {
+    ...env,
+    walk(root) {
+      if (failFirstWalk) {
+        failFirstWalk = false;
+        // The throw rejects discovery. Queue the caller after runCompile's
+        // cleanup and before the forced waiter's rejection continuation.
+        queueMicrotask(() => {
+          queueMicrotask(() => {
+            project.getCompiled().then(intervening.resolve, intervening.reject);
+          });
+        });
+        throw new Error("first walk failed");
+      }
+      return env.walk(root);
+    },
+  }, { eager: false });
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  const compiling = project.getCompiled();
+  const refreshing = project.forceRefresh();
+  await assertRejects(() => compiling, Error, "first walk failed");
+  assertEquals(inheritedRevision(await intervening.promise), ["1"]);
+  assertEquals(inheritedRevision(await refreshing), ["2"]);
+});
+
 Deno.test("getCompiled: reloads the activated profile and tracks its new manifest", async () => {
   const { env, bumpMtime } = makeProfileEnv();
   const project = await createProject(env);
@@ -730,6 +760,40 @@ Deno.test("forceRefresh: a thrown reload keeps the previous profile and retries"
   assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
 });
 
+Deno.test("forceRefresh: retries a failed compile with the profile it already loaded", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let failNextWalk = false;
+  const project = await openProject(PROJ, {
+    ...env,
+    walk(root) {
+      if (failNextWalk) {
+        failNextWalk = false;
+        throw new Error("project walk failed");
+      }
+      return env.walk(root);
+    },
+  });
+  assertEquals(inheritedRevision(await project.getCompiled()), ["1"]);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("2"), 1);
+  bumpMtime(PROJECT_YAML_PATH, PROJECT_YAML.replace("test", "updated"), 1);
+  failNextWalk = true;
+  await assertRejects(
+    () => project.forceRefresh(),
+    Error,
+    "project walk failed",
+  );
+  assertEquals(project.config?.name, "updated");
+  assertEquals(project.profile?.attributes.get("Revision")?.value.default, [
+    "2",
+  ]);
+
+  // This same-mtime edit is invisible to the retry. It must compile with
+  // revision 2, the profile already loaded by the failed attempt.
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("1"), 1);
+  assertEquals(inheritedRevision(await project.getCompiled()), ["2"]);
+});
+
 Deno.test("defaultEnv: a manifest read error preserves the previous profile", async () => {
   const root = await Deno.makeTempDir({ prefix: "markspec-mcp-profile-" });
   try {
@@ -761,6 +825,40 @@ Deno.test("defaultEnv: a manifest read error preserves the previous profile", as
     await Deno.remove(root, { recursive: true });
   }
 });
+
+for (const name of [".markspec.yaml", "project.yaml"]) {
+  Deno.test(`defaultEnv: an I/O read error on ${name} rejects the compile`, async () => {
+    const root = await Deno.makeTempDir();
+    try {
+      const config = join(root, name);
+      const mtime = new Date("2026-01-01T00:00:00Z");
+      await Deno.writeTextFile(
+        config,
+        name === "project.yaml" ? PROJECT_YAML : "profiles: []\n",
+      );
+      await Deno.utime(config, mtime, mtime);
+      const project = await openProject(root, defaultEnv());
+      await project.getCompiled();
+
+      // Keep the profile key unchanged so the failing read happens when the
+      // compiler loads its validator inputs.
+      await Deno.remove(config);
+      await Deno.mkdir(config);
+      await Deno.utime(config, mtime, mtime);
+      const ioError = await assertRejects(
+        () => Deno.readTextFile(config),
+        Error,
+      );
+      await Deno.writeTextFile(join(root, "req.md"), REQ_DOC);
+
+      const error = await assertRejects(() => project.getCompiled(), Error);
+      assertEquals(error.name, ioError.name);
+      assertEquals(error.message, ioError.message);
+    } finally {
+      await Deno.remove(root, { recursive: true });
+    }
+  });
+}
 
 Deno.test("getCompiled: does not read the profile again when its inputs are unchanged", async () => {
   const { env, bumpMtime } = makeProfileEnv();
@@ -796,6 +894,12 @@ Deno.test("resources/list: includes documents from the profile loaded by its com
   const resources = await listResourceDescriptors(workspace);
   const uri = deliveredUri("platform-arch", "reference/platform.md");
   assertEquals(resources.some((resource) => resource.uri === uri), true);
+  assertEquals(
+    resources.some(({ uri }) =>
+      uri === "markspec://profile/type/platform-component"
+    ),
+    true,
+  );
   assertStringIncludes(
     (await readResource(PROFILE_URI, workspace)).text,
     "platform-arch",
@@ -807,6 +911,33 @@ Deno.test("resources/list: includes documents from the profile loaded by its com
       name: "platform-component",
     }, workspace),
     "PLT_{n:04d}",
+  );
+});
+
+Deno.test("resources/read: delivered documents use the reloaded profile even when compilation rejects", async () => {
+  const { env, bumpMtime } = makeProfileEnv();
+  let failWalk = false;
+  const project = await openProject(PROJ, {
+    ...env,
+    walk(root) {
+      if (failWalk) throw new Error("project walk failed");
+      return env.walk(root);
+    },
+  });
+  await project.getCompiled();
+  const workspace = workspaceOf(project);
+  const uri = deliveredUri("platform-arch", "reference/platform.md");
+  bumpMtime(PROFILE_MANIFEST_PATH, PROFILE_MANIFEST, 2);
+  bumpMtime(CORPUS_MD_PATH, CORPUS_MD, 1);
+  failWalk = true;
+
+  assertEquals((await readResource(uri, workspace)).text, CORPUS_MD);
+
+  bumpMtime(PROFILE_MANIFEST_PATH, revisionProfile("1"), 3);
+  await assertRejects(
+    () => readResource(uri, workspace),
+    Error,
+    "delivered document not found",
   );
 });
 
@@ -1313,26 +1444,64 @@ Deno.test("defaultEnv: empty discovery boundary compiles no descendant entries",
   }
 });
 
-Deno.test("forceRefresh: reloads the discovery exclusions with unchanged mtimes", async () => {
-  const root = await Deno.makeTempDir({ prefix: "markspec-mcp-scope-" });
-  try {
-    const config = join(root, ".markspec.yaml");
-    const mtime = new Date("2026-01-01T00:00:00Z");
-    await Deno.writeTextFile(config, "profiles: []\n");
-    await Deno.utime(config, mtime, mtime);
-    await Deno.writeTextFile(join(root, "req.md"), REQ_DOC);
-    const project = await openProject(root, defaultEnv());
-    assertEquals((await project.getCompiled()).entries.size, 1);
+for (const trigger of ["forced refresh", "manifest edit", "compile retry"]) {
+  Deno.test(`discovery exclusions with unchanged mtime update on ${trigger}`, async () => {
+    const root = await Deno.makeTempDir({ prefix: "markspec-mcp-scope-" });
+    try {
+      const config = join(root, ".markspec.yaml");
+      const manifest = join(root, "profile", "markspec.yaml");
+      const mtime = new Date("2026-01-01T00:00:00Z");
+      await Deno.mkdir(dirname(manifest));
+      await Deno.writeTextFile(manifest, revisionProfile("1"));
+      await Deno.utime(manifest, mtime, mtime);
+      await Deno.writeTextFile(config, "profiles: [./profile]\n");
+      await Deno.utime(config, mtime, mtime);
+      await Deno.writeTextFile(join(root, "req.md"), REQ_DOC);
+      const env = defaultEnv();
+      let failNextWalk = false;
+      const project = await openProject(root, {
+        ...env,
+        walk(root, refreshScope) {
+          if (failNextWalk) {
+            failNextWalk = false;
+            throw new Error("project walk failed");
+          }
+          return env.walk(root, refreshScope);
+        },
+      });
+      assertEquals((await project.getCompiled()).entries.size, 1);
 
-    await Deno.writeTextFile(config, "profiles: []\nexclude: [req.md]\n");
-    await Deno.utime(config, mtime, mtime);
+      await Deno.writeTextFile(
+        config,
+        "profiles: [./profile]\nexclude: [req.md]\n",
+      );
+      await Deno.utime(config, mtime, mtime);
+      if (trigger !== "forced refresh") {
+        // A manifest edit triggers the reload, but the cached scope has
+        // only seen the unchanged .markspec.yaml mtime.
+        const later = new Date("2026-01-02T00:00:00Z");
+        await Deno.writeTextFile(manifest, revisionProfile("2"));
+        await Deno.utime(manifest, later, later);
+      }
 
-    assertEquals((await project.forceRefresh()).entries.size, 0);
-    assertEquals((await project.getCompiled()).entries.size, 0);
-  } finally {
-    await Deno.remove(root, { recursive: true });
-  }
-});
+      if (trigger === "compile retry") {
+        failNextWalk = true;
+        await assertRejects(
+          () => project.getCompiled(),
+          Error,
+          "project walk failed",
+        );
+      }
+      const result = trigger === "forced refresh"
+        ? await project.forceRefresh()
+        : await project.getCompiled();
+      assertEquals(result.entries.size, 0);
+      assertEquals((await project.getCompiled()).entries.size, 0);
+    } finally {
+      await Deno.remove(root, { recursive: true });
+    }
+  });
+}
 
 Deno.test("defaultEnv: discovery respects ignore rules and nested project boundaries", async () => {
   const directory = await Deno.makeTempDir({

@@ -640,6 +640,8 @@ function buildProject(
   // Cache state.
   let inFlight: Promise<CompileResult> | null = null;
   let cached: CompileResult | null = null;
+  // A successful profile load can be newer than the last successful compile.
+  let compiledProfile = profile;
   let tracked: TrackedFile[] = [];
   // markspec.lock's mtime as of the last compile (federated upstream, slice
   // 4). `undefined` means "no lockfile at last compile". Tracked separately
@@ -763,14 +765,19 @@ function buildProject(
       const reloadProfile = projectRoot !== undefined &&
         (forceProfileReload || await profileNeedsReload());
       if (reloadProfile) {
-        // Keep the reload pending until the new graph is committed, including
+        // Keep the reload pending until the config and profile are loaded, including
         // when a forced reload fails with unchanged modification times.
         profileReloadPending = true;
         nextProfile = await loadProjectProfile(env, projectRoot);
       }
       const inputs = await readValidatorInputs();
-      const profileChain = nextProfile?.chain;
-      const paths = await discoverTracked(reloadProfile);
+      config = inputs.config;
+      profile = nextProfile;
+      profileReloadPending = false;
+      const profileChain = profile?.chain;
+      // Refresh the walk scope for this profile, including when a previous
+      // attempt failed after loading it.
+      const paths = await discoverTracked(profile !== compiledProfile);
       const corpus = profileChain
         ? await loadDeliveredCorpus(
           profileChain.effective.delivers,
@@ -833,9 +840,7 @@ function buildProject(
       // "seen" and silently serve the stale pre-failure `cached` result.
       lockfileMtime = upstream.mtime;
       projectConfigMtime = inputs.configMtime;
-      config = inputs.config;
-      profile = nextProfile;
-      profileReloadPending = false;
+      compiledProfile = profile;
       tracked = snapshot;
       cached = merged;
       // Fire handlers AFTER cache is committed but isolate handler errors so
@@ -879,6 +884,7 @@ function buildProject(
   /** Check whether the cached graph needs recompiling. */
   async function isStale(): Promise<boolean> {
     if (!projectRoot) return false;
+    if (profile !== compiledProfile) return true;
     // 0) markspec.lock mtime change (federated upstream, slice 4) — a
     // re-lock must invalidate the cache even though `markspec.lock` isn't a
     // TRACKED_EXTENSIONS project file, so the loops below never notice it.

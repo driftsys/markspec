@@ -236,6 +236,90 @@ async function readFirstLine(
 }
 
 Deno.test({
+  name: "desk --serve: tree and entry HTML use the reloaded profile",
+  ignore: !hasNet,
+  async fn() {
+    const root = await Deno.makeTempDir();
+    try {
+      await copy(FIXTURE_ROOT, root, { overwrite: true });
+      const manifest = join(root, "profiles", "brk", "markspec.yaml");
+      const config = join(root, "project.yaml");
+      const before = new Date("2026-01-01T00:00:00Z");
+      const after = new Date("2026-01-02T00:00:00Z");
+      await Deno.utime(manifest, before, before);
+      await Deno.utime(config, before, before);
+      const child = new Deno.Command("deno", {
+        args: [...DESK_ARGS, "--root", root],
+        stdout: "piped",
+        stderr: "null",
+      }).spawn();
+      const reader = child.stdout.pipeThrough(new TextDecoderStream())
+        .getReader();
+      try {
+        const { url, token } = JSON.parse(await readFirstLine(reader)) as {
+          url: string;
+          token: string;
+        };
+        const headers = { authorization: `Bearer ${token}` };
+        const readTree = async () => {
+          const response = await fetch(`${url}/api/v1/tree`, { headers });
+          assertEquals(response.status, 200);
+          const { project, nodes } = await response.json() as {
+            project: { name: string };
+            nodes: { displayId: string; kind: string }[];
+          };
+          return {
+            name: project.name,
+            kind: nodes.find((node) => node.displayId === "SRS_BRK_0001")?.kind,
+          };
+        };
+        assertEquals(await readTree(), {
+          name: "io.example.braking",
+          kind: "Requirement",
+        });
+        const readHtml = async () => {
+          const response = await fetch(
+            `${url}/api/v1/entries/SRS_BRK_0001/html`,
+            { headers },
+          );
+          assertEquals(response.status, 200);
+          return (await response.json()).html as string;
+        };
+        assertStringIncludes(await readHtml(), 'class="req-block hue-blue"');
+
+        await Deno.writeTextFile(
+          manifest,
+          (await Deno.readTextFile(manifest))
+            .replace("profile:\n", "profile:\n  colors:\n    review: red\n")
+            .replace(
+              "software-requirement:\n      extends: Requirement",
+              "software-requirement:\n      extends: Test\n      color: review",
+            ),
+        );
+        await Deno.writeTextFile(
+          config,
+          "name: braking-updated\nversion: 0.1.0\n",
+        );
+        await Deno.utime(manifest, after, after);
+        await Deno.utime(config, after, after);
+
+        assertEquals(await readTree(), {
+          name: "braking-updated",
+          kind: "Test",
+        });
+        assertStringIncludes(await readHtml(), 'class="req-block hue-red"');
+      } finally {
+        await reader.cancel();
+        child.kill("SIGTERM");
+        await child.status;
+      }
+    } finally {
+      await Deno.remove(root, { recursive: true });
+    }
+  },
+});
+
+Deno.test({
   name:
     "desk --serve --root: a folder outside any product exits 1 without a handshake",
   ignore: !hasNet,

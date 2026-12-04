@@ -83,8 +83,12 @@ export async function startDeskServer(
     allowedOrigins: options.allowedOrigins,
     source: {
       projectRoot,
-      projectName: project.config?.name,
-      profile: project.profile,
+      get projectName() {
+        return project.config?.name;
+      },
+      get profile() {
+        return project.profile;
+      },
       getCompiled: () => project.getCompiled(),
       readFile: async (path) => {
         try {

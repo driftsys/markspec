@@ -200,6 +200,9 @@ function renderAttributeDetail(detail: AttributeDetail): string {
   if (detail.enumValues) {
     lines.push(`- **Values**: ${detail.enumValues.join(", ")}`);
   }
+  if (detail.defaultValues) {
+    lines.push(`- **Default**: ${detail.defaultValues.join(", ")}`);
+  }
   if (detail.inverse) {
     lines.push(
       `- **Inverse**: ${detail.inverse.name} (on ${detail.inverse.category})`,

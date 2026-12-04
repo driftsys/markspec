@@ -311,7 +311,13 @@ export async function readResource(
 
   if (isDeliveredUri(uri)) {
     const parsed = parseDeliveredUri(uri)!;
-    const holder = workspace.projects().find(({ project }) =>
+    const projects = workspace.projects();
+    await Promise.all(
+      projects.map(({ project }) =>
+        project.getCompiled().catch(() => undefined)
+      ),
+    );
+    const holder = projects.find(({ project }) =>
       deliversDocument(project, parsed.profileId, parsed.path)
     );
     const text = await holder?.project.readDeliveredDocument(

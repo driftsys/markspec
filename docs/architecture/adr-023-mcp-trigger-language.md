@@ -215,8 +215,9 @@ to see fresh data — this guarantees the cache picks up disk changes.
 Do NOT call between back-to-back reads — the cache is already coherent
 within a session. Unnecessary calls slow down subsequent tool calls.
 
-Also picks up projects added or removed since startup. Returns a one-line
-confirmation with entry and link counts, one per project.
+Also picks up projects added or removed since startup. Reloads project.yaml,
+.markspec.yaml, and the profile chain before recompiling each selected project.
+Returns a one-line confirmation with entry and link counts, one per project.
 
 Optional 'project' limits the answer to one project label from project_list.
 ```
@@ -304,9 +305,9 @@ turn):
 | `entry_search` description     | ~95 tok      | ~190 tok      | +95      |
 | `entry_context` description    | ~95 tok      | ~165 tok      | +70      |
 | `validate` description         | ~85 tok      | ~155 tok      | +70      |
-| `markspec_refresh` description | ~70 tok      | ~110 tok      | +40      |
+| `markspec_refresh` description | ~70 tok      | ~135 tok      | +65      |
 | `profile_describe` description | ~55 tok      | ~135 tok      | +80      |
-| **Total**                      | **~550 tok** | **~1035 tok** | **+485** |
+| **Total**                      | **~550 tok** | **~1060 tok** | **+510** |
 
 Acceptable. Worth it given the current Copilot zero-fire failure mode.
 

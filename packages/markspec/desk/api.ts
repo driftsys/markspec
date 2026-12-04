@@ -209,7 +209,7 @@ export interface DeskSource {
   readonly projectRoot: string;
   /** `project.yaml` `name`, when present. */
   readonly projectName?: string;
-  /** Active effective profile, used to resolve each type's core kind. */
+  /** Active effective profile for type resolution, rendering, and formatting. */
   readonly profile?: EffectiveProfile;
   /** Current compiled graph. Called once per request. */
   getCompiled(): Promise<CompileResult>;
@@ -527,9 +527,8 @@ export function createDeskHandler(
     ...(options.allowedOrigins ?? []),
   ]);
 
-  // The serialized tree and its tag, built once per compiled graph. The
-  // profile and project name are fixed for the server session, so the graph
-  // object alone decides the tree.
+  // The serialized tree and its tag, built once per compiled graph.
+  // A reload that changes the profile or project name also recompiles.
   const trees = new WeakMap<
     CompileResult,
     Promise<{ body: string; etag: string }>
