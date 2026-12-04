@@ -38,7 +38,7 @@ export interface RenderChapterOptions {
   readonly file?: string;
   /** Active profile, if any. Drives per-entry color resolution. */
   readonly profile?: EffectiveProfile;
-  /** Find the compiled entry for a parsed entry to render its effective attributes. */
+  /** Find the compiled entry for a parsed entry to render its type color and effective attributes. */
   readonly effectiveEntry?: (parsed: Entry) => Entry | undefined;
   /**
    * Every chapter's source path mapped to its book-build output slug
@@ -649,15 +649,18 @@ function _entryToHtml(
   processor: _ProseProcessor,
   knownDisplayIds?: ReadonlySet<string>,
   includeAnchor = true,
-  attributeEntry = entry,
+  effectiveEntry = entry,
 ): string {
-  const blockClass = _entryClass(entry, profile);
+  const blockClass = _entryClass(
+    { ...entry, type: effectiveEntry.type },
+    profile,
+  );
 
   const labels = new Set<string>();
   const pills: string[] = [];
   const meta: string[] = [];
   for (
-    const { key, value, inherited } of effectiveAttributeRows(attributeEntry)
+    const { key, value, inherited } of effectiveAttributeRows(effectiveEntry)
   ) {
     const source = inherited
       ? _escapeHtml(formatInheritedSource(inherited, true))

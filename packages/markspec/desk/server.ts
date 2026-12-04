@@ -86,8 +86,8 @@ export async function startDeskServer(
       get projectName() {
         return project.config?.name;
       },
-      get profile() {
-        return project.profile;
+      get profileChain() {
+        return project.profileChain;
       },
       getCompiled: () => project.getCompiled(),
       readFile: async (path) => {

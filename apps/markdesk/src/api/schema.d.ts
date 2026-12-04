@@ -61,7 +61,7 @@ export interface paths {
     };
     /**
      * One rendered document
-     * @description Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the API version, the path, the document text, the display IDs of the file's entries, their effective attribute rows (authored and inherited values, with the source of each inherited value), and the set of all display IDs in the graph. A title edit in another file keeps the tag; adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body, and the server does not render the document. Browser clients can read the ETag header: every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag`.
+     * @description Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the API version, the path, the document text, the display IDs and types of the file's entries, their effective attribute rows (authored and inherited values, with the source of each inherited value), the set of all display IDs in the graph, and the current profile chain. A title edit in another file keeps the tag. Adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body and skips rendering. Every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag` so browser clients can read the tag.
      */
     get: operations["getDocument"];
     put?: never;

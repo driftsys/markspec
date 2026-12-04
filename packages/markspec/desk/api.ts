@@ -88,6 +88,7 @@ import {
   isCorpusEntry,
   loadMarkdownFormatter,
   makeDisplayId,
+  type ProfileChain,
   type ProseFormatter,
 } from "../core/mod.ts";
 import { createSerialRunner } from "../lsp/util.ts";
@@ -209,8 +210,8 @@ export interface DeskSource {
   readonly projectRoot: string;
   /** `project.yaml` `name`, when present. */
   readonly projectName?: string;
-  /** Active effective profile for type resolution, rendering, and formatting. */
-  readonly profile?: EffectiveProfile;
+  /** Active profile chain for type resolution, rendering, and formatting. */
+  readonly profileChain?: ProfileChain | null;
   /** Current compiled graph. Called once per request. */
   getCompiled(): Promise<CompileResult>;
   /** Read a file by absolute path; `undefined` when it cannot be read. */
@@ -539,7 +540,11 @@ export function createDeskHandler(
     let tree = trees.get(compiled);
     if (tree === undefined) {
       const body = JSON.stringify(
-        buildProductTree(compiled, source.profile, source.projectName),
+        buildProductTree(
+          compiled,
+          source.profileChain?.effective,
+          source.projectName,
+        ),
       );
       // The body embeds `apiVersion`, so the tag changes with the version.
       tree = quotedDigest(body).then((etag) => ({ body, etag }));
@@ -594,6 +599,7 @@ export function createDeskHandler(
       errorResponse(404, "not-found", `No project file '${path}'`);
     if (asDocument && !path.endsWith(".md")) return notFound();
     const compiled = await source.getCompiled();
+    const profileChain = asDocument ? source.profileChain : undefined;
     const entries = projectEntriesOf(compiled, source.projectRoot, path);
     if (entries.length === 0) return notFound();
     if (!isProjectRelative(path)) return notFound();
@@ -619,6 +625,7 @@ export function createDeskHandler(
     const etag = await documentEtag(
       DESK_API_VERSION,
       compiled,
+      profileChain,
       path,
       entries,
       text,
@@ -632,7 +639,7 @@ export function createDeskHandler(
       buildDocumentView(
         DESK_API_VERSION,
         compiled,
-        source.profile,
+        profileChain,
         path,
         entries,
         text,
@@ -676,6 +683,7 @@ export function createDeskHandler(
       );
     }
     const compiled = await source.getCompiled();
+    const profileChain = source.profileChain;
     const entry = findEntry(compiled, change.displayId);
     if (!entry) {
       return errorResponse(
@@ -730,6 +738,7 @@ export function createDeskHandler(
     const etag = await documentEtag(
       DESK_API_VERSION,
       compiled,
+      profileChain,
       path,
       entries,
       text,
@@ -762,7 +771,7 @@ export function createDeskHandler(
         formatProse,
         format,
         lineWidth,
-        source.profile?.conventions,
+        profileChain?.effective.conventions,
       );
       if (!outcome.ok) return refusalResponse(outcome.refusal);
       const body: ProposalPreview = {
@@ -785,7 +794,7 @@ export function createDeskHandler(
       formatProse,
       format,
       lineWidth,
-      source.profile?.conventions,
+      profileChain?.effective.conventions,
     );
     if (!outcome.ok) return refusalResponse(outcome.refusal);
     // The pipeline formats the whole file, which takes time on a large
@@ -809,6 +818,7 @@ export function createDeskHandler(
     const newEtag = await documentEtag(
       DESK_API_VERSION,
       compiled,
+      profileChain,
       path,
       entries,
       outcome.value,
@@ -870,7 +880,12 @@ export function createDeskHandler(
       }
       return jsonResponse(
         200,
-        buildEntryView(compiled, entry, source.profile, source.projectRoot),
+        buildEntryView(
+          compiled,
+          entry,
+          source.profileChain?.effective,
+          source.projectRoot,
+        ),
       );
     }
 
@@ -898,7 +913,7 @@ export function createDeskHandler(
         buildEntryHtmlView(
           DESK_API_VERSION,
           compiled,
-          source.profile,
+          source.profileChain?.effective,
           entry,
         ),
       );
