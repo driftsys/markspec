@@ -102,6 +102,15 @@ health check.
 The normative manifest schema — every block, field, and diagnostic — lives in
 [Annex B — Profile manifest schema](../spec/model/annex-profile-schema.md).
 
+### Entry labels
+
+Declare `profile.labels` to share a label vocabulary across the project. When
+the merged profile vocabulary contains labels, `markspec check` reports an
+`MSL-A063` warning for a label written on an entry or given as a default that is
+absent from the vocabulary. If the vocabulary is empty, the project can use
+labels freely. See
+[the label declaration forms](../spec/model/annex-profile-schema.md#b6-labels-profilelabels).
+
 ---
 
 ## Declare a type for insert, create and next-id

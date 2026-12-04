@@ -984,7 +984,7 @@ invariants).
 | `MSL-A060` | error    | Forbidden default for `Id`, `Type`, `Discipline-frozen`, a generated attribute, or a trace relation other than `Allocated-to`.                                                                  |
 | `MSL-A061` | error    | The default key identifies neither a core attribute nor an attribute declared by the effective profile.                                                                                         |
 | `MSL-A062` | error    | The default exceeds maximum cardinality, supplies a list for a single-value attribute, fails the value type or allowed values, names an unknown discipline kind, or uses an allocation locator. |
-| `MSL-A063` | warning  | A default label is absent from the effective profile's label vocabulary, when that vocabulary contains labels.                                                                                  |
+| `MSL-A063` | warning  | A label written on an entry or given as a default is absent from the effective profile's label vocabulary, which contains at least one label.                                                   |
 | `MSL-A064` | warning  | The effective profile has no type to which the default applies (reported only when a profile is loaded).                                                                                        |
 | `MSL-A065` | error    | The front matter sets both `labels:` and `default-attributes.Labels`.                                                                                                                           |
 

@@ -1605,6 +1605,78 @@ Deno.test("runPipeline: declared flag, enum, and set labels pass", () => {
   assertEquals(labelDiagnostics(entry, labelVocabularyProfile()), []);
 });
 
+Deno.test("runPipeline: an authored label can repeat a declared default label", () => {
+  const profile = labelVocabularyProfile();
+  const defaulted = applyDefaultAttributes(
+    [entryWithLabels("safety")],
+    profile,
+    {
+      project: {
+        file: ".markspec.yaml",
+        values: new Map([["Labels", "safety"]]),
+      },
+    },
+  );
+  assertEquals(defaulted.diagnostics, []);
+  assertEquals(defaulted.entries[0].typedAttributes.get("Labels"), ["safety"]);
+  assertEquals(labelDiagnostics(defaulted.entries[0], profile), []);
+});
+
+Deno.test("runPipeline: an unknown authored label warns at its trailer when a declared default applies", () => {
+  const profile = labelVocabularyProfile();
+  const defaulted = applyDefaultAttributes(
+    [entryWithLabels("unknown")],
+    profile,
+    {
+      project: {
+        file: ".markspec.yaml",
+        values: new Map([["Labels", "safety"]]),
+      },
+    },
+  );
+  assertEquals(defaulted.diagnostics, []);
+  assertEquals(defaulted.entries[0].typedAttributes.get("Labels"), [
+    "safety",
+    "unknown",
+  ]);
+  assertEquals(labelDiagnostics(defaulted.entries[0], profile), [{
+    code: "MSL-A063",
+    severity: "warning",
+    message: "label 'unknown' is not declared in the profile",
+    location: { file: "req.md", line: 4, column: 1 },
+  }]);
+});
+
+Deno.test("runPipeline: the same unknown label warns once per entry", () => {
+  const entries = entriesOf({
+    "req.md": `- [REQ-0001] First requirement
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+      Labels: unknown
+
+- [REQ-0002] Second requirement
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEG
+      Labels: unknown
+`,
+  });
+  const { diagnostics } = runPipeline(entries, labelVocabularyProfile());
+  assertEquals(diagnostics.filter((d) => d.code === "MSL-A063"), [
+    {
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'unknown' is not declared in the profile",
+      location: { file: "req.md", line: 4, column: 1 },
+    },
+    {
+      code: "MSL-A063",
+      severity: "warning",
+      message: "label 'unknown' is not declared in the profile",
+      location: { file: "req.md", line: 9, column: 1 },
+    },
+  ]);
+});
+
 Deno.test("runPipeline: labels are free-form without a profile or vocabulary", () => {
   const entry = entryWithLabels("unknown");
   for (const profile of [null, buildProfileWithRequirement()]) {

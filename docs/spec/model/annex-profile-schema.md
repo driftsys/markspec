@@ -240,9 +240,10 @@ declaration. If the child omits the key, the parent's default is retained. The
 merge checks retained defaults against the merged declarations, so tightening an
 enum or its cardinality can invalidate an inherited default. The merge reports
 forbidden defaults and defaults invalidated by a merge as `PROFILE-DEFAULT-001`
-errors. It reports `MSL-A063` at the declaring tier if a `Labels` default names
-a label absent from the merged label vocabulary, when that vocabulary contains
-labels. The resolver skips that label default.
+errors. If the merged label vocabulary contains labels, the merge reports
+`MSL-A063` at the declaring tier for a `Labels` default that names an unknown
+label. The resolver skips that label default. Entry validation uses the same
+warning for labels written in `Labels:` trailers.
 
 For an entry, an applicable type-level default takes precedence over the
 profile-level default for the same key. See the language specification's
@@ -348,6 +349,11 @@ profile:
 
 List entries in Form A may also be grouped objects (`{group, values: [...]}`);
 groups are flattened to their leaf names.
+
+The merged vocabulary contains the flag names and the value names of enum and
+set concerns. When that vocabulary contains labels, MarkSpec reports an
+`MSL-A063` warning for a label written on an entry or given as a default that is
+absent from the vocabulary.
 
 ## B.7 Colors (`profile.colors`)
 
@@ -578,8 +584,9 @@ in the guide for the end-to-end workflow.
 
 To check the effective profile, activate the profile in a project and run
 `markspec check`. It prints `PROFILE-DEFAULT-001` for invalid profile defaults
-detected during loading or merging, and `MSL-A063` for default labels absent
-from a non-empty merged label vocabulary.
+detected during loading or merging. When the merged label vocabulary contains
+labels, it prints `MSL-A063` for an unknown label written on an entry or given
+as a default.
 
 ## B.15 Delivered documents (`profile.delivers`)
 

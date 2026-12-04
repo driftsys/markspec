@@ -25,6 +25,10 @@ open questions, and the implementation design.
    | MSL-A064 | warning  | Default applies to no type of the effective profile.                                                                        |
    | MSL-A065 | error    | Front matter sets both `labels:` and `default-attributes.Labels`.                                                           |
 
+   [ADR-039's #1104 amendment](../../architecture/adr-039-default-attributes.md#amendment-2026-12-04-1104)
+   extends `MSL-A063` to labels written on entries. The table records the
+   original scope of #1097.
+
    An unresolved default trace target is `MSL-L006` (or `MSL-T014` when
    upstreams are declared), and a wrong target type is `MSL-R083`, reported at
    the place the default is written. A merged value that breaks cardinality is

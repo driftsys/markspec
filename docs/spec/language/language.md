@@ -1017,6 +1017,12 @@ The following attributes apply to every family:
 | `Superseded-by`     | `id`          | —        | Generated inverse of `Supersedes`                                                                                                                                            |
 | `Deprecated`        | `string`      | no       | Retirement reason (non-replacement case)                                                                                                                                     |
 
+When the merged profile vocabulary contains labels, MarkSpec reports an
+`MSL-A063` warning for a label in a `Labels:` trailer or default absent from the
+vocabulary. The vocabulary contains flag names and the value names of enum and
+set concerns. Without a vocabulary, labels are free-form. See
+[profile labels](../model/annex-profile-schema.md#b6-labels-profilelabels).
+
 **Draft state** is carried by the `DRAFT` label — a plain universal tag with no
 exclusive-group semantics. Authors set `Labels: DRAFT` on entries that are
 merged but not yet authoritative. Front-matter `labels: [DRAFT]` applies the
@@ -1366,9 +1372,11 @@ relations, including `Satisfies` and `Verifies`, are forbidden as defaults.
 #### Validation and output
 
 MarkSpec checks the default's key, value type, allowed values, and maximum
-cardinality. It also checks discipline kinds and checks labels when the
-effective profile supplies a label vocabulary. Default diagnostics identify the
-source file at line 1 and column 1. A bad default is omitted. See
+cardinality. It also checks discipline kinds. When the merged profile vocabulary
+contains labels, `MSL-A063` warns about a default label absent from that
+vocabulary. The same code applies to labels written on entries. Default
+diagnostics identify the source file at line 1 and column 1. MarkSpec omits an
+invalid default. See
 [attribute diagnostics](../internal/markspec-core-data-model.md#44-attributes-a).
 
 For project-wide resolution, an unresolved allocation target produces
@@ -2316,6 +2324,22 @@ scenario, not an error.
 | `MSL-B067` | info     | A `# Step` comment (`#`, optional spaces, `Step`, then whitespace or the end of the line) in a procedure block labels no step: it is above a leading precondition or a step that does not open a procedure step, it has a description line between it and the next step, it has no step after it (also one before `Examples:` or outside every scenario), or it is a second label above the same step. Reported at the file line of the comment, at column 1 (see [Step labels](../../guide/gherkin.md#step-labels)).                                                                                                                                                                                                                                                                                                                                                                                |
 | `MSL-B068` | info     | A feature block is in an entry that has a type but whose type is neither a Requirement, a Contract nor a Test (or an extension of one), so the block is an illustration. Reported at the first line of the block, at column 1. An entry with no type, after classification with the profile, is not reported.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `MSL-B069` | warning  | In a `.feature` file, a `# [ID]` header comment stands above a `Background`, an `Examples` table or a step, or is not directly above any node, so it is not an entry. Reported at the first line of the header, at the column of its `#`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+### 8.13 Attributes (MSL-A)
+
+| ID         | Severity | Rule                                                                                                                               |
+| ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-A063` | warning  | A label written on an entry or given as a default is absent from the merged profile vocabulary, which contains at least one label. |
+
+MarkSpec reports each unknown authored label once per project entry, at the
+first `Labels:` trailer that contains it. If the trailer line is unavailable,
+MarkSpec uses the entry location. MarkSpec reports invalid defaults at their
+source and omits them. Entries from delivered corpora and upstream projects are
+outside this label check.
+
+See
+[attribute diagnostics](../internal/markspec-core-data-model.md#44-attributes-a)
+for the other `MSL-A` codes.
 
 ---
 

@@ -52,9 +52,9 @@ in the [Type taxonomy](types.md) chapter. Unknown values raise `MSL-T020`.
 
 ### Labels
 
-`Labels:` is a multi-value attribute. Each value is a free-form tag. The
-preferred form is one line per tag; CSV is accepted and normalized by
-`markspec fmt`:
+`Labels:` is a multi-value attribute. The preferred form is one line per tag.
+MarkSpec accepts comma-separated labels and `markspec fmt` writes one tag per
+line.
 
 ```markdown
 # One tag per line (preferred)
@@ -68,9 +68,9 @@ preferred form is one line per tag; CSV is accepted and normalized by
     Labels: ASIL-B, safety-critical, DRAFT
 ```
 
-Labels are plain strings — they carry no semantics in core. Profiles can declare
-**label concerns** (a structured vocabulary of expected labels) and the
-validator then checks that label values are from the declared set.
+Profiles can declare **label concerns** to define a vocabulary. When the merged
+vocabulary contains labels, `MSL-A063` warns about labels in entry trailers or
+defaults that are absent from it. Without a vocabulary, labels are free-form.
 
 ### References
 

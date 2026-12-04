@@ -104,7 +104,7 @@ Emitted for trailer attribute and default declaration violations.
 | MSL-A060 | Forbidden default                                                | Remove the default. `Id`, `Type`, `Discipline-frozen`, generated attributes and trace relations other than `Allocated-to` cannot have defaults. |
 | MSL-A061 | Undeclared default attribute                                     | Correct the key or declare the attribute in the profile.                                                                                        |
 | MSL-A062 | Invalid default value                                            | Check the value type, allowed values, maximum cardinality and discipline kind. Remove any allocation locator.                                   |
-| MSL-A063 | Default label absent from the profile vocabulary (warning)       | Use a label from the effective vocabulary or declare the intended label.                                                                        |
+| MSL-A063 | Entry or default label absent from vocabulary (warning)          | Use a label from the merged vocabulary or declare the intended label.                                                                           |
 | MSL-A064 | No applicable type for the default (warning)                     | Check the profile's attribute scope or allocation rules. Remove an unused default.                                                              |
 | MSL-A065 | Both front-matter label forms are set                            | Keep only `labels:` or `default-attributes.Labels` in the front matter.                                                                         |
 
