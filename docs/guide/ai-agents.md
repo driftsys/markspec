@@ -138,7 +138,8 @@ With several projects:
   at the same time. With exactly one project, the output is the same as before
   and the project starts compiling as soon as discovery ends.
 - `markspec_refresh` runs discovery again, so projects added or removed after
-  startup are picked up.
+  startup are picked up. It reloads `project.yaml`, `.markspec.yaml`, and the
+  profile chain before recompiling each selected project.
 - Reading a `markspec://entry/{id}` URI returns every project that holds that
   ID, under project headings.
 

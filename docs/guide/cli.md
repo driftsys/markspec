@@ -1605,8 +1605,9 @@ markspec mcp --root /path/to/your/markspec-project
   `markspec check`, including `MSL-L006` and `MSL-T014`, but not its format
   drift, lockfile drift, `MSL-L215` pin advisory, listing-document, or prose
   lint gates.
-- `markspec_refresh` — force-invalidate the compile cache and search for
-  projects again (call after agent edits to guarantee freshness).
+- `markspec_refresh` — search for projects again and reload `project.yaml`,
+  `.markspec.yaml`, and the profile chain before recompiling each selected
+  project. Call after agent edits to guarantee freshness.
 - `project_list` — list each discovered project with its label, root, profile,
   and entry count.
 

@@ -994,6 +994,7 @@ function buildProject(
         );
       }
       // Wait for the compile slot so this request starts a forced reload.
+      // runCompile clears inFlight in finally before an awaiter resumes.
       while (inFlight) {
         try {
           await inFlight;

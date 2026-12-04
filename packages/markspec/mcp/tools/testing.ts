@@ -98,6 +98,40 @@ export function memoryEnv(
   };
 }
 
+/** A local profile with an editable attribute default and description. */
+export function editableProfileEnv() {
+  const manifest = join(MEMORY_PARENT, "profile", "markspec.yaml");
+  const revisionProfile = (revision: string) =>
+    `id: revision-profile
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  attributes:
+    - name: Revision
+      type: enum
+      values: ["1", "2"]
+      default: "${revision}"
+      description: Defaults to revision ${revision}.
+`;
+  const files = memoryEnv({
+    [join(MEMORY_PARENT, "project.yaml")]: PROJECT_YAML,
+    [join(MEMORY_PARENT, ".markspec.yaml")]: "profiles: [./profile]\n",
+    [manifest]: revisionProfile("1"),
+  });
+  let mtime = 1;
+  return {
+    env: {
+      ...files,
+      stat: (path: string) =>
+        path === manifest ? Promise.resolve({ mtime }) : files.stat(path),
+    },
+    editDefault(revision: string) {
+      files.store.set(manifest, revisionProfile(revision));
+      mtime++;
+    },
+  };
+}
+
 /**
  * A workspace over stub projects, listed in the given order. `select` and
  * `ownerOf` follow the production rules: a label picks its project (`"."`

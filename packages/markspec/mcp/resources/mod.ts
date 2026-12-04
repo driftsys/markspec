@@ -230,13 +230,14 @@ export async function readResource(
       await perProject(
         workspace,
         undefined,
-        ({ project }) =>
-          Promise.resolve(
-            renderProfile(
-              buildProfileView(project.profileChain),
-              project.delivers,
-            ),
-          ),
+        async ({ project }) => {
+          // Use the available profile even if compilation fails.
+          await project.getCompiled().catch(() => undefined);
+          return renderProfile(
+            buildProfileView(project.profileChain),
+            project.delivers,
+          );
+        },
         "",
       ),
     );
@@ -247,12 +248,14 @@ export async function readResource(
     const text = await perProject(
       workspace,
       undefined,
-      ({ project }) => {
+      async ({ project }) => {
+        // Use the available profile even if compilation fails.
+        await project.getCompiled().catch(() => undefined);
         const detail = buildProfileView(project.profileChain).describe(
           parsed.kind,
           parsed.name,
         );
-        return Promise.resolve(detail && renderProfileDetail(detail));
+        return detail && renderProfileDetail(detail);
       },
       "",
     );

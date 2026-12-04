@@ -85,12 +85,12 @@ request when that limit expires; a client without one keeps waiting. Such a
 discovery stays stuck until the server restarts, as before this retry was added;
 a server-side timeout would add code for a case that has not occurred.
 
-Each `Project` stays **set-once**: no getters, no mutation, no async
-re-resolution after it is opened. This avoids restructuring `Project`'s five
-tool/resource-facing fields (`projectRoot`, `markspecDetected`, `config`,
-`profileChain`, `profile`) around a mutable or lazily-resolved root. The set of
-projects is the only mutable part: section 7 introduces an `McpWorkspace` that
-holds one `Project` per discovered root and swaps the set on `markspec_refresh`.
+Each `Project` retains its discovered root. Compilation rereads `project.yaml`
+and the tool config in `.markspec.yaml`, and reloads the profile chain when its
+inputs change or a forced refresh is requested. `Project` getters expose the
+current config and profile to tools and resources and reflect reloaded values
+after a successful compile. Section 7 describes how `McpWorkspace` holds one
+`Project` per discovered root and updates the set on `markspec_refresh`.
 
 ### 3. MCP `roots` is not used
 

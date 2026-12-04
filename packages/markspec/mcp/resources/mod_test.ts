@@ -18,8 +18,13 @@ import type {
 import { makeDisplayId } from "../../core/mod.ts";
 import type { Project } from "../project.ts";
 import { deliveredUri } from "../uri.ts";
+import { createWorkspace } from "../workspace.ts";
 import { listResourceDescriptors, readResource } from "./mod.ts";
-import { stubWorkspace, workspaceOf } from "../tools/testing.ts";
+import {
+  editableProfileEnv,
+  stubWorkspace,
+  workspaceOf,
+} from "../tools/testing.ts";
 
 function mkProject(
   entries: Entry[],
@@ -85,6 +90,25 @@ Deno.test("readResource: routes profile URI", async () => {
   const r = await readResource("markspec://profile", workspaceOf(project));
   assertStringIncludes(r.text, "# MarkSpec Profile");
 });
+
+for (
+  const uri of ["markspec://profile", "markspec://profile/attribute/Revision"]
+) {
+  Deno.test(`readResource: ${uri} sees a manifest edit without refresh`, async () => {
+    const { env, editDefault } = editableProfileEnv();
+    const workspace = await createWorkspace(env);
+    const read = () => readResource(uri, workspace);
+    assertStringIncludes((await read()).text, "Defaults to revision 1.");
+
+    editDefault("2");
+
+    assertStringIncludes((await read()).text, "Defaults to revision 2.");
+    const { project } = workspace.projects()[0];
+    assertEquals(project.profile?.attributes.get("Revision")?.value.default, [
+      "2",
+    ]);
+  });
+}
 
 Deno.test("readResource: routes entries URI", async () => {
   const project = mkProject([E1]);

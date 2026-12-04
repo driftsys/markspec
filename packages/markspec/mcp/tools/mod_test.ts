@@ -15,6 +15,7 @@ import {
 } from "../workspace.ts";
 import { entryUri } from "../uri.ts";
 import {
+  editableProfileEnv,
   entryDoc,
   MEMORY_PARENT,
   memoryEnv,
@@ -277,6 +278,22 @@ Deno.test("dispatchTool: profile_describe drops a project whose profile has no m
   );
   onlyProjectA(text);
   assertStringIncludes(text, "A widget specification");
+});
+
+Deno.test("dispatchTool: profile_describe sees a manifest edit without refresh", async () => {
+  const { env, editDefault } = editableProfileEnv();
+  const workspace = await createWorkspace(env);
+  const args = { kind: "attribute", name: "Revision" };
+  const describe = () => dispatchTool("profile_describe", args, workspace);
+  assertStringIncludes(await describe(), "Defaults to revision 1.");
+
+  editDefault("2");
+
+  assertStringIncludes(await describe(), "Defaults to revision 2.");
+  const { project } = workspace.projects()[0];
+  assertEquals(project.profile?.attributes.get("Revision")?.value.default, [
+    "2",
+  ]);
 });
 
 Deno.test("dispatchTool: markspec_refresh with a project argument and no project returns the soft gate", async () => {
