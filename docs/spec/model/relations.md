@@ -46,6 +46,9 @@ SRS_BRK_0107  --[Satisfies]-->    SYS_BRK_0042
 SYS_BRK_0042  <--[Satisfied-by]-- SRS_BRK_0107   ← generated
 ```
 
+A forward value produces the same inverse whether it names the target by display
+ID or by ULID.
+
 In `edges.ndjson` (or in `compiled.json`), generated edges are marked with
 `"generated": true`. This flag allows consumers to distinguish authorial intent
 from toolchain bookkeeping.

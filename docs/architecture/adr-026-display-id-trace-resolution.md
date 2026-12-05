@@ -178,8 +178,23 @@ target = byUlid.get(v) ?? byDisplayId.get(v)
 ```
 
 This unified both the validator (Stage 4, `pipeline.ts` + `traceability.ts`) and
-the lock ledger resolver (`core/lock/resolve.ts`, `extractEdgeLedger`). The
-compiler graph was already display-ID-keyed and required no change.
+the lock ledger resolver (`core/lock/resolve.ts`, `extractEdgeLedger`). In epic
+#593, the compiler graph already used display IDs as keys.
+
+**Amendment (inverse generation, issue #1106).** Inverse generation
+(`core/compiler/inverses.ts`) uses the same rule. A forward value resolves by
+ULID first, then by display ID. For duplicates in either index, the first entry
+in input order wins. Generated inverse values contain source ULIDs. Generated
+links use display IDs for their endpoints, with endpoint ULIDs in the
+deduplication key. Two references to the same target, one by display ID and one
+by ULID, produce one inverse value and one link when their locators match. A
+target with no ULID gets no generated inverse. An authored inverse is resolved
+the same way before the `MSL-L005` comparison: values that name the same sources
+as the generated ones, as display IDs or ULIDs, are a match. On a mismatch the
+authored values are kept as written and the missing generated ULIDs are added.
+Rewriting display-ID values to ULIDs before generation, and emitting display IDs
+as inverse values, were rejected: the first changes the compiled forward values
+and the second changes the compiled output of every existing ULID-written link.
 
 ## `fmt` canonicalisation / rename-healing rules
 
