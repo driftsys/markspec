@@ -29,7 +29,12 @@ import {
   toApiPath,
 } from "./api.ts";
 import { MAX_PROPOSAL_CHARS } from "./proposals.ts";
-import { buildEntryHtmlView, documentEtag, knownDisplayIds } from "./render.ts";
+import {
+  buildEntryHtmlView,
+  documentEtag,
+  knownDisplayIds,
+  projectEntriesOf,
+} from "./render.ts";
 
 const FIXTURE_ROOT = fromFileUrl(
   new URL("../../../tests/fixtures/desk-project", import.meta.url),
@@ -1118,6 +1123,105 @@ async function compileSystemWithRationale(text: string, rationale: string) {
   });
 }
 
+/** Script the reads and graph lookups of one request. */
+async function snapshotHandler(
+  texts: readonly string[],
+  graphs: readonly CompileResult[],
+) {
+  const { compiled, profileChain } = await fixture;
+  const calls: string[] = [];
+  let reads = 0;
+  let compiles = 0;
+  // The first lookup checks which file the request is allowed to read.
+  const results = [compiled, ...graphs];
+  const readSnapshot: DeskSource["readFile"] = (path) => {
+    if (path !== SYSTEM_PATH) return readFile(path);
+    calls.push("read");
+    return Promise.resolve(texts[reads++]);
+  };
+  const h = createDeskHandler({
+    token: TOKEN,
+    source: {
+      projectRoot: FIXTURE_ROOT,
+      profileChain,
+      getCompiled: () => {
+        calls.push("compile");
+        return Promise.resolve(results[compiles++]);
+      },
+      readFile: readSnapshot,
+      readFileBytes: bytesOf(readSnapshot),
+      realPath: (path) => Promise.resolve(path),
+      writeFile: refuseWrite,
+    },
+  });
+  return { h, calls };
+}
+
+/** Expected tag for a specific graph and text pair. */
+async function snapshotEtag(graph: CompileResult, text: string) {
+  const path = "docs/system.md";
+  return await documentEtag(
+    DESK_API_VERSION,
+    graph,
+    (await fixture).profileChain,
+    path,
+    projectEntriesOf(graph, FIXTURE_ROOT, path),
+    text,
+  );
+}
+
+Deno.test("desk api: document snapshot reads around the graph used to render", async () => {
+  const text = await Deno.readTextFile(SYSTEM_PATH);
+  const graph = await compileSystemWithRationale(text, "Snapshot rationale");
+  const { h, calls } = await snapshotHandler([text, text], [graph]);
+  const res = await h(get(SYSTEM_DOC));
+  assertEquals(res.status, 200);
+  assertEquals(calls, ["compile", "read", "compile", "read"]);
+  assertEquals(res.headers.get("etag"), await snapshotEtag(graph, text));
+  const { html } = await res.json();
+  assertStringIncludes(html, "confirmed obstacle.");
+  assertStringIncludes(html, "Snapshot rationale");
+});
+
+Deno.test("desk api: document snapshot retries with the edited text and graph", async () => {
+  const before = await Deno.readTextFile(SYSTEM_PATH);
+  const after = before.replace("confirmed obstacle.", "confirmed object.");
+  const first = await compileSystemWithRationale(before, "Original rationale");
+  const second = await compileSystemWithRationale(after, "Updated rationale");
+  const { h, calls } = await snapshotHandler(
+    [before, after, after, after],
+    [first, second],
+  );
+  const res = await h(get(SYSTEM_DOC));
+  assertEquals(res.status, 200);
+  assertEquals(calls, [
+    "compile",
+    "read",
+    "compile",
+    "read",
+    "read",
+    "compile",
+    "read",
+  ]);
+  assertEquals(res.headers.get("etag"), await snapshotEtag(second, after));
+  const { html } = await res.json();
+  assertStringIncludes(html, "confirmed object.");
+  assertStringIncludes(html, "Updated rationale");
+});
+
+Deno.test("desk api: document snapshot returns 503 after three changing attempts", async () => {
+  const { compiled } = await fixture;
+  const { h, calls } = await snapshotHandler(
+    ["A", "B", "C", "D", "E", "F"],
+    [compiled, compiled, compiled],
+  );
+  const res = await h(get(SYSTEM_DOC));
+  await assertError(res, 503, "file-changing");
+  assertEquals(res.headers.get("retry-after"), "1");
+  const attempt = ["read", "compile", "read"];
+  assertEquals(calls, ["compile", ...attempt, ...attempt, ...attempt]);
+});
+
 Deno.test("desk api: documents renders a default and its source", async () => {
   const { h, state } = await editableHandler();
   state.compiled = await compileSystemWithRationale(state.text, "Review note");
@@ -1591,7 +1695,7 @@ Deno.test("desk api: files and documents read the resolved real path", async () 
     assertEquals(res.status, 200, route);
     await res.body?.cancel();
   }
-  assertEquals(read, [resolved, resolved]);
+  assertEquals(read, [resolved, resolved, resolved]);
 });
 
 Deno.test("desk api: a symlink that leaves the project root is 404", async () => {
@@ -1869,11 +1973,11 @@ interface WritableOptions {
    */
   readonly bytes?: Uint8Array;
   /**
-   * When set, the second byte read of `docs/system.md` first sets the file
+   * When set, the third byte read of `docs/system.md` first sets the file
    * text to this value, as a save from another application between the
    * check and the write would.
    */
-  readonly textOnSecondByteRead?: string;
+  readonly textBeforeWrite?: string;
   /**
    * When set, `realPath` resolves `docs/system.md` to this path, and the
    * byte reader serves the file text under that path too, as a symbolic
@@ -1938,9 +2042,9 @@ async function writableHandler(options: WritableOptions = {}) {
         }
         state.byteReads++;
         if (
-          state.byteReads === 2 && options.textOnSecondByteRead !== undefined
+          state.byteReads === 3 && options.textBeforeWrite !== undefined
         ) {
-          state.text = options.textOnSecondByteRead;
+          state.text = options.textBeforeWrite;
         }
         return Promise.resolve(
           state.bytes ?? new TextEncoder().encode(state.text),
@@ -1999,6 +2103,34 @@ async function assertError(res: Response, status: number, code: string) {
   await assertMatchesSchema("Error", body);
   assertEquals(body.error.code, code);
 }
+
+Deno.test("desk api: proposal snapshot retries before checking If-Match", async () => {
+  const before = await Deno.readTextFile(SYSTEM_PATH);
+  const after = before.replace("confirmed obstacle.", "confirmed object.");
+  const first = await compileSystemWithRationale(before, "Original rationale");
+  const second = await compileSystemWithRationale(after, "Updated rationale");
+  const { h, calls } = await snapshotHandler(
+    [before, after, after, after],
+    [first, second],
+  );
+  const res = await h(post(PREVIEW, bodyChange("SYS_BRK_0001", "New body."), {
+    "if-match": await snapshotEtag(second, after),
+  }));
+  assertEquals(res.status, 200);
+  assertEquals(calls, [
+    "compile",
+    "read",
+    "compile",
+    "read",
+    "read",
+    "compile",
+    "read",
+  ]);
+  assertStringIncludes(
+    (await res.json()).changes[0].currentBody,
+    "confirmed object.",
+  );
+});
 
 Deno.test("desk api: preview returns the formatted proposal and writes nothing", async () => {
   const { h, state } = await writableHandler();
@@ -2414,7 +2546,7 @@ Deno.test("desk api: apply refuses when the file changes between the check and t
   const original = await Deno.readTextFile(SYSTEM_PATH);
   const edited = original.replace("confirmed obstacle.", "confirmed object.");
   assertNotEquals(edited, original);
-  const { h, state } = await writableHandler({ textOnSecondByteRead: edited });
+  const { h, state } = await writableHandler({ textBeforeWrite: edited });
   const etag = await systemEtag(h);
   const res = await h(
     post(APPLY, bodyChange("SYS_BRK_0001", "New body."), { "if-match": etag }),

@@ -527,16 +527,21 @@ built: the first prompt" below).
   known display IDs covers cross-references that the renderer links after
   Markdown unescaping (`STK\_0001` renders as `STK_0001`). Adding or removing
   any entry therefore re-renders every document once. A title edit in another
-  file keeps the tag. The server reads the file on each request, so a 304 costs
-  one file read and no render. The UI reads the selection again when the
-  selection changes and when the window receives focus; an edit made in another
-  application shows when the author returns to MarkDesk. The scroll position
-  moves only when the rendered HTML or the selection changes, so a 304 leaves
-  the view as it is. Preflight responses allow the `If-None-Match` request
-  header (and, since #837, `Content-Type` and `If-Match`; see SAD_DESK_0011),
-  and responses to an allowed origin carry
+  file keeps the tag. A 304 skips rendering. The UI reads the selection again
+  when the selection changes and when the window receives focus; an edit made in
+  another application shows when the author returns to MarkDesk. The scroll
+  position moves only when the rendered HTML or the selection changes, so a 304
+  leaves the view as it is. Preflight responses allow the `If-None-Match`
+  request header (and, since #837, `Content-Type` and `If-Match`; see
+  SAD_DESK_0011), and responses to an allowed origin carry
   `Access-Control-Expose-Headers: ETag`. Revalidation shipped with
   `apiVersion` 3.
+
+  After checking the allowed path, the server reads the file before and after
+  fetching the compiled graph. The render and its tag use that graph and the
+  matching text. Preview and apply check `If-Match` against the same kind of
+  snapshot. If the two reads differ on each of three attempts, the server
+  answers 503 `file-changing` with `Retry-After: 1`.
 - **Inherited attributes (#1100).** Rendered documents and entries show each
   inherited attribute value with its source. Inherited labels show the source in
   a tooltip. API version 4 adds an optional `inherited` object to each attribute
@@ -619,24 +624,26 @@ built: the first prompt" below).
   `entry-read-only` or `entry-not-markdown` for the target entry; 404
   `not-found` when the file is not a readable project file inside the root; 409
   `entry-file-not-utf8` when the file's bytes are not valid UTF-8 (a lossy read
-  would change those bytes on write); 412 `precondition-failed` when `If-Match`
-  does not name the current tag with the strong comparison; 422 `format-failed`
-  when the prose formatter cannot load; then the pipeline refusals (409
-  `entry-body-empty`, `entry-trailer-invalid`; 422 `proposal-empty`,
-  `proposal-too-large` above 20 000 characters before or after formatting,
-  `proposal-changes-entries`, `format-failed`). After the checks come the
-  `markspec fmt` formatter on a candidate text, then a splice of only the
-  formatted target body into the current file text with `replaceEntryBody`
-  (`core/formatter/entry_body.ts`). Accept sends the raw proposal (the reply
-  after one surrounding fence is removed), the same text the preview received,
-  not the preview body (SAD_DESK_0032). Apply runs the preview pipeline exactly
-  once on it. The formatter is deterministic and `If-Match` makes the file the
-  one the preview saw, so the body written is the preview body (SAD_DESK_0031),
-  and apply refuses everything the preview refuses. Sending the preview body
-  back would format it a second time, and the formatter is not idempotent on its
-  own output: a second format can drop a tab at a wrap point. Every written body
-  is the output of the `markspec fmt` formatter. The splice keeps every other
-  byte: other entries, prose, front matter, line endings, and a UTF-8 BOM
+  would change those bytes on write); 503 `file-changing` when the reads around
+  the graph lookup differ on all three attempts; 412 `precondition-failed` when
+  the entry no longer belongs to the file or `If-Match` does not name the
+  current tag with the strong comparison; 422 `format-failed` when the prose
+  formatter cannot load; then the pipeline refusals (409 `entry-body-empty`,
+  `entry-trailer-invalid`; 422 `proposal-empty`, `proposal-too-large` above 20
+  000 characters before or after formatting, `proposal-changes-entries`,
+  `format-failed`). After the checks come the `markspec fmt` formatter on a
+  candidate text, then a splice of only the formatted target body into the
+  current file text with `replaceEntryBody` (`core/formatter/entry_body.ts`).
+  Accept sends the raw proposal (the reply after one surrounding fence is
+  removed), the same text the preview received, not the preview body
+  (SAD_DESK_0032). Apply runs the preview pipeline exactly once on it. The
+  formatter is deterministic and `If-Match` makes the file the one the preview
+  saw, so the body written is the preview body (SAD_DESK_0031), and apply
+  refuses everything the preview refuses. Sending the preview body back would
+  format it a second time, and the formatter is not idempotent on its own
+  output: a second format can drop a tab at a wrap point. Every written body is
+  the output of the `markspec fmt` formatter. The splice keeps every other byte:
+  other entries, prose, front matter, line endings, and a UTF-8 BOM
   (SAD_DESK_0026). A reparse must give the same entries with the same IDs, and
   the same title and trailer for the target, or the change is refused. A target
   whose display ID two entries of the file share is refused with
@@ -783,8 +790,8 @@ Watching the product folder in the server (`Deno.watchFs`) and pushing a change
 event to the UI over server-sent events would refresh a document while the
 window stays in the background. It needs a push channel that the desk API does
 not have, and file watchers behave differently on macOS, Linux, and Windows. The
-server already finds changed files on each request (the mtime-refreshed compiled
-cache, and a fresh read of the document file), so a conditional request when the
+server already finds changed files on each request using the mtime-refreshed
+compiled cache and fresh document reads. A conditional request when the
 selection changes or the window receives focus gives the same result for a
 single author at the cost of one request.
 

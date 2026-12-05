@@ -185,6 +185,66 @@ Deno.test("getCompiled: recompiles when file mtime changes", async () => {
   assertEquals(r2.entries.size, 2);
 });
 
+Deno.test("getCompiled: recompiles after a file changes during compile", async () => {
+  const { env, bumpMtime } = makeEnv({
+    [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+    [REQ_MD_PATH]: { content: REQ_DOC, mtime: 1 },
+  });
+  const updated = REQ_DOC.replace("Test entry", "Edited entry");
+  const id = makeDisplayId("STK_TEST_0001");
+  let firstRead = true;
+  const project = await openProject(PROJ, {
+    ...env,
+    readFile: async (path) => {
+      const content = await env.readFile(path);
+      if (path === REQ_MD_PATH && firstRead) {
+        firstRead = false;
+        bumpMtime(path, updated, 2);
+      }
+      return content;
+    },
+  }, { eager: false });
+
+  assertEquals(
+    (await project.getCompiled()).entries.get(id)?.title,
+    "Test entry",
+  );
+  assertEquals(
+    (await project.getCompiled()).entries.get(id)?.title,
+    "Edited entry",
+  );
+});
+
+Deno.test("getCompiled: checks staleness after joining an in-flight compile", async () => {
+  const { env, bumpMtime } = makeEnv({
+    [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+    [REQ_MD_PATH]: { content: REQ_DOC, mtime: 1 },
+  });
+  const fileRead = Promise.withResolvers<void>();
+  const resumeRead = Promise.withResolvers<void>();
+  const id = makeDisplayId("STK_TEST_0001");
+  const project = await openProject(PROJ, {
+    ...env,
+    readFile: async (path) => {
+      const content = await env.readFile(path);
+      if (path === REQ_MD_PATH && content === REQ_DOC) {
+        fileRead.resolve();
+        await resumeRead.promise;
+      }
+      return content;
+    },
+  }, { eager: false });
+
+  const first = project.getCompiled();
+  await fileRead.promise;
+  bumpMtime(REQ_MD_PATH, REQ_DOC.replace("Test entry", "Edited entry"), 2);
+  const second = project.getCompiled();
+  resumeRead.resolve();
+
+  assertEquals((await first).entries.get(id)?.title, "Test entry");
+  assertEquals((await second).entries.get(id)?.title, "Edited entry");
+});
+
 Deno.test("getCompiled: recompiles when a new file appears", async () => {
   const { env, bumpMtime } = makeEnv({
     [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },

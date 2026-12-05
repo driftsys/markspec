@@ -61,7 +61,7 @@ export interface paths {
     };
     /**
      * One rendered document
-     * @description Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the API version, the path, the document text, the display IDs and types of the file's entries, their effective attribute rows (authored and inherited values, with the source of each inherited value), the set of all display IDs in the graph, and the current profile chain. A title edit in another file keeps the tag. Adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body and skips rendering. Every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag` so browser clients can read the tag.
+     * @description Renders a project Markdown file that holds at least one project entry to an HTML fragment. Display IDs of entries in the graph become cross-reference spans. The 200 response carries a strong ETag computed from the API version, the path, the document text, the display IDs and types of the file's entries, their effective attribute rows (authored and inherited values, with the source of each inherited value), the set of all display IDs in the graph, and the current profile chain. The render and tag use the same graph and document text. After checking that the path is allowed, the server reads the file before and after fetching the graph. It retries when the reads differ, up to three attempts. A title edit in another file keeps the tag. Adding or removing any entry changes it. A request whose If-None-Match names the current tag gets 304 with no body and skips rendering. Every response to an allowed Origin carries `Access-Control-Expose-Headers: ETag` so browser clients can read the tag.
      */
     get: operations["getDocument"];
     put?: never;
@@ -135,7 +135,7 @@ export interface paths {
     put?: never;
     /**
      * Preview a proposal
-     * @description The request carries exactly one change of kind `body` for a project entry (no origin) in a Markdown file. `If-Match` must name the current `/documents` ETag of the entry's file; the comparison is strong (RFC 9110 §13.1.1), so a `W/` tag and `*` never match. The proposed body passes the `markspec fmt` formatter. Checks run in this order: If-Match present (428), request size (422 `proposal-too-large` for a request body over 124 096 bytes), request shape (400), entry exists (404 `entry-not-found`), entry has no origin (409 `entry-read-only`), entry is in a `.md` file (409 `entry-not-markdown`), the file is an allowed project path (404 `not-found`), the file is valid UTF-8 (409 `entry-file-not-utf8`), If-Match names the current tag (412 `precondition-failed`), then the proposal itself: 409 `entry-body-empty` or `entry-trailer-invalid`, 422 `proposal-empty`, `proposal-too-large` (body over 20 000 UTF-16 code units, before or after formatting), `proposal-changes-entries`, or `format-failed`. Writes nothing.
+     * @description The request carries exactly one change of kind `body` for a project entry (no origin) in a Markdown file. `If-Match` must name the current `/documents` ETag of the entry's file; the comparison is strong (RFC 9110 §13.1.1), so a `W/` tag and `*` never match. The proposed body passes the `markspec fmt` formatter. Checks run in this order: If-Match present (428), request size (422 `proposal-too-large` for a request body over 124 096 bytes), request shape (400), entry exists (404 `entry-not-found`), entry has no origin (409 `entry-read-only`), entry is in a `.md` file (409 `entry-not-markdown`), the file is an allowed project path (404 `not-found`), the file is valid UTF-8 (409 `entry-file-not-utf8`), the reads before and after fetching the graph match (503 `file-changing` after three attempts), the entry still belongs to the file and If-Match names its current tag (412 `precondition-failed`), then the proposal itself: 409 `entry-body-empty` or `entry-trailer-invalid`, 422 `proposal-empty`, `proposal-too-large` (body over 20 000 UTF-16 code units, before or after formatting), `proposal-changes-entries`, or `format-failed`. Writes nothing.
      */
     post: operations["previewProposal"];
     delete?: never;
@@ -159,7 +159,7 @@ export interface paths {
     put?: never;
     /**
      * Apply a proposal
-     * @description The request carries exactly one change of kind `body` for a project entry (no origin) in a Markdown file. `If-Match` must name the current `/documents` ETag of the entry's file; the comparison is strong (RFC 9110 §13.1.1), so a `W/` tag and `*` never match. The proposed body passes the `markspec fmt` formatter. Checks run in this order: If-Match present (428), request size (422 `proposal-too-large` for a request body over 124 096 bytes), request shape (400), entry exists (404 `entry-not-found`), entry has no origin (409 `entry-read-only`), entry is in a `.md` file (409 `entry-not-markdown`), the file is an allowed project path (404 `not-found`), the file is valid UTF-8 (409 `entry-file-not-utf8`), If-Match names the current tag (412 `precondition-failed`), then the proposal itself: 409 `entry-body-empty` or `entry-trailer-invalid`, 422 `proposal-empty`, `proposal-too-large` (body over 20 000 UTF-16 code units, before or after formatting), `proposal-changes-entries`, or `format-failed`. Writes the file atomically with only the target entry's body replaced by the formatted proposed body; every other byte stays unchanged. Send the raw proposal, the same text the preview received, not the body the preview returned: apply runs the preview pipeline exactly once on it, so with the same `If-Match` tag it writes the body the preview returned and refuses what the preview refuses. The formatter is not idempotent on its own output, so a preview body sent back can be written differently or refused. Applies run one at a time, so a second apply with the same tag answers 412 and writes nothing. Just before the write, apply reads the file again and answers 412 `precondition-failed`, writing nothing, when its bytes changed since the check. The response carries the new document ETag in the body and in the ETag header.
+     * @description The request carries exactly one change of kind `body` for a project entry (no origin) in a Markdown file. `If-Match` must name the current `/documents` ETag of the entry's file; the comparison is strong (RFC 9110 §13.1.1), so a `W/` tag and `*` never match. The proposed body passes the `markspec fmt` formatter. Checks run in this order: If-Match present (428), request size (422 `proposal-too-large` for a request body over 124 096 bytes), request shape (400), entry exists (404 `entry-not-found`), entry has no origin (409 `entry-read-only`), entry is in a `.md` file (409 `entry-not-markdown`), the file is an allowed project path (404 `not-found`), the file is valid UTF-8 (409 `entry-file-not-utf8`), the reads before and after fetching the graph match (503 `file-changing` after three attempts), the entry still belongs to the file and If-Match names its current tag (412 `precondition-failed`), then the proposal itself: 409 `entry-body-empty` or `entry-trailer-invalid`, 422 `proposal-empty`, `proposal-too-large` (body over 20 000 UTF-16 code units, before or after formatting), `proposal-changes-entries`, or `format-failed`. Writes the file atomically with only the target entry's body replaced by the formatted proposed body; every other byte stays unchanged. Send the raw proposal, the same text the preview received, not the body the preview returned: apply runs the preview pipeline exactly once on it, so with the same `If-Match` tag it writes the body the preview returned and refuses what the preview refuses. The formatter is not idempotent on its own output, so a preview body sent back can be written differently or refused. Applies run one at a time, so a second apply with the same tag answers 412 and writes nothing. Just before the write, apply reads the file again and answers 412 `precondition-failed`, writing nothing, when its bytes changed since the check. The response carries the new document ETag in the body and in the ETag header.
      */
     post: operations["applyProposal"];
     delete?: never;
@@ -326,6 +326,17 @@ export interface components {
     };
   };
   responses: {
+    /** @description The file changed during each of three snapshot attempts (`file-changing`). */
+    FileChanging: {
+      headers: {
+        /** @description Seconds to wait before retrying. */
+        "Retry-After"?: 1;
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["Error"];
+      };
+    };
     /** @description Missing or invalid bearer token */
     Unauthorized: {
       headers: {
@@ -540,6 +551,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+      503: components["responses"]["FileChanging"];
     };
   };
   preflightDocuments: {
@@ -772,7 +784,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description If-Match does not name the current document ETag (`precondition-failed`) */
+      /** @description The entry is no longer in the file or If-Match does not name the current document ETag (`precondition-failed`) */
       412: {
         headers: {
           [name: string]: unknown;
@@ -799,6 +811,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+      503: components["responses"]["FileChanging"];
     };
   };
   preflightProposalPreview: {
@@ -893,7 +906,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description If-Match does not name the current document ETag, or the file changed before the write (`precondition-failed`) */
+      /** @description The entry is no longer in the file or If-Match does not name the current document ETag, or the file changed before the write (`precondition-failed`) */
       412: {
         headers: {
           [name: string]: unknown;
@@ -929,6 +942,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+      503: components["responses"]["FileChanging"];
     };
   };
   preflightProposalApply: {

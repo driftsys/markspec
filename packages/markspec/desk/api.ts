@@ -36,13 +36,18 @@
  * and its real path (symlinks resolved) must lie inside the real project
  * root. Any other path is 404 `not-found`.
  *
+ * Documents and proposals read the allowed file before and after fetching the
+ * graph used for the ETag. They use that graph and the matching text for the
+ * render or the proposal check. After three attempts with differing reads,
+ * they answer 503 `file-changing` with `Retry-After: 1`.
+ *
  * Revalidation: a `/documents` 200 carries a strong `ETag`
  * ({@linkcode documentEtag}). A request whose `If-None-Match` names the
  * current tag gets 304 with no body, and the document is not rendered. The
  * client keeps the render it has and sends its tag on each later request, so
  * an edit on disk shows on the next request, while an unchanged document
- * costs one file read and no render. A `/tree` 200 carries a strong `ETag`
- * too, the digest of the serialized tree, which embeds the API version: a
+ * needs two handler file reads and skips rendering. A `/tree` 200 carries a
+ * strong `ETag` too, the digest of the serialized tree with the API version. A
  * matching `If-None-Match` gets 304 with no body, so the UI can revalidate
  * the navigator on window focus without receiving the tree again while the
  * graph is unchanged (#842). The tree and its tag are built once per
@@ -60,7 +65,7 @@
  * a preflight; it allows the `GET` and `POST` methods and the
  * `Authorization`, `Content-Type`, `If-Match`, and `If-None-Match` request
  * headers. Each response produced after the Origin check for an allowed origin
- * (200, 304, 400, 401, 404, 405, 409, 412, 422, 428, 500) carries
+ * (200, 304, 400, 401, 404, 405, 409, 412, 422, 428, 500, 503) carries
  * `Access-Control-Allow-Origin`, `Access-Control-Expose-Headers: ETag`, and
  * `Vary: Origin`, so the UI can read error bodies and the entity tag too.
  * The 403 responses (`forbidden-host`, `forbidden-origin`) carry no CORS
@@ -212,7 +217,7 @@ export interface DeskSource {
   readonly projectName?: string;
   /** Active profile chain for type resolution, rendering, and formatting. */
   readonly profileChain?: ProfileChain | null;
-  /** Current compiled graph. Called once per request. */
+  /** Current compiled graph. Documents and proposals fetch it again between file reads. */
   getCompiled(): Promise<CompileResult>;
   /** Read a file by absolute path; `undefined` when it cannot be read. */
   readFile(absolutePath: string): Promise<string | undefined>;
@@ -588,6 +593,30 @@ export function createDeskHandler(
     return response;
   };
 
+  /** Fetch the graph between matching reads of an already checked path. */
+  async function readDocumentSnapshot<T extends { text: string }>(
+    read: () => Promise<T | Response>,
+  ) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = await read();
+      if (before instanceof Response) return before;
+      const compiled = await source.getCompiled();
+      const profileChain = source.profileChain;
+      const after = await read();
+      if (after instanceof Response) return after;
+      if (before.text === after.text) {
+        return { ...before, compiled, profileChain };
+      }
+    }
+    const response = errorResponse(
+      503,
+      "file-changing",
+      "The file kept changing while it was being read",
+    );
+    response.headers.set("retry-after", "1");
+    return response;
+  }
+
   /** `/documents` and `/files`: allowlisted project paths only. */
   async function servePath(request: Request, url: URL): Promise<Response> {
     const path = url.searchParams.get("path");
@@ -598,10 +627,10 @@ export function createDeskHandler(
     const notFound = () =>
       errorResponse(404, "not-found", `No project file '${path}'`);
     if (asDocument && !path.endsWith(".md")) return notFound();
-    const compiled = await source.getCompiled();
-    const profileChain = asDocument ? source.profileChain : undefined;
-    const entries = projectEntriesOf(compiled, source.projectRoot, path);
-    if (entries.length === 0) return notFound();
+    const initialGraph = await source.getCompiled();
+    if (projectEntriesOf(initialGraph, source.projectRoot, path).length === 0) {
+      return notFound();
+    }
     if (!isProjectRelative(path)) return notFound();
     const target = join(source.projectRoot, path);
     const [realRoot, realTarget] = await Promise.all([
@@ -616,12 +645,20 @@ export function createDeskHandler(
     }
     // Read the checked real path, not `target`: a symlink swapped after the
     // check must not lead the read outside the root.
-    const text = await source.readFile(realTarget);
-    if (text === undefined) return notFound();
     if (!asDocument) {
+      const text = await source.readFile(realTarget);
+      if (text === undefined) return notFound();
       const body: SourceText = { apiVersion: DESK_API_VERSION, path, text };
       return jsonResponse(200, body);
     }
+    const snapshot = await readDocumentSnapshot(async () => {
+      const text = await source.readFile(realTarget);
+      return text === undefined ? notFound() : { text };
+    });
+    if (snapshot instanceof Response) return snapshot;
+    const { compiled, profileChain, text } = snapshot;
+    const entries = projectEntriesOf(compiled, source.projectRoot, path);
+    if (entries.length === 0) return notFound();
     const etag = await documentEtag(
       DESK_API_VERSION,
       compiled,
@@ -655,10 +692,11 @@ export function createDeskHandler(
    * `proposal-too-large`), the request shape (400), the entry
    * exists (404), it has no `origin` (409), it is in a `.md` file (409), the
    * file is an allowed project path (404), the file is valid UTF-8 (409),
-   * `If-Match` names the current document ETag (412), then the proposal
-   * pipeline. Apply reads the file again, answers 412 when its bytes
-   * changed, else writes the new text to the checked real path and answers
-   * the new ETag.
+   * the file text matches across the graph lookup (503 after three changing
+   * attempts), and the entry still belongs to that file and `If-Match` names
+   * its current ETag (412). Then the proposal pipeline runs. Apply reads the
+   * file again and answers 412 when its bytes changed. Otherwise it writes the
+   * new text to the checked real path and answers with the new ETag.
    */
   async function serveProposal(
     request: Request,
@@ -682,9 +720,8 @@ export function createDeskHandler(
         "Expected { changes: [{ displayId, kind: 'body', body }] }",
       );
     }
-    const compiled = await source.getCompiled();
-    const profileChain = source.profileChain;
-    const entry = findEntry(compiled, change.displayId);
+    const initialGraph = await source.getCompiled();
+    const entry = findEntry(initialGraph, change.displayId);
     if (!entry) {
       return errorResponse(
         404,
@@ -711,8 +748,10 @@ export function createDeskHandler(
     }
     const notFound = () =>
       errorResponse(404, "not-found", `No project file '${path}'`);
-    const entries = projectEntriesOf(compiled, source.projectRoot, path);
-    if (entries.length === 0 || !isProjectRelative(path)) return notFound();
+    if (
+      projectEntriesOf(initialGraph, source.projectRoot, path).length === 0 ||
+      !isProjectRelative(path)
+    ) return notFound();
     const target = join(source.projectRoot, path);
     const [realRoot, realTarget] = await Promise.all([
       source.realPath(source.projectRoot),
@@ -725,16 +764,21 @@ export function createDeskHandler(
       return notFound();
     }
     // Read and write the checked real path, as `servePath` reads it.
-    const bytes = await source.readFileBytes(realTarget);
-    if (bytes === undefined) return notFound();
-    const text = decodeUtf8Strict(bytes);
-    if (text === undefined) {
-      return errorResponse(
-        409,
-        "entry-file-not-utf8",
-        `'${path}' is not valid UTF-8`,
-      );
-    }
+    const snapshot = await readDocumentSnapshot(async () => {
+      const bytes = await source.readFileBytes(realTarget);
+      if (bytes === undefined) return notFound();
+      const text = decodeUtf8Strict(bytes);
+      return text === undefined
+        ? errorResponse(
+          409,
+          "entry-file-not-utf8",
+          `'${path}' is not valid UTF-8`,
+        )
+        : { text, bytes };
+    });
+    if (snapshot instanceof Response) return snapshot;
+    const { compiled, profileChain, text, bytes } = snapshot;
+    const entries = projectEntriesOf(compiled, source.projectRoot, path);
     const etag = await documentEtag(
       DESK_API_VERSION,
       compiled,
@@ -743,7 +787,10 @@ export function createDeskHandler(
       entries,
       text,
     );
-    if (!namesEtagStrongly(ifMatch, etag)) {
+    if (
+      !entries.some((current) => current.displayId === entry.displayId) ||
+      !namesEtagStrongly(ifMatch, etag)
+    ) {
       return errorResponse(
         412,
         "precondition-failed",
