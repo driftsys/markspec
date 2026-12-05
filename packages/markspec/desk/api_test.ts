@@ -1125,36 +1125,57 @@ async function compileSystemWithRationale(text: string, rationale: string) {
 
 /** Script the reads and graph lookups of one request. */
 async function snapshotHandler(
-  texts: readonly string[],
+  reads: readonly (string | Uint8Array | undefined)[],
   graphs: readonly CompileResult[],
+  profileChainAt?: (compiles: number) => ProfileChain | undefined,
 ) {
   const { compiled, profileChain } = await fixture;
   const calls: string[] = [];
-  let reads = 0;
+  const writes: string[] = [];
+  let readCount = 0;
   let compiles = 0;
   // The first lookup checks which file the request is allowed to read.
   const results = [compiled, ...graphs];
-  const readSnapshot: DeskSource["readFile"] = (path) => {
-    if (path !== SYSTEM_PATH) return readFile(path);
+  const readSnapshot = () => {
     calls.push("read");
-    return Promise.resolve(texts[reads++]);
+    return reads[readCount++];
   };
+  const readBytes = bytesOf(readFile);
   const h = createDeskHandler({
     token: TOKEN,
     source: {
       projectRoot: FIXTURE_ROOT,
-      profileChain,
+      get profileChain() {
+        return profileChainAt ? profileChainAt(compiles) : profileChain;
+      },
       getCompiled: () => {
         calls.push("compile");
         return Promise.resolve(results[compiles++]);
       },
-      readFile: readSnapshot,
-      readFileBytes: bytesOf(readSnapshot),
+      readFile: (path) => {
+        if (path !== SYSTEM_PATH) return readFile(path);
+        const content = readSnapshot();
+        return Promise.resolve(
+          typeof content === "string" ? content : undefined,
+        );
+      },
+      readFileBytes: (path) => {
+        if (path !== SYSTEM_PATH) return readBytes(path);
+        const content = readSnapshot();
+        return Promise.resolve(
+          typeof content === "string"
+            ? new TextEncoder().encode(content)
+            : content,
+        );
+      },
       realPath: (path) => Promise.resolve(path),
-      writeFile: refuseWrite,
+      writeFile: (_path, text) => {
+        writes.push(text);
+        return Promise.resolve();
+      },
     },
   });
-  return { h, calls };
+  return { h, calls, writes };
 }
 
 /** Expected tag for a specific graph and text pair. */
@@ -1220,6 +1241,41 @@ Deno.test("desk api: document snapshot returns 503 after three changing attempts
   assertEquals(res.headers.get("retry-after"), "1");
   const attempt = ["read", "compile", "read"];
   assertEquals(calls, ["compile", ...attempt, ...attempt, ...attempt]);
+});
+
+Deno.test("desk api: document snapshot returns 404 when the file disappears on the second read", async () => {
+  const text = await Deno.readTextFile(SYSTEM_PATH);
+  const { compiled } = await fixture;
+  const { h, calls } = await snapshotHandler([text, undefined], [compiled]);
+  await assertError(await h(get(SYSTEM_DOC)), 404, "not-found");
+  assertEquals(calls, ["compile", "read", "compile", "read"]);
+});
+
+Deno.test("desk api: document snapshot returns 404 when the graph has no entries for the file", async () => {
+  const text = "No entries.";
+  const graph = await compileSystemWithRationale(text, "Snapshot rationale");
+  const { h, calls } = await snapshotHandler([text, text], [graph]);
+  await assertError(await h(get(SYSTEM_DOC)), 404, "not-found");
+  assertEquals(calls, ["compile", "read", "compile", "read"]);
+});
+
+Deno.test("desk api: document snapshot uses the profile chain after fetching the graph", async () => {
+  const text = await Deno.readTextFile(SYSTEM_PATH);
+  const { compiled, profileChain } = await fixture;
+  const profileReads: number[] = [];
+  const { h } = await snapshotHandler(
+    ["Earlier text.", text, text, text],
+    [compiled, compiled],
+    (compiles) => {
+      profileReads.push(compiles);
+      return compiles === 3 ? profileChain : undefined;
+    },
+  );
+  const res = await h(get(SYSTEM_DOC));
+  assertEquals(res.status, 200);
+  await res.body?.cancel();
+  assertEquals(res.headers.get("etag"), await snapshotEtag(compiled, text));
+  assertEquals(profileReads, [2, 3]);
 });
 
 Deno.test("desk api: documents renders a default and its source", async () => {
@@ -1484,7 +1540,7 @@ Deno.test("desk api: an escaped display ID in the text is covered by the ETag", 
   await after.body?.cancel();
 });
 
-Deno.test("desk api: preflight allows If-None-Match and responses expose ETag", async () => {
+Deno.test("desk api: preflight allows If-None-Match and responses expose ETag and Retry-After", async () => {
   const { h } = await editableHandler();
   const origin = "http://localhost:5173";
   const preflight = await h(
@@ -1500,14 +1556,20 @@ Deno.test("desk api: preflight allows If-None-Match and responses expose ETag", 
   );
   const first = await h(get(SYSTEM_DOC, { headers: { origin } }));
   await first.body?.cancel();
-  assertEquals(first.headers.get("access-control-expose-headers"), "ETag");
+  assertEquals(
+    first.headers.get("access-control-expose-headers"),
+    "ETag, Retry-After",
+  );
   const etag = first.headers.get("etag")!;
   const second = await h(
     get(SYSTEM_DOC, { headers: { origin, "if-none-match": etag } }),
   );
   assertEquals(second.status, 304);
   assertEquals(second.headers.get("access-control-allow-origin"), origin);
-  assertEquals(second.headers.get("access-control-expose-headers"), "ETag");
+  assertEquals(
+    second.headers.get("access-control-expose-headers"),
+    "ETag, Retry-After",
+  );
 });
 
 Deno.test("desk api: documents rejects missing path with 400", async () => {
@@ -2130,6 +2192,76 @@ Deno.test("desk api: proposal snapshot retries before checking If-Match", async 
     (await res.json()).changes[0].currentBody,
     "confirmed object.",
   );
+});
+
+for (const [action, route] of [["preview", PREVIEW], ["apply", APPLY]]) {
+  Deno.test(`desk api: proposal ${action} returns 412 when the entry is absent from the snapshot graph`, async () => {
+    const text = await Deno.readTextFile(SYSTEM_PATH);
+    const graph = await compileSystemWithRationale(
+      text.replace("SYS_BRK_0001", "SYS_BRK_0099"),
+      "Snapshot rationale",
+    );
+    const { h, calls, writes } = await snapshotHandler([text, text, text], [
+      graph,
+    ]);
+    const res = await h(post(route, bodyChange("SYS_BRK_0001", "New body."), {
+      "if-match": await snapshotEtag(graph, text),
+    }));
+    await assertError(res, 412, "precondition-failed");
+    assertEquals(calls, ["compile", "read", "compile", "read"]);
+    assertEquals(writes, []);
+  });
+
+  Deno.test(`desk api: proposal ${action} returns 503 after three changing attempts`, async () => {
+    const { compiled } = await fixture;
+    const { h, calls, writes } = await snapshotHandler(
+      ["A", "B", "C", "D", "E", "F"],
+      [compiled, compiled, compiled],
+    );
+    const res = await h(post(route, bodyChange("SYS_BRK_0001", "New body."), {
+      "if-match": await snapshotEtag(compiled, "F"),
+    }));
+    await assertError(res, 503, "file-changing");
+    assertEquals(res.headers.get("retry-after"), "1");
+    const attempt = ["read", "compile", "read"];
+    assertEquals(calls, ["compile", ...attempt, ...attempt, ...attempt]);
+    assertEquals(writes, []);
+  });
+}
+
+Deno.test("desk api: proposal snapshot returns 409 when the second read is invalid UTF-8", async () => {
+  const text = await Deno.readTextFile(SYSTEM_PATH);
+  const { compiled } = await fixture;
+  const { h, calls, writes } = await snapshotHandler(
+    [text, new Uint8Array([0xff])],
+    [compiled],
+  );
+  const res = await h(post(PREVIEW, bodyChange("SYS_BRK_0001", "New body."), {
+    "if-match": await snapshotEtag(compiled, text),
+  }));
+  await assertError(res, 409, "entry-file-not-utf8");
+  assertEquals(calls, ["compile", "read", "compile", "read"]);
+  assertEquals(writes, []);
+});
+
+Deno.test("desk api: proposal apply tags the written text with the snapshot graph", async () => {
+  const text = await Deno.readTextFile(SYSTEM_PATH);
+  const { compiled, profile } = await fixture;
+  const graph = await compile([SYSTEM_PATH], {
+    readFile: () => Promise.resolve(text),
+    profile,
+  });
+  assertNotEquals(knownDisplayIds(graph), knownDisplayIds(compiled));
+  const { h, writes } = await snapshotHandler([text, text, text], [graph]);
+  const res = await h(post(APPLY, bodyChange("SYS_BRK_0001", "New body."), {
+    "if-match": await snapshotEtag(graph, text),
+  }));
+  assertEquals(res.status, 200);
+  assertEquals(writes.length, 1);
+  assertStringIncludes(writes[0], "  New body.");
+  const tag = await snapshotEtag(graph, writes[0]);
+  assertEquals(res.headers.get("etag"), tag);
+  assertEquals((await res.json()).etag, tag);
 });
 
 Deno.test("desk api: preview returns the formatted proposal and writes nothing", async () => {

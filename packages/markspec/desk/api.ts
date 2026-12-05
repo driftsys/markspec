@@ -24,7 +24,9 @@
  * `/documents` ETag of the entry's file with the strong comparison
  * (RFC 9110 §13.1.1): missing is 428 `precondition-required`; a tag that
  * does not name the current one, a `W/` tag, and `*` are 412
- * `precondition-failed`. The proposal passes the `markspec fmt` formatter
+ * `precondition-failed`. Both routes also answer 412 when the target entry
+ * is absent from the file's entries in the snapshot graph.
+ * The proposal passes the `markspec fmt` formatter
  * (`desk/proposals.ts`); apply writes the file text with only the target
  * body replaced, through {@linkcode DeskSource.writeFile}, and answers the
  * new document ETag. Applies run one at a time, so a second apply with the
@@ -66,8 +68,9 @@
  * `Authorization`, `Content-Type`, `If-Match`, and `If-None-Match` request
  * headers. Each response produced after the Origin check for an allowed origin
  * (200, 304, 400, 401, 404, 405, 409, 412, 422, 428, 500, 503) carries
- * `Access-Control-Allow-Origin`, `Access-Control-Expose-Headers: ETag`, and
- * `Vary: Origin`, so the UI can read error bodies and the entity tag too.
+ * `Access-Control-Allow-Origin`,
+ * `Access-Control-Expose-Headers: ETag, Retry-After`, and `Vary: Origin`,
+ * so the UI can read error bodies, entity tags, and retry delays.
  * The 403 responses (`forbidden-host`, `forbidden-origin`) carry no CORS
  * headers.
  *
@@ -995,7 +998,7 @@ function corsHeaders(origin: string): Record<string, string> {
   return {
     "access-control-allow-origin": origin,
     // Without this a browser hides `ETag` from the page's script.
-    "access-control-expose-headers": "ETag",
+    "access-control-expose-headers": "ETag, Retry-After",
     vary: "Origin",
   };
 }

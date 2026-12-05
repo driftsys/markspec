@@ -216,7 +216,8 @@ stays TypeScript. Everything lives in this repository.
 
   The desk backend shall answer HTTP status 412 with code `precondition-failed`
   for a proposal request whose `If-Match` does not name the current document
-  `ETag`.
+  `ETag` or whose target entry is absent from the file's entries in the snapshot
+  graph.
 
       Id: 01M69JMGZB7XP24KGG448W1H7B
 
@@ -534,7 +535,7 @@ built: the first prompt" below).
   leaves the view as it is. Preflight responses allow the `If-None-Match`
   request header (and, since #837, `Content-Type` and `If-Match`; see
   SAD_DESK_0011), and responses to an allowed origin carry
-  `Access-Control-Expose-Headers: ETag`. Revalidation shipped with
+  `Access-Control-Expose-Headers: ETag, Retry-After`. Revalidation shipped with
   `apiVersion` 3.
 
   After checking the allowed path, the server reads the file before and after
@@ -542,9 +543,12 @@ built: the first prompt" below).
   matching text. Preview and apply check `If-Match` against the same kind of
   snapshot. If the two reads differ on each of three attempts, the server
   answers 503 `file-changing` with `Retry-After: 1`. The project service behind
-  the handler (`mcp/project.ts`) records, for each file, the mtime taken before
-  the compile reads it and the hash of the content the compile read, so a change
-  during a compile is found by the next check (#1124).
+  the handler (`mcp/project.ts`) records each file's pre-read modification time
+  and the hash of the content the compile read. A failed compile read forces a
+  recompile on the next check. On a filesystem with coarse timestamps, an edit
+  within the same modification-time tick as the pre-read stat can go undetected
+  because the mtime fast path skips the hash check when the timestamp is
+  unchanged (#1124).
 - **Inherited attributes (#1100).** Rendered documents and entries show each
   inherited attribute value with its source. Inherited labels show the source in
   a tooltip. API version 4 adds an optional `inherited` object to each attribute

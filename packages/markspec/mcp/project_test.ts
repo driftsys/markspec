@@ -7,6 +7,7 @@
  */
 
 import {
+  assert,
   assertEquals,
   assertExists,
   assertRejects,
@@ -213,6 +214,72 @@ Deno.test("getCompiled: recompiles after a file changes during compile", async (
     (await project.getCompiled()).entries.get(id)?.title,
     "Edited entry",
   );
+});
+
+for (const failure of ["throws", "returns undefined"] as const) {
+  Deno.test(`getCompiled: retries when the compile read ${failure}`, async () => {
+    const { env } = makeEnv({
+      [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+      [REQ_MD_PATH]: { content: REQ_DOC, mtime: 1 },
+    });
+    let reads = 0;
+    const project = await openProject(PROJ, {
+      ...env,
+      readFile: async (path) => {
+        if (path === REQ_MD_PATH && ++reads === 1) {
+          if (failure === "throws") throw new Error("temporary read failure");
+          return undefined;
+        }
+        return await env.readFile(path);
+      },
+    }, { eager: false });
+
+    const first = await project.getCompiled();
+    assertEquals(first.entries.size, 0);
+    assert(first.diagnostics.some((d) => d.code === "MSL-E000"));
+    const second = await project.getCompiled();
+    assertEquals(
+      second.entries.get(makeDisplayId("STK_TEST_0001"))?.title,
+      "Test entry",
+    );
+    assertEquals(reads, 2);
+  });
+}
+
+Deno.test("getCompiled: checks the hash after a failed pre-read stat", async () => {
+  const { env, bumpMtime } = makeEnv({
+    [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+    [REQ_MD_PATH]: { content: REQ_DOC, mtime: 1 },
+  });
+  let firstStat = true;
+  let reads = 0;
+  const project = await openProject(PROJ, {
+    ...env,
+    stat: async (path) => {
+      if (path === REQ_MD_PATH && firstStat) {
+        firstStat = false;
+        throw new Error("temporary stat failure");
+      }
+      return await env.stat(path);
+    },
+    readFile: (path) => {
+      if (path === REQ_MD_PATH) reads++;
+      return env.readFile(path);
+    },
+  }, { eager: false });
+  const id = makeDisplayId("STK_TEST_0001");
+
+  assertEquals(
+    (await project.getCompiled()).entries.get(id)?.title,
+    "Test entry",
+  );
+  assertEquals(reads, 1);
+  bumpMtime(REQ_MD_PATH, REQ_DOC.replace("Test entry", "Edited entry"), 1);
+  assertEquals(
+    (await project.getCompiled()).entries.get(id)?.title,
+    "Edited entry",
+  );
+  assertEquals(reads, 3); // One read for the hash check and one for the recompile.
 });
 
 Deno.test("getCompiled: checks staleness after joining an in-flight compile", async () => {

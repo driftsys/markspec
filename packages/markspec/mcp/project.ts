@@ -801,15 +801,14 @@ function buildProject(
           } catch {
             // Without a sampled mtime, the next check compares hashes.
           }
+          const compiledFile: TrackedFile = { path, mtime: Number.NaN };
+          compiledFiles.set(path, compiledFile);
           const content = await env.readFile(path);
           if (content === undefined) {
             throw new Error(`failed to read ${path}`);
           }
-          compiledFiles.set(path, {
-            path,
-            mtime,
-            contentHash: await sha256(content),
-          });
+          compiledFile.contentHash = await sha256(content);
+          compiledFile.mtime = mtime;
           return content;
         },
         profile: profileChain?.effective ?? undefined,
@@ -831,7 +830,9 @@ function buildProject(
         }
         : result;
 
-      // Snapshot mtime + SHA256 hash for the next invalidation check.
+      // Use the pre-read mtime and the hash of the content the compile read.
+      // A failed read leaves a NaN mtime and no hash, forcing a recompile.
+      // Fall back to stat and read only for paths the compile never attempted.
       const snapshot: TrackedFile[] = [];
       for (const path of paths) {
         const compiledFile = compiledFiles.get(path);
