@@ -541,7 +541,10 @@ built: the first prompt" below).
   fetching the compiled graph. The render and its tag use that graph and the
   matching text. Preview and apply check `If-Match` against the same kind of
   snapshot. If the two reads differ on each of three attempts, the server
-  answers 503 `file-changing` with `Retry-After: 1`.
+  answers 503 `file-changing` with `Retry-After: 1`. The project service behind
+  the handler (`mcp/project.ts`) records, for each file, the mtime taken before
+  the compile reads it and the hash of the content the compile read, so a change
+  during a compile is found by the next check (#1124).
 - **Inherited attributes (#1100).** Rendered documents and entries show each
   inherited attribute value with its source. Inherited labels show the source in
   a tooltip. API version 4 adds an optional `inherited` object to each attribute
@@ -808,6 +811,17 @@ A single revision for the product, returned with each response, is simpler than
 a tag per document, but any edit anywhere would discard every cached render. A
 tag computed from the inputs of one render keeps the cache for documents the
 edit cannot change.
+
+### Graph generation in the tag, snapshot-hash comparison, file locking
+
+Three ways to make the tag and the render consistent were rejected (#1124). A
+compile counter in the tag would change the tag of every document on each
+recompile and drop every client cache on an edit elsewhere. Comparing the text
+hash with the snapshot hash of the graph, and forcing a recompile on mismatch,
+needs a new `DeskSource` method and still depends on the snapshot being right.
+Locking the file during the request is not portable, and other editors do not
+honour advisory locks. Reading the file before and after the graph lookup, with
+a bounded retry, needs none of these.
 
 ### Forge sign-in and clone as the first step
 
