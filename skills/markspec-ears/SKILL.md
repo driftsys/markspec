@@ -122,7 +122,7 @@ Use when a capability is not universally present.
 ```markdown
 - [SWE_0040] Display speed in mph when locale is US
 
-  Where the user's locale setting is "en-US", the instrument cluster shall
+  Where the user's locale setting is `en-US`, the instrument cluster shall
   display vehicle speed in miles per hour rounded to the nearest integer.
 
       Type: requirement

@@ -70,6 +70,14 @@ Compliance profiles that already cover the generic vocabulary may shadow or
 replace the default profile's types; the `extends:` merge rules (additive for
 vocabulary, tightening for constraints, see ADR-008 §5) apply.
 
+Amended 2026-12-04 by #1120. No `extends:` value can name the built-in default
+profile: a profile specifier is a local path, a `git+` URL or an `npm:` package
+(`parseSpecifier` in `core/profile/manifest.ts`). A compliance profile gets the
+default because `loadProfileForCommand` adds the default as the root of every
+chain that it loads for a project, unless the project sets
+`default-profile: false`. The `extends:` statements in this ADR (here, in _What
+this ADR enables_ and in the acceptance criteria) mean this implicit root.
+
 ### 2. Type vocabulary — minimal and generic
 
 The default profile declares four types across the two core shapes. The
