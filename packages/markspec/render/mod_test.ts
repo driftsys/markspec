@@ -1,7 +1,16 @@
-import { assertNotMatch, assertStringIncludes } from "@std/assert";
-import { resolve } from "@std/path";
+import {
+  assertEquals,
+  assertNotMatch,
+  assertStringIncludes,
+} from "@std/assert";
+import { join, relative, resolve } from "@std/path";
 import { renderTypst } from "./mod.ts";
-import { type CompileResult, parse, type ProjectConfig } from "../core/mod.ts";
+import {
+  compile,
+  type CompileResult,
+  parse,
+  type ProjectConfig,
+} from "../core/mod.ts";
 
 /** Minimal compiled result for testing. */
 function emptyCompileResult(): CompileResult {
@@ -45,6 +54,8 @@ const SOURCE_FILE = "docs/requirements.md";
 const REQUIREMENT = `- [STK_0001] Requirement
 
       Rationale: Authored rationale
+      Status: draft
+      Labels: authored
 `;
 
 function renderWithCompiledDefaults(file: string, markdown: string): string {
@@ -82,15 +93,56 @@ function renderWithCompiledDefaults(file: string, markdown: string): string {
 Deno.test("renderTypst: adds inherited Priority and Labels with their sources", () => {
   const typst = renderWithCompiledDefaults(SOURCE_FILE, REQUIREMENT);
 
-  assertStringIncludes(
-    typst,
-    '("Priority", "1", "inherited from .markspec.yaml")',
+  assertEquals(
+    typst.match(/^ {2}attrs: (.*),$/m)?.[1],
+    '(("Rationale", "Authored rationale", none), ("Status", "draft", none), ' +
+      '("Priority", "1", "inherited from .markspec.yaml"), ' +
+      '("Labels", "document", "inherited from docs/requirements.md"),)',
   );
-  assertStringIncludes(typst, 'labels: (("document", true),)');
-  assertStringIncludes(
-    typst,
-    '("Labels", "document", "inherited from docs/requirements.md")',
+  assertEquals(
+    typst.match(/^ {2}labels: (.*),$/m)?.[1],
+    '(("authored", false), ("document", true),)',
   );
+});
+
+Deno.test("renderTypst: looks up a file compiled from a relative path", async () => {
+  const directory = await Deno.makeTempDir({ dir: Deno.cwd() });
+  try {
+    const sourceFilePath = join(directory, "requirements.md");
+    const relativePath = relative(Deno.cwd(), sourceFilePath);
+    const markdown = `---
+labels: [document]
+---
+
+- [STK_0001] Requirement
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`;
+    await Deno.writeTextFile(sourceFilePath, markdown);
+    const compiled = await compile([relativePath], {
+      readFile: Deno.readTextFile,
+      defaults: { projectRoot: directory, sourceDirectory: Deno.cwd() },
+      projectWide: false,
+    });
+    assertEquals(
+      compiled.entries.values().next().value?.location.file,
+      relativePath,
+    );
+
+    const typst = renderTypst(markdown, {
+      compiled,
+      config: testConfig(),
+      typstPackagePath: "/tmp/markspec-typst",
+      sourceFilePath,
+    });
+
+    assertStringIncludes(
+      typst,
+      '("Labels", "document", "inherited from requirements.md")',
+    );
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
 });
 
 Deno.test("renderTypst: keeps authored attributes when only another file matches", () => {

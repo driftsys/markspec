@@ -1,5 +1,5 @@
 import { assertNotMatch, assertStringIncludes } from "@std/assert";
-import { generateTypstDocument } from "./template.ts";
+import { generateTypstDocument, renderEntryTypst } from "./template.ts";
 import type { DocumentMetadata } from "./template.ts";
 import type { Entry } from "../../core/mod.ts";
 import { makeDisplayId, parse } from "../../core/mod.ts";
@@ -81,6 +81,16 @@ Deno.test("generateTypstDocument: applies typstPackageImportPrefix to imports", 
     result,
     '#import "/driftsys/markspec/packages/markspec-typst/vendor/cmarker/lib.typ":',
   );
+});
+
+Deno.test("generateTypstDocument: escapes quotes and backslashes in the import prefix", () => {
+  const result = generateTypstDocument("content", {}, [], '/a"b\\c/');
+  assertStringIncludes(result, String.raw`#import "/a\"b\\c/lib.typ":`);
+  assertStringIncludes(
+    result,
+    String.raw`#import "/a\"b\\c/vendor/cmarker/lib.typ":`,
+  );
+  assertStringIncludes(result, String.raw`#import "/a\"b\\c/themes/light.typ"`);
 });
 
 Deno.test("generateTypstDocument: emits ms-image scope binding when imageBasePrefix set", () => {
@@ -166,6 +176,11 @@ Deno.test('generateTypstDocument: identified entry without profile emits color: 
   assertStringIncludes(result, 'color: "blue"');
 });
 
+Deno.test("renderEntryTypst: escapes quotes and backslashes in the color", () => {
+  const result = renderEntryTypst(makeIdentifiedEntry(), 'a"b\\c', "");
+  assertStringIncludes(result, String.raw`color: "a\"b\\c",`);
+});
+
 Deno.test("generateTypstDocument: referenced entry emits color: none", () => {
   const entry = makeReferencedEntry();
   const markdown =
@@ -201,4 +216,51 @@ Deno.test("generateTypstDocument: emits unique pills from every authored Labels 
     'labels: (("first", false), ("shared", false), ("second", false),)',
   );
   assertNotMatch(result, /attrs: .*"Labels"/);
+});
+
+Deno.test("generateTypstDocument: inherited label metadata includes only new pills", () => {
+  const markdown = `- [STK_0001] Requirement
+
+      Labels: authored
+`;
+  const [entry] = parse(markdown);
+  const result = generateTypstDocument(
+    markdown,
+    {},
+    [entry],
+    "",
+    "",
+    undefined,
+    () => ({
+      ...entry,
+      rawAttributes: [
+        ...entry.rawAttributes,
+        { key: "Labels", value: "authored, project" },
+        { key: "Labels", value: "project, document" },
+        { key: "Labels", value: "authored, document" },
+      ],
+      inheritedAttributes: [
+        {
+          key: "Labels",
+          values: ["authored, project"],
+          source: { kind: "config" },
+        },
+        {
+          key: "Labels",
+          values: ["project, document", "authored, document"],
+          source: { kind: "front-matter", file: "requirements.md" },
+        },
+      ],
+    }),
+  );
+
+  assertStringIncludes(
+    result,
+    'attrs: (("Labels", "project", "inherited from .markspec.yaml"), ' +
+      '("Labels", "document", "inherited from requirements.md"),),',
+  );
+  assertStringIncludes(
+    result,
+    'labels: (("authored", false), ("project", true), ("document", true),),',
+  );
 });

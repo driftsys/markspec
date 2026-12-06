@@ -71,7 +71,10 @@ export interface EffectiveAttributeRow extends Attribute {
   readonly inherited?: InheritedSource;
 }
 
-/** Match parsed entries to compiled entries from the same file by line and display ID. */
+/**
+ * The caller must pass compiled entries from a single file. The lookup keys
+ * entries by line, checks the display ID, and performs no file check.
+ */
 export function effectiveEntryLookup(
   entries: readonly Entry[],
 ): (parsed: Entry) => Entry | undefined {

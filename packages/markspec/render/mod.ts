@@ -4,7 +4,8 @@
  * Rendering subsystem — converts preprocessed Markdown to PDF via
  * Typst. Uses cmarker for CommonMark-to-Typst conversion and the
  * markspec-doc template for page layout and IBM Plex typography.
- * Entry blocks use effective attributes from matching compiled entries.
+ * With `sourceFilePath` set, entry blocks use effective attributes from
+ * matching compiled entries. Without it, entries show their authored attributes.
  *
  * This module is lazy-imported by CLI commands that produce rendered
  * output (doc build, book build). It is never loaded by parse,
@@ -33,7 +34,7 @@ import {
 
 /** Options for rendering a Markdown document. */
 export interface RenderOptions {
-  /** Compiled project model supplying effective entry attributes. */
+  /** Compiled project model supplying effective attributes when `sourceFilePath` is set. */
   readonly compiled: CompileResult;
   /** Project configuration from project.yaml. */
   readonly config: ProjectConfig;
@@ -46,6 +47,7 @@ export interface RenderOptions {
    * Absolute path to the source Markdown file on disk.
    *
    * Identifies the file in the compiled model for effective attribute lookup.
+   * When omitted, entries show their authored attributes.
    * The Typst compiler resolves relative paths in the source
    * (`![image](./asset.svg)`, etc.) against this file's directory.
    * When omitted, relative paths resolve against `typstPackagePath`
@@ -151,8 +153,9 @@ export function renderPdf(
  * Render a Markdown document to Typst source.
  *
  * Generates the Typst document without compiling to PDF. Useful for
- * debugging and inspection. Parsed entries use attributes from their
- * compiled match when one is available.
+ * debugging and inspection. With `sourceFilePath` set, parsed entries use
+ * effective attributes from a compiled match when available. Entries otherwise
+ * show their authored attributes.
  *
  * @param markdown - Preprocessed Markdown content
  * @param options - Render options with compiled model and config

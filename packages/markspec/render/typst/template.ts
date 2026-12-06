@@ -90,7 +90,7 @@ export function generateTypstDocument(
     }
     return renderEntryTypst(
       seg.entry,
-      profile,
+      resolveEntryColor(seg.entry, profile),
       scopeArg,
       effectiveEntry?.(seg.entry),
     );
@@ -200,30 +200,32 @@ function findEntryEnd(lines: readonly string[], start: number): number {
 }
 
 /** Render a single entry as a Typst `req-block` call. */
-function renderEntryTypst(
+export function renderEntryTypst(
   entry: Entry,
-  profile: EffectiveProfile | undefined,
+  color: string | null,
   scopeArg: string,
   effectiveEntry = entry,
 ): string {
-  const color = resolveEntryColor(entry, profile);
-
   const labels = new Set<string>();
   const pills: string[] = [];
   const attrs: string[] = [];
   for (
     const { key, value, inherited } of effectiveAttributeRows(effectiveEntry)
   ) {
+    let renderedValue = value;
     if (key === "Labels") {
+      const newLabels: string[] = [];
       for (const segment of value.split(",")) {
         const label = segment.trim();
         if (!label || labels.has(label)) continue;
         labels.add(label);
+        newLabels.push(label);
         pills.push(
           `("${escapeTypstString(label)}", ${inherited !== undefined})`,
         );
       }
-      if (!inherited) continue;
+      if (!inherited || newLabels.length === 0) continue;
+      renderedValue = newLabels.join(", ");
     }
 
     const note = inherited
@@ -234,7 +236,9 @@ function renderEntryTypst(
       }"`
       : "none";
     attrs.push(
-      `("${escapeTypstString(key)}", "${escapeTypstString(value)}", ${note})`,
+      `("${escapeTypstString(key)}", "${
+        escapeTypstString(renderedValue)
+      }", ${note})`,
     );
   }
 

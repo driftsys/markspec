@@ -9,7 +9,7 @@
 
 import { isAbsolute, join } from "@std/path";
 import type { CompileResult, Diagnostic, Entry } from "../../core/mod.ts";
-import { makeDisplayId } from "../../core/mod.ts";
+import { effectiveAttributeRows, makeDisplayId } from "../../core/mod.ts";
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -385,7 +385,7 @@ function renderEntry(entry: Entry, filter: string | undefined): string {
   return parts.join("\n");
 }
 
-/** Render entry attributes as `Key: Value` lines. */
+/** Render authored entry attributes as `Key: Value` lines. */
 function renderAttributes(entry: Entry): string[] {
   const lines: string[] = [];
 
@@ -393,9 +393,9 @@ function renderAttributes(entry: Entry): string[] {
     lines.push(`Id: ${entry.id}`);
   }
 
-  for (const attr of entry.rawAttributes) {
+  for (const attr of effectiveAttributeRows(entry)) {
     // Skip Id — already handled above.
-    if (attr.key === "Id") continue;
+    if (attr.key === "Id" || attr.inherited) continue;
     lines.push(`${attr.key}: ${attr.value}`);
   }
 
