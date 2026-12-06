@@ -290,7 +290,11 @@ export function usePrompt(): PromptController {
         title: fresh.title,
         body: fresh.body,
         instruction,
-        attributes: fresh.attributes.map(({ key, value }) => ({ key, value })),
+        attributes: fresh.attributes.map(({ key, value, inherited }) =>
+          inherited === undefined
+            ? { key, value }
+            : { key, value, inheritedFrom: inherited.label }
+        ),
       });
     } catch (error) {
       if (isCurrent()) {

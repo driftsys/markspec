@@ -329,11 +329,15 @@ fn temp_dir_names(prefix: &'static str) -> impl Iterator<Item = String> {
     })
 }
 
-/// One trailer attribute of the entry, sent to the assistant as context.
+/// One effective trailer attribute, sent to the assistant as context.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PromptAttribute {
     pub key: String,
     pub value: String,
+    /// Display label of the source for an inherited value.
+    #[serde(default)]
+    pub inherited_from: Option<String>,
 }
 
 /// What the web UI sends for a prompt run: one entry and the instruction.
@@ -386,7 +390,8 @@ impl PromptResult {
 }
 
 /// The prompt sent to the assistant for `request`. The block of trailer
-/// attributes is left out when the entry has none.
+/// attributes is left out when the entry has none. A nonblank inherited source
+/// label appears on the same line as its attribute.
 pub fn build_prompt(request: &PromptRequest) -> String {
     let mut prompt = String::from(
         "You are rewriting the body of one requirement in a MarkSpec Markdown document.\n\
@@ -399,7 +404,16 @@ pub fn build_prompt(request: &PromptRequest) -> String {
     if !request.attributes.is_empty() {
         prompt.push_str("Trailer attributes (context only, do not return them):\n");
         for attribute in &request.attributes {
-            prompt.push_str(&format!("{}: {}\n", attribute.key, attribute.value));
+            prompt.push_str(&format!("{}: {}", attribute.key, attribute.value));
+            if let Some(source) = attribute
+                .inherited_from
+                .as_deref()
+                .filter(|source| !source.trim().is_empty())
+            {
+                let source = source.replace(['\r', '\n'], " ");
+                prompt.push_str(&format!(" (inherited from {source})"));
+            }
+            prompt.push('\n');
         }
         prompt.push('\n');
     }
@@ -1793,6 +1807,7 @@ mod tests {
                 .map(|(key, value)| PromptAttribute {
                     key: key.to_string(),
                     value: value.to_string(),
+                    inherited_from: None,
                 })
                 .collect(),
         }
@@ -1810,6 +1825,42 @@ mod tests {
         let bare = build_prompt(&prompt_request(&[]));
         assert!(!bare.contains("Trailer attributes"));
         assert!(bare.contains("Title: Brake light\n\nCurrent body:\n"));
+    }
+
+    #[test]
+    fn build_prompt_labels_inherited_attributes() {
+        let mut request = prompt_request(&[("Satisfies", "STK_1")]);
+        request.attributes.push(
+            serde_json::from_value(serde_json::json!({
+                "key": "Allocated-to",
+                "value": "SWC_A",
+                "inheritedFrom": ".markspec.yaml"
+            }))
+            .unwrap(),
+        );
+        let prompt = build_prompt(&request);
+        assert!(prompt.contains(
+            "\nSatisfies: STK_1\nAllocated-to: SWC_A (inherited from .markspec.yaml)\n\nCurrent body:"
+        ));
+    }
+
+    #[test]
+    fn build_prompt_omits_blank_inherited_labels() {
+        let mut request = prompt_request(&[("Allocated-to", "SWC_A")]);
+        let prompt_without_label = build_prompt(&request);
+        for label in ["", " \t\r\n"] {
+            request.attributes[0].inherited_from = Some(label.to_string());
+            assert_eq!(build_prompt(&request), prompt_without_label, "{label:?}");
+        }
+    }
+
+    #[test]
+    fn build_prompt_replaces_line_breaks_in_inherited_labels() {
+        let mut request = prompt_request(&[("Allocated-to", "SWC_A")]);
+        request.attributes[0].inherited_from = Some("profile\racme@1\nsource".to_string());
+        assert!(build_prompt(&request).contains(
+            "\nAllocated-to: SWC_A (inherited from profile acme@1 source)\n\nCurrent body:"
+        ));
     }
 
     #[test]
@@ -1934,6 +1985,33 @@ mod tests {
         );
         assert_eq!(result.outcome, PromptOutcome::Ok);
         assert_eq!(result.reply.as_deref(), Some("started"));
+    }
+
+    #[test]
+    fn run_prompt_counts_inherited_labels_toward_the_byte_limit() {
+        let mut request = prompt_request(&[("Allocated-to", "SWC_A")]);
+        request.body = String::new();
+        let overhead = build_prompt(&request).len();
+        request.body = "a".repeat(PROMPT_MAX_BYTES - overhead);
+        assert_eq!(build_prompt(&request).len(), PROMPT_MAX_BYTES);
+        let result = run_fake_prompt(
+            AssistantId::ClaudeCode,
+            "prompt-at-limit-with-attribute",
+            "echo started",
+            &request,
+            Duration::from_secs(10),
+        );
+        assert_eq!(result.outcome, PromptOutcome::Ok);
+
+        request.attributes[0].inherited_from = Some(".markspec.yaml".to_string());
+        let result = run_fake_prompt(
+            AssistantId::ClaudeCode,
+            "prompt-over-limit-with-label",
+            "echo started",
+            &request,
+            Duration::from_secs(10),
+        );
+        assert_eq!(result.outcome, PromptOutcome::PromptTooLong);
     }
 
     #[test]
@@ -2255,6 +2333,25 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(request.attributes[0].key, "Satisfies");
+    }
+
+    #[test]
+    fn prompt_request_deserializes_optional_inherited_source() {
+        let request: PromptRequest = serde_json::from_value(serde_json::json!({
+            "title": "T",
+            "body": "B",
+            "instruction": "I",
+            "attributes": [
+                { "key": "Allocated-to", "value": "SWC_A" },
+                { "key": "Allocated-to", "value": "SWC_A", "inheritedFrom": ".markspec.yaml" }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(
+            request.attributes[0],
+            prompt_request(&[("Allocated-to", "SWC_A")]).attributes[0]
+        );
+        assert_ne!(request.attributes[0], request.attributes[1]);
     }
 
     /// The installed `claude` and the `PATH` it runs with, found as the app
