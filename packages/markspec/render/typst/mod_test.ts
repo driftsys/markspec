@@ -72,6 +72,30 @@ Deno.test("compileTypst: compiles with cmarker", () => {
   assert(result.pdf.length > 1000, "expected PDF with content");
 });
 
+Deno.test("compileTypst: req-block accepts authored and inherited metadata", () => {
+  const source = `#import "lib.typ": req-block
+#import "themes/light.typ" as theme
+
+#req-block(
+  title: "Requirement",
+  labels: ("legacy", ("authored", false), ("inherited", true)),
+  attrs: (
+    ("Id", "legacy"),
+    ("Rationale", "authored", none),
+    ("Priority", "1", "inherited from .markspec.yaml"),
+  ),
+  theme: theme,
+)`;
+
+  const result = compileTypst(source, {
+    workspace: WORKSPACE,
+    fontPaths: [FONT_PATH],
+  });
+
+  assertEquals(result.diagnostics.map((d) => d.message), []);
+  assert(result.pdf !== undefined, "expected PDF output");
+});
+
 Deno.test("compileTypst: reports error for invalid Typst", () => {
   const source = "#undefined-function()";
 

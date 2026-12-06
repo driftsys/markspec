@@ -534,21 +534,23 @@ Each entry block is laid out top-to-bottom:
    `space-1` (4pt) from title line.
 3. **Metadata line** — small size, italic, secondary text color. Margin-top:
    `space-2` (8pt) from body. Attributes separated by `·` (middle dot with
-   spaces). Attribute order: `Id`, then traceability (`Satisfies` / `Verifies` /
-   `Derived-from`), then any other key-value attributes.
+   spaces). Authored rows follow source order, with inherited rows after them.
 
 The 2px left border starts flush with the first line of the title — no top
 padding above the title. Inter-block margin is `space-3` (12pt).
 
 #### Label pills
 
-Labels (e.g., `ASIL-B`, `performance`, `real-time`) are rendered as pills
-(rounded badges):
+Labels such as `ASIL-B`, `performance`, and `real-time` are rendered as pills
+(rounded badges). The renderer splits every authored and inherited `Labels` row
+on commas, trims whitespace, drops empty values, and keeps the first occurrence
+of each label.
 
 - Font size: small (8.5pt), weight 500.
 - Padding: 1pt vertical, 7pt horizontal.
 - Border-radius: 9pt (fully rounded).
-- Background: code background color (neutral — no type color).
+- Authored pills use the neutral code background color. Inherited PDF pills use
+  a thin outline in the secondary text color.
 - Text color: secondary text color.
 - Each pill has `white-space: nowrap` (a single label never breaks).
 
@@ -586,22 +588,29 @@ Entry blocks in PDF output are rendered by `req-block()` in
 - **Border**: `stroke: (left: 2pt + color)` — left side only.
 - **Inset**: `left: 12pt, top: 0pt, bottom: 4pt, right: 0pt`.
 
+The metadata line writes an inherited attribute as
+`Key: value (inherited from <source>)`. Each inherited `Labels` row also appears
+in the metadata line with its source. Authored `Labels` rows appear only as
+pills.
+
 The function signature:
 
 ```typst
 #req-block(
-  type: "req",         // "req" | "spec" | "test"
+  color: "blue",      // Palette hue or none
   display-id: "…",
   title: "…",
   body: render("…"),   // entry body rendered via cmarker
-  attrs: (("Key", "Value"),),   // (key, value) pairs; trailing comma required
-  labels: ("ASIL-B",),          // label strings; trailing comma required
+  attrs: (("Priority", "1", "inherited from .markspec.yaml"),),
+  labels: (("ASIL-B", false),),
   theme: theme,
 )
 ```
 
-The trailing comma on single-element arrays is required: `(expr)` is a
-parenthesised expression in Typst, not a 1-element array.
+The `attrs` array accepts `(key, value, note)` triples and `(key, value)` pairs.
+A note is `none` for an authored attribute. The `labels` array accepts
+`(label, inherited)` pairs and plain strings for authored pills. A
+single-element array requires a trailing comma in Typst.
 
 The `body` argument receives already-rendered Typst content: `render("…")` calls
 `cmarker`'s `render` to convert the entry's Markdown body to Typst. The pipeline

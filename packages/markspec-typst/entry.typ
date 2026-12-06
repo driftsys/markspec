@@ -24,9 +24,11 @@
 ///
 /// - label (str): label text (e.g. "ASIL-B")
 /// - theme (module): theme module for colors
+/// - inherited (bool): use an outline for an inherited label
 /// -> content
-#let pill(label, theme) = box(
-  fill: theme.bg-code,
+#let pill(label, theme, inherited: false) = box(
+  fill: if inherited { none } else { theme.bg-code },
+  stroke: if inherited { 0.5pt + theme.secondary } else { none },
   radius: 9pt,
   inset: (x: 7pt, y: 1pt),
   text(size: size-small, weight: "medium", fill: theme.secondary, label),
@@ -52,8 +54,9 @@
 /// - display-id (str): human-readable display ID (e.g. "SWE_BRK_0107").
 /// - title (str): entry title
 /// - body (content): body content
-/// - attrs (array): array of (key, value) pairs for the metadata line
-/// - labels (array): array of label strings for pill rendering
+/// - attrs (array): (key, value) pairs or (key, value, note) triples.
+///   A note is an inheritance source string or `none`.
+/// - labels (array): label strings or (label, inherited) pairs
 /// - theme (module): theme module for colors
 /// -> content
 #let req-block(
@@ -83,7 +86,12 @@
           box({
             for (i, label) in labels.enumerate() {
               if i > 0 { h(4pt) }
-              pill(label, theme)
+              if type(label) == array {
+                let (value, inherited) = label
+                pill(value, theme, inherited: inherited)
+              } else {
+                pill(label, theme)
+              }
             }
           })
         }
@@ -95,20 +103,25 @@
         text(size: size-body, body)
       }
 
-      // Metadata line (unchanged)
+      // Metadata line
       if attrs.len() > 0 {
         v(space-2)
         set text(size: size-small, style: "italic", fill: theme.secondary)
         let traceability-keys = ("Satisfies", "Verifies", "Derived-from")
         let parts = ()
-        for (key, value) in attrs {
-          if key in traceability-keys {
+        for attr in attrs {
+          let key = attr.at(0)
+          let value = attr.at(1)
+          let note = attr.at(2, default: none)
+          let part = if key in traceability-keys {
             let refs = value.split(",").map(s => s.trim())
             let linked = refs.map(r => cross-ref(r))
-            parts.push([#key: #linked.join([, ])])
+            [#key: #linked.join([, ])]
           } else {
-            parts.push([#key: #value])
+            [#key: #value]
           }
+          if note != none { part += [ (#note)] }
+          parts.push(part)
         }
         parts.join[ #sym.dot.c ]
       }

@@ -91,26 +91,26 @@ the default at its source.
 
 ## Rendered views (#1100)
 
-Amended by #1100. Rendered views show effective attributes: the authored values
-followed by the inherited values. An inherited value names its source with the
-same label as the traceability report (`formatInheritedSource(source, true)`).
-For a front-matter default, this label names the file. `markspec show` prints
+Amended by #1100 and #1122. Rendered views show the authored values followed by
+the inherited values. An inherited value names its source with the same label as
+the traceability report (`formatInheritedSource(source, true)`). For a
+front-matter default, this label names the file. `markspec show` prints
 `front matter`.
 
 - **One core helper.** `effectiveAttributeRows(entry)` in `core/defaults`
   returns `{ key, value, inherited? }` rows: the authored `rawAttributes` in
   source order, then each inherited value, then an inherited `Discipline`, which
   lives only in `inheritedAttributes`. The book site, the MarkDesk document and
-  entry views, and the MCP entry resource all use it; none recomputes the split.
+  entry views, the MCP entry resource, and `markspec doc build` all use it.
 - **Tail order, no per-value flag.** Compiled entries append inherited values to
   the end of `rawAttributes` in `inheritedAttributes` order, so the helper
   identifies them by matching keys and values in that order. If the rows do not
   match, the helper keeps all raw rows as authored and includes only inherited
   `Discipline`. The core model and compiled output gain no flag.
-- **Effective entries for re-parsed views.** The book site and the MarkDesk
-  document view parse Markdown again. `RenderChapterOptions.effectiveEntry` maps
-  a parsed entry to the compiled entry of the same file, matched by
-  `location.line` and display ID. Without it, the parsed entry renders as
+- **Effective entries for re-parsed views.** The book site, the MarkDesk
+  document view, and `markspec doc build` parse Markdown again. The shared
+  `effectiveEntryLookup` matches a parsed entry to a compiled entry of the same
+  file by `location.line` and display ID. An unmatched entry renders as
   authored.
 - **HTML.** Pills come from every `Labels` row, split on commas, without
   duplicates, so a second `Labels` trailer is no longer lost. An inherited pill
@@ -122,8 +122,10 @@ For a front-matter default, this label names the file. `markspec show` prints
   `DESK_API_VERSION` is 4 (see [ADR-035](adr-035-markdesk.md)). The MCP entry
   resource writes an inherited item as
   `- **Key**: value (inherited from <source>)`.
-- **Not in scope.** `markspec doc build` (PDF) never compiles, so it shows
-  authored values only (#1122).
+- **PDF.** Pills come from every `Labels` row, split on commas and deduplicated
+  in first occurrence order. An inherited pill has an outline. The metadata line
+  shows each inherited value, including inherited `Labels` rows, with
+  `(inherited from <source>)`.
 
 Alternatives considered: showing authored values only, with inheritance in a
 tooltip or panel, was rejected because readers of a published book would not see

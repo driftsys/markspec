@@ -71,6 +71,17 @@ export interface EffectiveAttributeRow extends Attribute {
   readonly inherited?: InheritedSource;
 }
 
+/** Match parsed entries to compiled entries from the same file by line and display ID. */
+export function effectiveEntryLookup(
+  entries: readonly Entry[],
+): (parsed: Entry) => Entry | undefined {
+  const byLine = new Map(entries.map((entry) => [entry.location.line, entry]));
+  return (parsed) => {
+    const compiled = byLine.get(parsed.location.line);
+    return compiled?.displayId === parsed.displayId ? compiled : undefined;
+  };
+}
+
 /**
  * Return authored rows in source order, followed by inherited rows with their
  * sources. If the appended rows do not match, keep all raw rows as authored

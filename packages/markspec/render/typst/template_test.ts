@@ -1,8 +1,8 @@
-import { assertStringIncludes } from "@std/assert";
+import { assertNotMatch, assertStringIncludes } from "@std/assert";
 import { generateTypstDocument } from "./template.ts";
 import type { DocumentMetadata } from "./template.ts";
 import type { Entry } from "../../core/mod.ts";
-import { makeDisplayId } from "../../core/mod.ts";
+import { makeDisplayId, parse } from "../../core/mod.ts";
 
 Deno.test("generateTypstDocument: imports markspec-doc and cmarker", () => {
   const result = generateTypstDocument("Hello world");
@@ -186,4 +186,19 @@ Deno.test("generateTypstDocument: identified entry does not emit legacy type: ar
   ) {
     throw new Error("Legacy type: category argument found in output");
   }
+});
+
+Deno.test("generateTypstDocument: emits unique pills from every authored Labels trailer", () => {
+  const markdown = `- [STK_0001] Requirement
+
+      Labels: first, shared
+      Labels: shared, , second
+`;
+  const result = generateTypstDocument(markdown, {}, parse(markdown));
+
+  assertStringIncludes(
+    result,
+    'labels: (("first", false), ("shared", false), ("second", false),)',
+  );
+  assertNotMatch(result, /attrs: .*"Labels"/);
 });

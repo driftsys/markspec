@@ -29,8 +29,11 @@ import type {
   Entry,
   ProjectConfig,
 } from "../core/mod.ts";
+import { effectiveEntryLookup } from "../core/mod.ts";
 import { renderChapterHtml } from "./site/mod.ts";
 import type { BookStructure, Chapter } from "./summary/mod.ts";
+
+export { effectiveEntryLookup };
 
 // ── Build API ─────────────────────────────────────────────────────────────
 
@@ -67,17 +70,6 @@ export interface BuildBookResult {
   readonly chapters: readonly BuiltChapter[];
   /** Diagnostics collected during rendering. */
   readonly diagnostics: readonly Diagnostic[];
-}
-
-/** Match parsed entries to compiled entries from the same file by line and display ID. */
-export function effectiveEntryLookup(
-  entries: readonly Entry[],
-): (parsed: Entry) => Entry | undefined {
-  const byLine = new Map(entries.map((entry) => [entry.location.line, entry]));
-  return (parsed) => {
-    const compiled = byLine.get(parsed.location.line);
-    return compiled?.displayId === parsed.displayId ? compiled : undefined;
-  };
 }
 
 /**

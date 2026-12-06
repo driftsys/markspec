@@ -5,12 +5,15 @@
  * and project metadata. The generated document uses cmarker for
  * CommonMark-to-Typst conversion and the markspec-doc template for
  * page layout and typography. Entry blocks are rendered as structured
- * `req-block` calls with admonition-style left borders.
+ * `req-block` calls with admonition-style left borders, effective attributes,
+ * and inheritance notes.
  */
 
 import {
+  effectiveAttributeRows,
   type EffectiveProfile,
   type Entry,
+  formatInheritedSource,
   resolveEntryColor,
 } from "../../core/mod.ts";
 
@@ -29,10 +32,16 @@ export interface DocumentMetadata {
  * When entries are provided, the markdown is split at entry block
  * boundaries: prose segments are rendered via cmarker, and entry
  * blocks are rendered as structured `req-block` Typst calls.
+ * A matching compiled entry supplies effective attributes. Otherwise,
+ * the parsed entry supplies its own attributes.
  *
  * @param markdown - Preprocessed Markdown content
  * @param metadata - Document metadata
  * @param entries - Parsed entries with position info (optional)
+ * @param typstPackageImportPrefix - Workspace-absolute package import prefix
+ * @param imageBasePrefix - Workspace-absolute image path prefix
+ * @param profile - Effective profile for resolving entry colors
+ * @param effectiveEntry - Lookup for the compiled entry matching a parsed entry
  */
 export function generateTypstDocument(
   markdown: string,
@@ -41,9 +50,10 @@ export function generateTypstDocument(
   typstPackageImportPrefix: string = "",
   imageBasePrefix: string = "",
   profile: EffectiveProfile | undefined = undefined,
+  effectiveEntry?: (parsed: Entry) => Entry | undefined,
 ): string {
   const metaArgs = buildMetaArgs(metadata);
-  const prefix = typstPackageImportPrefix;
+  const prefix = escapeTypstString(typstPackageImportPrefix);
   const imports = `#import "${prefix}lib.typ": markspec-doc, req-block
 #import "${prefix}vendor/cmarker/lib.typ": render
 #import "${prefix}themes/light.typ" as theme`;
@@ -78,7 +88,12 @@ export function generateTypstDocument(
       if (seg.content.trim() === "") return "";
       return `#${renderCall}("${escapeTypstString(seg.content)}"${scopeArg})`;
     }
-    return renderEntryTypst(seg.entry, profile, scopeArg);
+    return renderEntryTypst(
+      seg.entry,
+      profile,
+      scopeArg,
+      effectiveEntry?.(seg.entry),
+    );
   }).filter((s) => s !== "").join("\n\n");
 
   return `${imports}\n\n${imageBinding}\n\n${showRule}\n\n${body}\n`;
@@ -188,26 +203,40 @@ function findEntryEnd(lines: readonly string[], start: number): number {
 function renderEntryTypst(
   entry: Entry,
   profile: EffectiveProfile | undefined,
-  scopeArg: string = "",
+  scopeArg: string,
+  effectiveEntry = entry,
 ): string {
   const color = resolveEntryColor(entry, profile);
 
-  // Extract labels from attributes
-  const labelsAttr = entry.rawAttributes.find((a) => a.key === "Labels");
-  const labels = labelsAttr
-    ? labelsAttr.value.split(",").map((s) => s.trim()).filter((s) =>
-      s.length > 0
-    )
-    : [];
+  const labels = new Set<string>();
+  const pills: string[] = [];
+  const attrs: string[] = [];
+  for (
+    const { key, value, inherited } of effectiveAttributeRows(effectiveEntry)
+  ) {
+    if (key === "Labels") {
+      for (const segment of value.split(",")) {
+        const label = segment.trim();
+        if (!label || labels.has(label)) continue;
+        labels.add(label);
+        pills.push(
+          `("${escapeTypstString(label)}", ${inherited !== undefined})`,
+        );
+      }
+      if (!inherited) continue;
+    }
 
-  // Build attrs array (excluding Labels — those go into pills)
-  const attrs = entry.rawAttributes
-    .filter((a) => a.key !== "Labels")
-    .map((a) =>
-      `("${escapeTypstString(a.key)}", "${escapeTypstString(a.value)}")`
+    const note = inherited
+      ? `"${
+        escapeTypstString(
+          `inherited from ${formatInheritedSource(inherited, true)}`,
+        )
+      }"`
+      : "none";
+    attrs.push(
+      `("${escapeTypstString(key)}", "${escapeTypstString(value)}", ${note})`,
     );
-
-  const labelsTypst = labels.map((l) => `"${escapeTypstString(l)}"`);
+  }
 
   // Escape body content
   const bodyEscaped = escapeTypstString(entry.body);
@@ -215,12 +244,10 @@ function renderEntryTypst(
   // Always use trailing comma so Typst treats single-element arrays correctly.
   // Without it, `(expr)` is just parenthesised `expr`, not a 1-element array.
   const attrsStr = attrs.length > 0 ? `(${attrs.join(", ")},)` : "()";
-  const labelsStr = labelsTypst.length > 0
-    ? `(${labelsTypst.join(", ")},)`
-    : "()";
+  const labelsStr = pills.length > 0 ? `(${pills.join(", ")},)` : "()";
 
   return `#req-block(
-  color: ${color === null ? "none" : `"${color}"`},
+  color: ${color === null ? "none" : `"${escapeTypstString(color)}"`},
   display-id: "${escapeTypstString(entry.displayId)}",
   title: "${escapeTypstString(entry.title)}",
   body: render("${bodyEscaped}"${scopeArg}),

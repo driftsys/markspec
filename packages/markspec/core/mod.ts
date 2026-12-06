@@ -271,6 +271,7 @@ export {
   effectiveAttributeRows,
   formatInheritedSource,
 } from "./defaults/mod.ts";
+export { effectiveEntryLookup } from "./model/default_attributes.ts";
 export type {
   DefaultAttributeOptions,
   DefaultAttributeSources,

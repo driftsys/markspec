@@ -1,7 +1,16 @@
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assertEquals,
+  assertStrictEquals,
+  assertStringIncludes,
+} from "@std/assert";
 import { ulid } from "@std/ulid";
-import { compile } from "../core/mod.ts";
-import { buildBook, detectSlugCollisions, slugForChapterPath } from "./mod.ts";
+import { compile, parse } from "../core/mod.ts";
+import {
+  buildBook,
+  detectSlugCollisions,
+  effectiveEntryLookup,
+  slugForChapterPath,
+} from "./mod.ts";
 import { parseSummary } from "./summary/mod.ts";
 
 Deno.test("buildBook: matches a chapter with a './' prefix to its compiled entries", async () => {
@@ -41,6 +50,19 @@ Deno.test("buildBook: matches a chapter with a './' prefix to its compiled entri
     '<span class="inherited">Rationale: <code>Project rationale</code>' +
       " (inherited from .markspec.yaml)</span>",
   );
+});
+
+Deno.test("book effectiveEntryLookup: matches the display ID at the parsed line", () => {
+  const markdown = "- [STK_0001] Requirement\n\n  Requirement body.\n";
+  const [compiled] = parse(markdown);
+  const [matching] = parse(markdown);
+  const [differentId] = parse(markdown.replace("STK_0001", "STK_0002"));
+  const [differentLine] = parse(`\n${markdown}`);
+  const lookup = effectiveEntryLookup([compiled]);
+
+  assertStrictEquals(lookup(matching), compiled);
+  assertStrictEquals(lookup(differentId), undefined);
+  assertStrictEquals(lookup(differentLine), undefined);
 });
 
 Deno.test("slugForChapterPath: strips .md extension", () => {
