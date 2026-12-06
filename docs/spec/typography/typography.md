@@ -589,9 +589,10 @@ Entry blocks in PDF output are rendered by `req-block()` in
 - **Inset**: `left: 12pt, top: 0pt, bottom: 4pt, right: 0pt`.
 
 The metadata line writes an inherited attribute as
-`Key: value (inherited from <source>)`. Each inherited `Labels` row also appears
-in the metadata line with its source. Authored `Labels` rows appear only as
-pills.
+`Key: value (inherited from <source>)`. An inherited `Labels` row appears in the
+metadata line with its source, listing only the labels that first get a pill
+from that row; a row whose labels all have a pill already is left out. Authored
+`Labels` rows appear only as pills.
 
 The function signature:
 
