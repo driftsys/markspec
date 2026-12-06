@@ -142,6 +142,16 @@ it("sends attributes in API order and labels only inherited values", async () =>
               value: "SWC_A",
               inherited: { kind: "config", label: ".markspec.yaml" },
             },
+            {
+              key: "Discipline",
+              value: "Software",
+              inherited: {
+                kind: "profile",
+                file: "profiles/acme/markspec.yaml",
+                profile: "acme@1",
+                label: "profile acme@1",
+              },
+            },
           ],
         })
       ),
@@ -153,6 +163,7 @@ it("sends attributes in API order and labels only inherited values", async () =>
     .toStrictEqual([
       { key: "Satisfies", value: "STK_BRK_0001" },
       { key: "Allocated-to", value: "SWC_A", inheritedFrom: ".markspec.yaml" },
+      { key: "Discipline", value: "Software", inheritedFrom: "profile acme@1" },
     ]);
 });
 

@@ -390,8 +390,8 @@ impl PromptResult {
 }
 
 /// The prompt sent to the assistant for `request`. The block of trailer
-/// attributes is left out when the entry has none. Inherited values include
-/// their source label.
+/// attributes is left out when the entry has none. A nonblank inherited source
+/// label appears on the same line as its attribute.
 pub fn build_prompt(request: &PromptRequest) -> String {
     let mut prompt = String::from(
         "You are rewriting the body of one requirement in a MarkSpec Markdown document.\n\
@@ -405,7 +405,12 @@ pub fn build_prompt(request: &PromptRequest) -> String {
         prompt.push_str("Trailer attributes (context only, do not return them):\n");
         for attribute in &request.attributes {
             prompt.push_str(&format!("{}: {}", attribute.key, attribute.value));
-            if let Some(source) = &attribute.inherited_from {
+            if let Some(source) = attribute
+                .inherited_from
+                .as_deref()
+                .filter(|source| !source.trim().is_empty())
+            {
+                let source = source.replace(['\r', '\n'], " ");
                 prompt.push_str(&format!(" (inherited from {source})"));
             }
             prompt.push('\n');
@@ -1840,6 +1845,25 @@ mod tests {
     }
 
     #[test]
+    fn build_prompt_omits_blank_inherited_labels() {
+        let mut request = prompt_request(&[("Allocated-to", "SWC_A")]);
+        let prompt_without_label = build_prompt(&request);
+        for label in ["", " \t\r\n"] {
+            request.attributes[0].inherited_from = Some(label.to_string());
+            assert_eq!(build_prompt(&request), prompt_without_label, "{label:?}");
+        }
+    }
+
+    #[test]
+    fn build_prompt_replaces_line_breaks_in_inherited_labels() {
+        let mut request = prompt_request(&[("Allocated-to", "SWC_A")]);
+        request.attributes[0].inherited_from = Some("profile\racme@1\nsource".to_string());
+        assert!(build_prompt(&request).contains(
+            "\nAllocated-to: SWC_A (inherited from profile acme@1 source)\n\nCurrent body:"
+        ));
+    }
+
+    #[test]
     fn build_prompt_is_the_fixed_template() {
         let prompt = build_prompt(&prompt_request(&[
             ("Satisfies", "STK_1"),
@@ -1961,6 +1985,33 @@ mod tests {
         );
         assert_eq!(result.outcome, PromptOutcome::Ok);
         assert_eq!(result.reply.as_deref(), Some("started"));
+    }
+
+    #[test]
+    fn run_prompt_counts_inherited_labels_toward_the_byte_limit() {
+        let mut request = prompt_request(&[("Allocated-to", "SWC_A")]);
+        request.body = String::new();
+        let overhead = build_prompt(&request).len();
+        request.body = "a".repeat(PROMPT_MAX_BYTES - overhead);
+        assert_eq!(build_prompt(&request).len(), PROMPT_MAX_BYTES);
+        let result = run_fake_prompt(
+            AssistantId::ClaudeCode,
+            "prompt-at-limit-with-attribute",
+            "echo started",
+            &request,
+            Duration::from_secs(10),
+        );
+        assert_eq!(result.outcome, PromptOutcome::Ok);
+
+        request.attributes[0].inherited_from = Some(".markspec.yaml".to_string());
+        let result = run_fake_prompt(
+            AssistantId::ClaudeCode,
+            "prompt-over-limit-with-label",
+            "echo started",
+            &request,
+            Duration::from_secs(10),
+        );
+        assert_eq!(result.outcome, PromptOutcome::PromptTooLong);
     }
 
     #[test]

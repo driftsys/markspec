@@ -680,21 +680,20 @@ built: the first prompt" below).
   entry's title, current body, effective trailer attributes (read-only context),
   and the instruction, and passes it as an argument. Inherited attribute values
   stay in the prompt and read `Key: value (inherited from <label>)`, where the
-  label is the API's `inherited.label`, the text MarkDesk shows beside the
-  value. They are marked, not dropped, because a default such as `Allocated-to`
-  or `Discipline` is context for a body rewrite, and not unmarked, because the
-  assistant would otherwise read them as authored (#1125). The bridge attribute
-  carries an optional `inheritedFrom` string (Rust `inherited_from`, serde
-  default), so a request from an older UI build still deserializes. Attributes
-  keep the API order: authored values, then inherited values. Rejected: sending
-  the whole `inherited` object (kind, file, profile) to Rust, which adds surface
-  for no gain over the label. A prompt over 100 000 bytes is refused before any
-  process starts. The run reuses the Test machinery: a fresh empty temporary
-  folder with mode 0700, never the product folder; its own process group; a 120
-  s timeout and a cancel that kill the whole group (SAD_DESK_0029). A reply over
-  20 000 characters is refused. A prompt run and a Test share one guard and
-  never overlap; the second one gets "An assistant run is already in progress."
-  Only Claude Code runs prompts (SAD_DESK_0028), with
+  label is the API's `inherited.label`, the same text MarkDesk shows beside the
+  value or in a tooltip for labels. The shell omits blank source labels and
+  replaces each CR or LF in a source label with a space. The marker identifies
+  defaults such as `Allocated-to` or `Discipline` as inherited context for a
+  body rewrite (#1125). The bridge attribute carries an optional `inheritedFrom`
+  string (Rust `inherited_from`, serde default), so a request from an older UI
+  build still deserializes. Attributes keep the API order: authored values, then
+  inherited values. A prompt over 100 000 bytes is refused before any process
+  starts. The run reuses the Test machinery: a fresh empty temporary folder with
+  mode 0700, never the product folder; its own process group; a 120 s timeout
+  and a cancel that kill the whole group (SAD_DESK_0029). A reply over 20 000
+  characters is refused. A prompt run and a Test share one guard and never
+  overlap; the second one gets "An assistant run is already in progress." Only
+  Claude Code runs prompts (SAD_DESK_0028), with
   `-p <prompt> --output-format text --tools "" --strict-mcp-config
   --setting-sources "" --disable-slash-commands --no-session-persistence
   --append-system-prompt <text>`.
@@ -878,6 +877,11 @@ turns Accept into a review task, and authors start to accept without reading.
 
 Adding a new entry is common, but it needs ID minting and placement rules. It
 comes as a later prompt feature on the same flow.
+
+### Sending the full inherited object to the shell
+
+Sending the full `inherited` object would add kind, file, and profile fields to
+the bridge contract. The shell only uses the display label to build the prompt.
 
 ### The Tauri shell writes the file
 
