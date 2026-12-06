@@ -125,7 +125,13 @@ front-matter default, this label names the file. `markspec show` prints
 - **PDF.** Pills come from every `Labels` row, split on commas and deduplicated
   in first occurrence order. An inherited pill has an outline. The metadata line
   shows each inherited value, including inherited `Labels` rows, with
-  `(inherited from <source>)`.
+  `(inherited from <source>)`. The source is written out in the text because a
+  PDF has no tooltip. The Typst `req-block` and `pill` helpers accept both the
+  new argument forms (label pairs, attribute triples) and the old plain strings.
+- **Include renderer unchanged.** `render/includes/mod.ts` writes every raw
+  trailer as Markdown that is parsed again as an authored entry block. Writing
+  inherited values there would turn them into authored trailers, so the include
+  renderer is left as it is. The template change shows the inherited values.
 
 Alternatives considered: showing authored values only, with inheritance in a
 tooltip or panel, was rejected because readers of a published book would not see
