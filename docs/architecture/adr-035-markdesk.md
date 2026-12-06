@@ -677,14 +677,15 @@ built: the first prompt" below).
   folder; nothing removes it. The response carries the new document `ETag`. A
   write failure answers 500 `write-failed`.
 - **Prompt run.** The shell builds the prompt from a fixed template with the
-  entry's title, current body, trailer attributes (read-only context), and the
-  instruction, and passes it as an argument; a prompt over 100 000 bytes is
-  refused before any process starts. The run reuses the Test machinery: a fresh
-  empty temporary folder with mode 0700, never the product folder; its own
-  process group; a 120 s timeout and a cancel that kill the whole group
-  (SAD_DESK_0029). A reply over 20 000 characters is refused. A prompt run and a
-  Test share one guard and never overlap; the second one gets "An assistant run
-  is already in progress." Only Claude Code runs prompts (SAD_DESK_0028), with
+  entry's title, current body, effective trailer attributes (read-only context),
+  and the instruction, and passes it as an argument. Inherited attribute values
+  include their source label. A prompt over 100 000 bytes is refused before any
+  process starts. The run reuses the Test machinery: a fresh empty temporary
+  folder with mode 0700, never the product folder; its own process group; a 120
+  s timeout and a cancel that kill the whole group (SAD_DESK_0029). A reply over
+  20 000 characters is refused. A prompt run and a Test share one guard and
+  never overlap; the second one gets "An assistant run is already in progress."
+  Only Claude Code runs prompts (SAD_DESK_0028), with
   `-p <prompt> --output-format text --tools "" --strict-mcp-config
   --setting-sources "" --disable-slash-commands --no-session-persistence
   --append-system-prompt <text>`.

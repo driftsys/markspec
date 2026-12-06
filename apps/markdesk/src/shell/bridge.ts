@@ -61,8 +61,13 @@ export interface AssistantPromptRequest {
   title: string;
   body: string;
   instruction: string;
-  /** Trailer attributes, sent as read-only context. */
-  attributes: { key: string; value: string }[];
+  /** Effective trailer attributes, sent as read-only context in API order. */
+  attributes: {
+    key: string;
+    value: string;
+    /** Display label of the source, present for inherited values. */
+    inheritedFrom?: string;
+  }[];
 }
 
 /** How a prompt run ended. */

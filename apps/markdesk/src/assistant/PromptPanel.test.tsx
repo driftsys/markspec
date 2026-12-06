@@ -130,6 +130,32 @@ it("submits with Enter and shows the proposal with a word diff", async () => {
   expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
 });
 
+it("sends attributes in API order and labels only inherited values", async () => {
+  const { bridge } = mountApp({
+    client: fakePromptClient({
+      entry: vi.fn(async (id: string) =>
+        entryFixture(id, {
+          attributes: [
+            { key: "Satisfies", value: "STK_BRK_0001" },
+            {
+              key: "Allocated-to",
+              value: "SWC_A",
+              inherited: { kind: "config", label: ".markspec.yaml" },
+            },
+          ],
+        })
+      ),
+    }),
+  });
+  await send(await pickReady(), "rewrite");
+  await screen.findByRole("heading", { name: "Proposed" });
+  expect(vi.mocked(bridge.runAssistantPrompt).mock.calls[0][1].attributes)
+    .toStrictEqual([
+      { key: "Satisfies", value: "STK_BRK_0001" },
+      { key: "Allocated-to", value: "SWC_A", inheritedFrom: ".markspec.yaml" },
+    ]);
+});
+
 it("says so when a proposal changes only line breaks or spacing", async () => {
   mountApp({
     client: fakePromptClient({
