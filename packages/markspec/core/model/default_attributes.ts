@@ -72,6 +72,20 @@ export interface EffectiveAttributeRow extends Attribute {
 }
 
 /**
+ * The caller must pass compiled entries from a single file. The lookup keys
+ * entries by line, checks the display ID, and performs no file check.
+ */
+export function effectiveEntryLookup(
+  entries: readonly Entry[],
+): (parsed: Entry) => Entry | undefined {
+  const byLine = new Map(entries.map((entry) => [entry.location.line, entry]));
+  return (parsed) => {
+    const compiled = byLine.get(parsed.location.line);
+    return compiled?.displayId === parsed.displayId ? compiled : undefined;
+  };
+}
+
+/**
  * Return authored rows in source order, followed by inherited rows with their
  * sources. If the appended rows do not match, keep all raw rows as authored
  * and include only inherited Discipline, which is stored separately.

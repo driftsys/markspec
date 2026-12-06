@@ -72,6 +72,41 @@ Deno.test("compileTypst: compiles with cmarker", () => {
   assert(result.pdf.length > 1000, "expected PDF with content");
 });
 
+Deno.test("compileTypst: req-block displays inheritance notes and pill outlines", () => {
+  const source = `#import "lib.typ": req-block, pill
+#import "themes/light.typ" as theme
+
+#let requirement = req-block(
+  title: "Requirement",
+  labels: ("legacy", ("authored", false), ("inherited", true)),
+  attrs: (
+    ("Id", "legacy"),
+    ("Rationale", "authored", none),
+    ("Priority", "1", "inherited from .markspec.yaml"),
+  ),
+  theme: theme,
+)
+#assert(repr(requirement).contains("inherited from .markspec.yaml"),
+  message: "expected an inheritance note in the requirement block")
+#let authored = pill("authored", theme)
+#let inherited = pill("inherited", theme, inherited: true)
+#assert(authored.fill == theme.bg-code and authored.stroke == none,
+  message: "expected a filled authored pill")
+#assert(inherited.fill == none and inherited.stroke != none,
+  message: "expected an outlined inherited pill")
+#assert(repr(requirement).contains("stroke: " + repr(inherited.stroke)),
+  message: "expected the outlined pill in the requirement block")
+#requirement`;
+
+  const result = compileTypst(source, {
+    workspace: WORKSPACE,
+    fontPaths: [FONT_PATH],
+  });
+
+  assertEquals(result.diagnostics.map((d) => d.message), []);
+  assert(result.pdf !== undefined, "expected PDF output");
+});
+
 Deno.test("compileTypst: reports error for invalid Typst", () => {
   const source = "#undefined-function()";
 

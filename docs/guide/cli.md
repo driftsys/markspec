@@ -1293,6 +1293,11 @@ markspec sync show STK_BRK_0001
 
 Generate a single-document PDF via Typst.
 
+Entry blocks show authored and inherited attribute values, and label pills from
+every `Labels` trailer. Inherited values show their source next to the value; an
+inherited label is an outlined pill, and its source is listed in the attribute
+line.
+
 ```sh
 markspec doc build <file>
 ```

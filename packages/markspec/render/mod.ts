@@ -4,6 +4,8 @@
  * Rendering subsystem — converts preprocessed Markdown to PDF via
  * Typst. Uses cmarker for CommonMark-to-Typst conversion and the
  * markspec-doc template for page layout and IBM Plex typography.
+ * With `sourceFilePath` set, entry blocks use effective attributes from
+ * matching compiled entries. Without it, entries show their authored attributes.
  *
  * This module is lazy-imported by CLI commands that produce rendered
  * output (doc build, book build). It is never loaded by parse,
@@ -16,7 +18,7 @@ import type {
   EffectiveProfile,
   ProjectConfig,
 } from "../core/mod.ts";
-import { parse } from "../core/mod.ts";
+import { effectiveEntryLookup, parse } from "../core/mod.ts";
 import { generateTypstDocument } from "./typst/template.ts";
 import type { DocumentMetadata } from "./typst/template.ts";
 import { compileTypst } from "./typst/mod.ts";
@@ -32,7 +34,7 @@ import {
 
 /** Options for rendering a Markdown document. */
 export interface RenderOptions {
-  /** Compiled project model for resolving references. */
+  /** Compiled project model supplying effective attributes when `sourceFilePath` is set. */
   readonly compiled: CompileResult;
   /** Project configuration from project.yaml. */
   readonly config: ProjectConfig;
@@ -44,6 +46,8 @@ export interface RenderOptions {
   /**
    * Absolute path to the source Markdown file on disk.
    *
+   * Identifies the file in the compiled model for effective attribute lookup.
+   * When omitted, entries show their authored attributes.
    * The Typst compiler resolves relative paths in the source
    * (`![image](./asset.svg)`, etc.) against this file's directory.
    * When omitted, relative paths resolve against `typstPackagePath`
@@ -149,7 +153,9 @@ export function renderPdf(
  * Render a Markdown document to Typst source.
  *
  * Generates the Typst document without compiling to PDF. Useful for
- * debugging and inspection.
+ * debugging and inspection. With `sourceFilePath` set, parsed entries use
+ * effective attributes from a compiled match when available. Entries otherwise
+ * show their authored attributes.
  *
  * @param markdown - Preprocessed Markdown content
  * @param options - Render options with compiled model and config
@@ -157,6 +163,7 @@ export function renderPdf(
  *   to use for the markspec-typst package imports (e.g. `"/"` or
  *   `"/path/to/markspec-typst/"`). Defaults to empty (imports
  *   resolved relative to workspace root).
+ * @param imageBasePrefix - Optional workspace-absolute image path prefix
  * @returns Typst source string
  */
 export function renderTypst(
@@ -172,6 +179,14 @@ export function renderTypst(
 
   // Parse entries from the markdown for structured rendering
   const entries = parse(markdown);
+  const sourceFile = options.sourceFilePath && resolve(options.sourceFilePath);
+  const effectiveEntry = sourceFile
+    ? effectiveEntryLookup(
+      [...options.compiled.entries.values()].filter((entry) =>
+        resolve(entry.location.file) === sourceFile
+      ),
+    )
+    : undefined;
 
   return generateTypstDocument(
     markdown,
@@ -180,6 +195,7 @@ export function renderTypst(
     typstPackageImportPrefix,
     imageBasePrefix,
     options.profile,
+    effectiveEntry,
   );
 }
 

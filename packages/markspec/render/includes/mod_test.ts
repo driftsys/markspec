@@ -96,6 +96,40 @@ Deno.test("processIncludes: display ID resolves to full entry", async () => {
   );
 });
 
+Deno.test("processIncludes: writes only authored trailers from a compiled entry", async () => {
+  const authored = testEntry();
+  const entry = {
+    ...authored,
+    rawAttributes: [
+      ...authored.rawAttributes,
+      { key: "Labels", value: "document" },
+    ],
+    inheritedAttributes: [{
+      key: "Labels",
+      values: ["document"],
+      source: { kind: "front-matter" as const, file: "test.md" },
+    }],
+  };
+  const result = await processIncludes(
+    "<!-- include: SRS_BRK_0001 -->",
+    options([entry]),
+  );
+
+  assertEquals(result.diagnostics, []);
+  assertEquals(
+    result.output,
+    [
+      "- [SRS_BRK_0001] Sensor debouncing",
+      "",
+      "  The sensor driver shall debounce raw inputs.",
+      "",
+      "  Id: SRS_00000000000000000000000001 \\",
+      "  Satisfies: SYS_BRK_0001 \\",
+      "  Labels: ASIL-B",
+    ].join("\n"),
+  );
+});
+
 // ---------------------------------------------------------------------------
 // title-only filter
 // ---------------------------------------------------------------------------

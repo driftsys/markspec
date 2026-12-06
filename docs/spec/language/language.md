@@ -1411,10 +1411,12 @@ hints and hover. The traceability report lists `Allocated-to` links alongside
 `Satisfies` and `Satisfied-by`. It shows an inherited allocation as
 `<target> (inherited from <source>)`.
 
-The HTML book and MarkDesk show inherited attribute values alongside authored
-values. Each inherited value shows its source in the attribute text or, for a
-label, in the pill tooltip. The MarkDesk entry API and the MCP entry resource
-also report the source of each inherited value.
+The HTML book, MarkDesk and the `doc build` PDF show inherited attribute values
+alongside authored values. Each inherited value shows its source in the
+attribute text. A label shows its source in the pill tooltip in the book and
+MarkDesk, and in the attribute line of the PDF, where an inherited label pill is
+outlined. The MarkDesk entry API and the MCP entry resource also report the
+source of each inherited value.
 
 ---
 
