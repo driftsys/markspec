@@ -1395,9 +1395,10 @@ cardinality produces `MSL-A002` on the entry. The language server, `check`, and
 `compile` trim profile-typed trailers before resolving defaults.
 
 `markspec fmt` and `markspec insert` leave defaults in their declarations.
-`insert` allocates IDs without resolving defaults or emitting their resolution
-diagnostics. Changing a default changes effective values without editing
-entries.
+`insert` skips default resolution when allocating IDs. It applies defaults to
+the scaffold to identify missing required attributes and reports their names on
+stderr. Default resolution diagnostics stay silent during scaffolding. Changing
+a default changes effective values without editing entries.
 
 Compiled JSON and exports in JSON or YAML record each inherited contribution in
 `entry.inheritedAttributes` with its `key`, `values`, and `source`. The source

@@ -6,12 +6,14 @@
  */
 
 import { Command } from "@cliffy/command";
+import { frontMatterDefaults, parseFile } from "../../core/mod.ts";
 import {
   assertNotDeliveredTarget,
   compileProject,
   owningProjectEntries,
 } from "../helpers.ts";
 import { nextDisplayId, resolveTypePattern } from "./id_helpers.ts";
+import { buildScaffold, reportMissingAttributes } from "./scaffold.ts";
 
 export const insertCmd = new Command()
   .description("Append a scaffolded entry block to <file> (agent write path)")
@@ -37,7 +39,7 @@ export const insertCmd = new Command()
         Deno.exit(1);
       }
 
-      const { result, chain } = await compileProject([filePath], {
+      const { result, chain, defaults } = await compileProject([filePath], {
         projectWide: false,
         applyDefaults: false,
       });
@@ -64,9 +66,21 @@ export const insertCmd = new Command()
       const { ulid } = await import("@std/ulid");
       const id = ulid();
 
-      const block =
-        `- [${displayId}] ${typeName[0].toUpperCase()}${typeName.slice(1)} ` +
-        `title\n\n  Body text.\n\n      Id: ${id}\n      Type: ${typeName}\n`;
+      // ID allocation skips default resolution. Read the target's front-matter
+      // defaults from the same text the scaffold will follow.
+      const document = result.documents.size > 0
+        ? (await parseFile(original, { file: filePath })).document
+        : undefined;
+      const documents = document
+        ? new Map([[filePath, frontMatterDefaults(document.attributes)]])
+        : undefined;
+      const { block, missingAttributes } = buildScaffold(
+        displayId,
+        typeName,
+        id,
+        chain.effective,
+        { file: filePath, defaults: { ...defaults, documents } },
+      );
 
       // Ensure exactly one blank line between existing content and the
       // new block. If the file ends without a trailing newline, add one
@@ -82,5 +96,6 @@ export const insertCmd = new Command()
         console.log(block);
       }
       console.error(`insert: appended ${displayId} to ${filePath}`);
+      reportMissingAttributes("insert", displayId, missingAttributes);
     },
   );
