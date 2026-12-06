@@ -407,7 +407,7 @@ interface MsDirectiveEntry {
 ```markdown
 <!--
 markspec:deck
-markspec:disable MSL-R011
+markspec:disable MSL-M060
 -->
 ```
 
@@ -417,7 +417,7 @@ markspec:disable MSL-R011
 msDirective
   directives:
     { name: "deck", payload: "" }
-    { name: "disable", payload: "MSL-R011" }
+    { name: "disable", payload: "MSL-M060" }
 ```
 
 Range directives (`markspec:columns`, `markspec:disable`, `markspec:ignore`)

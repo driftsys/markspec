@@ -634,8 +634,7 @@ only**:
 Absolute URLs (`https://…`), repo-root links (`/docs/…`), and paths that escape
 the document folder via repeated `../../` are not permitted. Relative paths keep
 the document self-contained — when a folder is moved or reorganized, the diagram
-travels with the document. Non-relative image references are flagged by
-MSL-D008.
+travels with the document.
 
 **Diagrams are always stored as SVG files** — never embedded as inline fenced
 code blocks (e.g., `` ```mermaid ``). SVG renders consistently across GitHub,
@@ -1635,15 +1634,19 @@ Notes are entirely inside an HTML comment. The `-->` closes the payload — no
 **Example 22 — lint suppression:**
 
 ```markdown
-<!-- markspec:disable MSL-R011 -->
+<!-- markspec:disable MSL-M060 -->
 
-- [SRS_BRK_0108] Some _legacy_ requirement
+- [SRS_BRK_0108] Legacy requirement
+
+  The brake controller SHALL keep this uppercase keyword.
 
 <!-- markspec:end disable -->
 
-<!-- markspec:disable-next-line MSL-R011 -->
+<!-- markspec:disable-next-line MSL-M060 -->
 
-- [SRS_BRK_0109] Another _legacy_ one
+- [SRS_BRK_0109] Another legacy requirement
+
+  The brake controller MUST keep this uppercase keyword.
 ```
 
 ---
@@ -2033,8 +2036,8 @@ validated against the resolution chain at build time.
 
 Entry rules (MSL-R\*) activate on any file containing `- [DISPLAY_ID]` entry
 blocks. Traceability rules (MSL-T\*) activate on entries carrying an identity
-attribute. Glossary rules (MSL-G\*) activate only on `glossary` documents.
-Summary rules (MSL-S\*) activate only on `summary` documents.
+attribute. Glossary listing files are checked by the listing-directive codes
+(`MSL-L020` to `MSL-L024`).
 
 ---
 
@@ -2099,6 +2102,10 @@ Summary rules (MSL-S\*) activate only on `summary` documents.
 
 ## Part 8 — Lint Rules
 
+Every code in the tables of this part is emitted by `markspec`. The tables are
+not a complete list: some emitted codes are described only in other files of
+this specification.
+
 ### 8.1 Severity
 
 | Severity    | CI behavior             |
@@ -2111,57 +2118,44 @@ Summary rules (MSL-S\*) activate only on `summary` documents.
 
 | ID         | Severity | Rule                                                                                                                                                                                                                                                                                                |
 | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-R001` | error    | Entry block: `- [DISPLAY_ID]` with indented body (Reference-entry body is optional).                                                                                                                                                                                                                |
-| `MSL-R002` | error    | Display ID is non-empty; matches the active profile's `display-id-pattern:` for its inferred type when one applies.                                                                                                                                                                                 |
 | `MSL-R003` | error    | Exactly one `Id:` attribute per entry.                                                                                                                                                                                                                                                              |
 | `MSL-R004` | error    | `Id:` value well-formed: bare ULID (`^[0-9A-HJKMNP-TV-Z]{26}$`) for Authored entries; scheme-qualified URI (RFC 3986) for Reference entries.                                                                                                                                                        |
 | `MSL-R005` | error    | ULID unique across repository.                                                                                                                                                                                                                                                                      |
 | `MSL-R006` | error    | Display ID unique within project and resolution chain.                                                                                                                                                                                                                                              |
-| `MSL-R007` | warning  | When a profile declares a `display-id-pattern:` for the entry's inferred type, the display ID matches it.                                                                                                                                                                                           |
-| `MSL-R008` | error    | Slug-shaped display ID (no scheme, not a ULID) on a Reference entry must match the slug regex.                                                                                                                                                                                                      |
-| `MSL-R009` | warning  | Sequence number > 0 in patterned display IDs.                                                                                                                                                                                                                                                       |
 | `MSL-R010` | warning  | Unknown attributes (not in core universal set, not a core relation key, not `Type`, not declared on a core type, not declared by active profile). Generated attributes must not appear in source.                                                                                                   |
-| `MSL-R011` | error    | No emphasis inside entry blocks.                                                                                                                                                                                                                                                                    |
-| `MSL-R012` | warning  | Canonical attribute order. Auto-fixed.                                                                                                                                                                                                                                                              |
-| `MSL-R013` | warning  | Sequential numbering expected within a scope.                                                                                                                                                                                                                                                       |
 | `MSL-R014` | error    | Display ID or `Id:` collides with one owned by a read-only corpus — a profile-delivered corpus tier (ADR-030) or a locked upstream (ADR-031). Covers project↔corpus, project↔upstream, upstream↔upstream, and upstream↔corpus collisions; the message names both origins. Rename the reusing entry. |
 
-MSL-R001 and MSL-R011 apply to all entry blocks. MSL-R002–R010 apply to entries
-carrying an `Id:` attribute.
+MSL-R003–R006 and MSL-R010 apply to entries carrying an `Id:` attribute.
 
 ### 8.3 Traceability (MSL-T)
 
 | ID         | Severity | Rule                                                                                                                                                                                         |
 | ---------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-T001` | error    | `Satisfies:` target must resolve to an existing spec entry.                                                                                                                                  |
-| `MSL-T004` | warning  | `Derived-from:` target must resolve to an existing spec entry.                                                                                                                               |
 | `MSL-T005` | error    | `References:` slug must resolve to an existing reference entry.                                                                                                                              |
-| `MSL-T006` | error    | `Allocated-to:` target must resolve to an existing element entry.                                                                                                                            |
-| `MSL-T007` | error    | `Realizes:` target (on elements) must resolve to an existing spec entry.                                                                                                                     |
-| `MSL-T008` | error    | `Verifies:` target (on tests) must resolve to an existing spec entry.                                                                                                                        |
-| `MSL-T009` | error    | `Tests:` target (on tests) must resolve to an existing element entry.                                                                                                                        |
-| `MSL-T010` | error    | `Part-of:` target must resolve to an existing element entry.                                                                                                                                 |
-| `MSL-T011` | error    | `Depends-on:` target must resolve to an existing element entry.                                                                                                                              |
 | `MSL-T012` | error    | `Supersedes:` target must resolve to an existing same-family entry.                                                                                                                          |
 | `MSL-T013` | tiered   | Link target is non-active: `DRAFT` label=info; `Superseded-by:` set or `Deprecated:` set=warning.                                                                                            |
 | `MSL-T014` | warning  | Trace target unresolved after upstream federation — the downstream project declares `dependencies:`/`references:`, but the target resolves in neither the project nor any declared upstream. |
 
 Type resolution and per-type attribute validation (spec §1.3, §1.6):
 
-| ID         | Severity | Rule                                                                                                                                                                                                  |
-| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-T020` | error    | `Type:` value is neither a core type nor a profile-declared type.                                                                                                                                     |
-| `MSL-T021` | warning  | Core type inferred (display-ID prefix, URI scheme, or discriminating attribute); declare `Type:` explicitly to silence.                                                                               |
-| `MSL-T022` | warning  | Attribute is core-known but not valid on the entry's resolved type.                                                                                                                                   |
-| `MSL-T023` | error    | `Type:` value looks like a profile-declared type but no profile is loaded (core-only mode).                                                                                                           |
-| `MSL-T024` | warning  | Entry carries a type-specific attribute but its core type could not be resolved (no `Type:`, no profile, no inferable signal).                                                                        |
-| `MSL-T025` | error    | `Discipline:` value is not a known kind (core or profile-declared) — ADR-017 Slice 3.                                                                                                                 |
-| `MSL-T026` | error    | `Discipline-frozen:` value is malformed (expected `<kind>` or `<kind> @ YYYY-MM-DD`, calendar-valid date) — ADR-017 Slice 3.                                                                          |
-| `MSL-T027` | error    | `Discipline-frozen:` parses but its kind is not in the effective kind set — ADR-017 Slice 3.                                                                                                          |
-| `MSL-T028` | warning  | `Discipline:` override conflicts with the type-based derivation (channel 3) — ADR-017 Slice 3.                                                                                                        |
-| `MSL-T029` | warning  | `Discipline:` override conflicts with the allocation-based derivation (channel 4) — ADR-017 Slice 3.                                                                                                  |
-| `MSL-T030` | warning  | `Discipline-frozen:` kind differs from the current derivation from type, allocation, or fallback. Not suppressed when the current derivation falls back to the inherited `Discipline` or to `system`. |
-| `MSL-T031` | warning  | `Discipline:` and `Discipline-frozen:` both well-formed and reference known kinds, but disagree — ADR-017 Slice 3.                                                                                    |
+| ID         | Severity | Rule                                                                                                                                                                                                   |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MSL-T001` | error    | Explicit `Type:` value is not a type that the active profile declares.                                                                                                                                 |
+| `MSL-T002` | error    | Display ID matches the `display-id-pattern` of more than one profile type; add an explicit `Type:`.                                                                                                    |
+| `MSL-T003` | error    | The profile declares types, but the entry has no `Type:` and its display ID matches no type's pattern.                                                                                                 |
+| `MSL-T004` | tiered   | Display ID does not match the `display-id-pattern` of its type. Severity follows the type's `display-id-pattern-enforcement`: `warn` (default) gives a warning, `error` an error, `off` no diagnostic. |
+| `MSL-T020` | error    | `Type:` value is neither a core type nor a profile-declared type.                                                                                                                                      |
+| `MSL-T021` | warning  | Core type inferred (display-ID prefix, URI scheme, or discriminating attribute); declare `Type:` explicitly to silence.                                                                                |
+| `MSL-T022` | warning  | Attribute is core-known but not valid on the entry's resolved type.                                                                                                                                    |
+| `MSL-T023` | error    | `Type:` value looks like a profile-declared type but no profile is loaded (core-only mode).                                                                                                            |
+| `MSL-T024` | warning  | Entry carries a type-specific attribute but its core type could not be resolved (no `Type:`, no profile, no inferable signal).                                                                         |
+| `MSL-T025` | error    | `Discipline:` value is not a known kind (core or profile-declared) — ADR-017 Slice 3.                                                                                                                  |
+| `MSL-T026` | error    | `Discipline-frozen:` value is malformed (expected `<kind>` or `<kind> @ YYYY-MM-DD`, calendar-valid date) — ADR-017 Slice 3.                                                                           |
+| `MSL-T027` | error    | `Discipline-frozen:` parses but its kind is not in the effective kind set — ADR-017 Slice 3.                                                                                                           |
+| `MSL-T028` | warning  | `Discipline:` override conflicts with the type-based derivation (channel 3) — ADR-017 Slice 3.                                                                                                         |
+| `MSL-T029` | warning  | `Discipline:` override conflicts with the allocation-based derivation (channel 4) — ADR-017 Slice 3.                                                                                                   |
+| `MSL-T030` | warning  | `Discipline-frozen:` kind differs from the current derivation from type, allocation, or fallback. Not suppressed when the current derivation falls back to the inherited `Discipline` or to `system`.  |
+| `MSL-T031` | warning  | `Discipline:` and `Discipline-frozen:` both well-formed and reference known kinds, but disagree — ADR-017 Slice 3.                                                                                     |
 
 Profile-declared enum attributes (e.g., `ASIL`, `Test-level`, `Element-kind`)
 are validated against the vocabulary declared in the active profile's manifest.
@@ -2186,11 +2180,12 @@ A trace value can carry a locator after its target, as in the value
 [Locators](../model/relations.md#locators)). The locator does not change the
 link target: the link goes to `REQ_BRK_0010` whether the locator resolves or
 not, and `MSL-L006` checks the target only. A locator on a target that does not
-resolve raises `MSL-L006` and never `MSL-L007`. A locator on a target that
-carries no scenarios (an entry that is not a Requirement or Contract, or a
-Reference entry) is free text and raises no `MSL-L007`. `MSL-L008` keeps the
-link to the target and ignores the locator. A locator that names a scenario name
-used more than once in the target is not addressable and raises `MSL-L007`.
+resolve raises `MSL-L006`, or `MSL-T014` when the project declares upstreams,
+and never `MSL-L007`. A locator on a target that carries no scenarios (an entry
+that is not a Requirement or Contract, or a Reference entry) is free text and
+raises no `MSL-L007`. `MSL-L008` keeps the link to the target and ignores the
+locator. A locator that names a scenario name used more than once in the target
+is not addressable and raises `MSL-L007`.
 
 A value without a closed locator is read as it was before locators existed. A
 `Derived-from:` or `References:` value links to its first whitespace-separated
@@ -2200,42 +2195,27 @@ token. Any other trace value links to the whole value, so
 
 ### 8.5 References (MSL-M)
 
-| ID         | Severity | Rule                                                            |
-| ---------- | -------- | --------------------------------------------------------------- |
-| `MSL-M001` | error    | Every `{{namespace.id}}` must resolve.                          |
-| `MSL-M002` | error    | Namespace: `spec`, `test`, `element`, `ref`, `fig`, `tbl`, `h`. |
-| `MSL-M003` | error    | No sections, inverted sections, or partials.                    |
+This section defines no codes. The heading keeps the numbering of the sections
+that follow. The modal-keyword codes `MSL-M060` to `MSL-M062` are described in
+§9.1.
 
 ### 8.6 Document structure (MSL-D)
 
-| ID         | Severity     | Rule                                                                                                                                                                                                                                                                                                                                              |
-| ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-D001` | error        | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors with auto-fix to remove. This code also covers malformed `labels` and `default-attributes` values. |
-| `MSL-D002` | warning      | Footnotes must not contain requirement IDs.                                                                                                                                                                                                                                                                                                       |
-| `MSL-D003` | notice       | Non-standard alert types.                                                                                                                                                                                                                                                                                                                         |
-| `MSL-D004` | warning      | Caption format: `_Table:_` above, `_Figure:_` below.                                                                                                                                                                                                                                                                                              |
-| `MSL-D005` | warning      | SVGs: `viewBox` required, no fixed `width`/`height`.                                                                                                                                                                                                                                                                                              |
-| `MSL-D006` | configurable | Inline links vs reference-style links. Controlled by `referenceLinks` config: `none` (no check), `warn` (prefer reference-style), `enforce` (require reference-style).                                                                                                                                                                            |
-| `MSL-D007` | warning      | Reference definitions at end of document, alphabetical within groups. Auto-fixed.                                                                                                                                                                                                                                                                 |
-| `MSL-D008` | error        | Image paths must be relative and stay within the document folder. Absolute URLs (`https://...`), repo-root links (`/...`), and paths escaping via `../../` are not permitted (ADR-003).                                                                                                                                                           |
+| ID         | Severity | Rule                                                                                                                                                                                                                                                                                                                                              |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-D001` | error    | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors with auto-fix to remove. This code also covers malformed `labels` and `default-attributes` values. |
+| `MSL-D002` | warning  | Footnotes must not contain requirement IDs.                                                                                                                                                                                                                                                                                                       |
 
 ### 8.7 Glossary (MSL-G)
 
-| ID         | Severity | Rule                                                                                 |
-| ---------- | -------- | ------------------------------------------------------------------------------------ |
-| `MSL-G001` | error    | H1 title, H2 letter groups, H3 terms.                                                |
-| `MSL-G002` | warning  | Terms sorted within letter groups.                                                   |
-| `MSL-G003` | warning  | Link references at end of file, alphabetical within groups (internal then external). |
-| `MSL-G004` | error    | Cross-links reference existing headings.                                             |
+This section defines no codes. The heading keeps the numbering of the sections
+that follow. Glossary listing files are checked by the `MSL-L020` to `MSL-L024`
+codes.
 
 ### 8.8 Summary (MSL-S)
 
-| ID         | Severity | Rule                                                              |
-| ---------- | -------- | ----------------------------------------------------------------- |
-| `MSL-S001` | error    | Every link target must reference an existing file.                |
-| `MSL-S002` | error    | No empty links (`- [Title]()`).                                   |
-| `MSL-S003` | error    | No duplicate file paths.                                          |
-| `MSL-S004` | warning  | Markdown files in the source directory not referenced in summary. |
+This section defines no codes. The heading keeps the numbering of the sections
+that follow. The `MSL-S###` codes belong to the external-sync family of §8.10.
 
 ### 8.9 Formatting (MSL-F)
 
@@ -2271,9 +2251,10 @@ same pattern as `MSL-B044` / `MSL-C072`; see ADR-012's ADR-027 amendment.
 ### 8.10 Lockfile and external sync (MSL-L, MSL-S)
 
 The lockfile (`MSL-L###`) and external-sync (`MSL-S###`) diagnostic families
-(ADR-022, ADR-012 amendment) are catalogued below. The offline composite
-`markspec check` gate emits `MSL-L212` and `MSL-L215`; the network
-`markspec lock` flow emits `MSL-L213`, `MSL-L214`, and `MSL-L216`:
+(ADR-022, ADR-012 amendment) are catalogued in ADR-012; the table below lists
+the codes of the composite `markspec check` gate and of `markspec lock`. The
+offline composite `markspec check` gate emits `MSL-L212` and `MSL-L215`; the
+network `markspec lock` flow emits `MSL-L213`, `MSL-L214`, and `MSL-L216`:
 
 | ID         | Severity | Rule                                                                                                                                                                                                                                                                                           |
 | ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2284,11 +2265,13 @@ The lockfile (`MSL-L###`) and external-sync (`MSL-S###`) diagnostic families
 | `MSL-L216` | warning  | An upstream id is claimed by both a `references:` and a `dependencies:` entry. The dependency is skipped (the reference snapshot owns the shared cache); set a distinct `name:` on one of them. Emitted by `markspec lock`, which then exits 2.                                                |
 
 > **Prefix overlap (known, pre-existing).** The `MSL-L###` lockfile family
-> shares its prefix with §8.4's link rules (`MSL-L006`), and the `MSL-S###`
-> external-sync family shares its prefix with §8.8's summary rules
-> (`MSL-S001`–`S004`). This overlap predates the composite gate; disambiguation
-> is deferred to the sequenced ADR-012 scheme migration, not resolved here (code
-> names are a public interface — renumbering is a breaking change).
+> shares its prefix with §8.4's link rules (`MSL-L006`). Disambiguation is
+> deferred to the sequenced ADR-012 scheme migration (code names are a public
+> interface — renumbering is a breaking change).
+
+The external-sync codes `MSL-S001` to `MSL-S004` report errors in a sync mapping
+file. They are described in the external sync model
+(`docs/spec/internal/markspec-external-sync-model.md`).
 
 ### 8.11 Book build (MSL-K)
 
@@ -2341,7 +2324,6 @@ scenario, not an error.
 `.markspec.yaml`:
 
 ```yaml
-referenceLinks: warn # none | warn | enforce
 frontMatter:
   allowedKeys:
     - layout # Hugo
@@ -2354,16 +2336,13 @@ frontMatter:
 `.markspec.toml`:
 
 ```toml
-referenceLinks = "warn"
-
 [frontMatter]
 allowedKeys = ["layout", "permalink", "sidebar_position", "draft", "aliases"]
 ```
 
-| Property                  | Type     | Default  | Values                                                                                                       |
-| ------------------------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------ |
-| `referenceLinks`          | string   | `"warn"` | `none`, `warn`, `enforce`                                                                                    |
-| `frontMatter.allowedKeys` | string[] | `[]`     | Top-level front-matter keys to accept beyond core / profile / `metadata`. Preserved verbatim, not validated. |
+| Property                  | Type     | Default | Values                                                                                                       |
+| ------------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `frontMatter.allowedKeys` | string[] | `[]`    | Top-level front-matter keys to accept beyond core / profile / `metadata`. Preserved verbatim, not validated. |
 
 In `.markspec.yaml`, `default-attributes:` maps entry attribute keys to strings
 or lists of strings. A malformed mapping produces `MARKSPEC-YAML-003`. See

@@ -229,6 +229,13 @@ by inverse-consistency), emitting a warning rather than the aspirational
 per-relation error severity. When the ADR-012 migration reconciles Part 8 §8.3,
 it should map `MSL-L006` to the eventual per-relation T-family codes.
 
+Amended 2026-12-06 by #1138: the `MSL-T006` to `MSL-T011` rows were removed from
+Part 8 §8.3, because no released binary emits those codes. Nothing remains for
+`MSL-L006` to map to; `MSL-L006` (and `MSL-T014` when upstreams are declared) is
+the existence check. The §8.3 rows of `MSL-T001` and `MSL-T004` now describe the
+type classification that `core/validator/types.ts` reports, so the collision is
+resolved in the specification.
+
 ## Relationship to ADR-022 (lockfile)
 
 The `[[edge]]` ledger is additive and does not change the lockfile's integrity
@@ -287,8 +294,9 @@ semantics. Specifically:
 ## References
 
 - Issue #593 — Resolve display IDs in trace relation values, not only ULIDs
-- [ADR-012](./adr-012-diagnostic-code-scheme.md) — MSL-L006 maps to the deferred
-  §8.3 T-family; this ADR governs the reconciliation.
+- [ADR-012](./adr-012-diagnostic-code-scheme.md) — diagnostic code scheme. The
+  §8.3 T-family that `MSL-L006` was to map to was removed (see the 2026-12-06
+  amendment above).
 - [ADR-022](./adr-022-lockfile-and-external-sync.md) — lockfile format;
   `[[edge]]` is additive; integrity digest unchanged.
 - [ADR-024](./adr-024-interface-as-contract.md) — `Provides`/`Requires` trace

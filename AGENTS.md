@@ -330,6 +330,17 @@ when a skill names an `MSL-` code that no non-test source file under
 code (`case`, `===`, `startsWith`) does not count. Codes with a lowercase
 letter, such as `MSL-Xnnn`, are placeholders and are skipped. The `skills` job
 also runs `scripts/test_check_skills.sh`, which tests the gate on fixtures.
+`check_skills.sh` and `check_diagnostic_docs.sh` read the created codes from
+`scripts/list_created_codes.sh`.
+
+**Diagnostic docs check:** the `skills` job also runs
+`scripts/check_diagnostic_docs.sh` (tested by
+`scripts/test_check_diagnostic_docs.sh`). It warns when the source creates an
+`MSL-` code that no Markdown file under `docs/spec/` names, and when the first
+cell of a table row in Part 8 of `docs/spec/language/language.md` names a code
+that the source does not create. Warnings do not fail it; it exits non-zero only
+when it cannot run, for example when it finds no created codes (#1138). It runs
+in CI only; `just lint` does not run it.
 
 **Design tokens CI gate:** Editing `theme/tokens.yaml` requires running
 `just tokens` and committing the generated files
@@ -569,8 +580,9 @@ docs/
 - `adr-026-display-id-trace-resolution.md` — display IDs are the canonical
   authored form for trace-relation values; permissive slug-shape gate +
   `MSL-L006` existence warning; lockfile `[[edge]]` ULID ledger; `core/refs/`
-  purity boundary; `fmt` canonicalise + rename-heal; MSL-L006 vs deferred
-  ADR-012 §8.3 T-family; additive `[[edge]]` on ADR-022 lockfile
+  purity boundary; `fmt` canonicalise + rename-heal; MSL-L006 is the existence
+  check (the §8.3 T006–T011 rows were removed, #1138); additive `[[edge]]` on
+  ADR-022 lockfile
 - `adr-027-cli-smoother-defaults.md` — bare `check`/`lint`/`fmt` default to
   whole-project scope via gitignore-aware `core/discovery/`; `project.yaml`
   `exclude:`; `check` becomes the composite gate (structure + traceability + fmt

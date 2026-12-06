@@ -39,6 +39,8 @@ jobs:
       - run: scripts/install_upskill.sh
       - run: scripts/test_check_skills.sh
       - run: scripts/check_skills.sh
+      - run: scripts/test_check_diagnostic_docs.sh
+      - run: scripts/check_diagnostic_docs.sh
 
   fmt-parity:
     name: Format parity (markspec fmt vs prim fmt)

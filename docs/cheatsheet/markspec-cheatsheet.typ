@@ -336,7 +336,7 @@ Mention the 150ms requirement.
 == Lint suppression
 
 #code[```markdown
-<!-- markspec:disable MSL-R011 -->
+<!-- markspec:disable MSL-M060 -->
 
 - [SRS_BRK_0108] Legacy req
 

@@ -289,3 +289,46 @@ is not part of the validator contract and is not suppressible.
 
 Published in the language spec at
 [`docs/spec/language/language.md` §8.11](../spec/language/language.md).
+
+## Amendment (#1138): Part 8 lists only emitted codes
+
+Dated 2026-12-06. The Context says that Part 8 enumerates the canonical codes
+and that the validator on `main` conforms to it. That was not true: Part 8
+listed 27 codes that no released binary emits.
+
+- `MSL-R007`, `MSL-R008`, `MSL-R009` and `MSL-T006` to `MSL-T011` were emitted
+  once and then removed from the validator. ADR-026 records that the existence
+  check was implemented as `MSL-L006` instead of those codes; ADR-031 adds
+  `MSL-T014` for projects that declare upstreams.
+- `MSL-R001`, `MSL-R002`, `MSL-R011`, `MSL-R012`, `MSL-R013`, `MSL-M002`,
+  `MSL-M003`, `MSL-D003` to `MSL-D008` and `MSL-G001` to `MSL-G004` were never
+  emitted. `MSL-M001` was emitted only by the `markspec migrate` command of
+  v0.2.1, with another meaning, and that command was removed.
+
+Their rows were removed from Part 8, and so was the `referenceLinks` setting in
+Part 9, which only configured `MSL-D006`. No code was renumbered, so Decision 1
+still holds: the authoritative part of the scheme is the code names and their
+families. The suppression-comment example in the Context names `MSL-R011`, which
+is not emitted; the language specification now uses `MSL-M060` in that example.
+
+Two code groups had a meaning in Part 8 that differed from the meaning the
+source emits. The §8.3 rows of `MSL-T001` and `MSL-T004` described the
+`Satisfies:` and `Derived-from:` existence checks; they now describe the type
+classification that `core/validator/types.ts` reports, and rows for `MSL-T002`
+and `MSL-T003` were added. The §8.8 summary rows of `MSL-S001` to `MSL-S004`
+were removed: no code runs those summary checks, and the source emits these
+codes for sync mapping files, as §8.10 now states.
+
+Part 8 now states its scope. Every code it lists is emitted, but it is not a
+complete list: some emitted codes are described only in other files under
+`docs/spec/`. This paragraph supersedes the statements in the Context and the
+Consequences that present Part 8 as the complete list of emitted codes. The
+Context and Decision 1 also name `MSL-M` (Mustache), `MSL-D`, `MSL-G` and
+`MSL-S` (summary) as Part 8 families. After this amendment, Part 8 defines no
+`MSL-M` Mustache, `MSL-G` or `MSL-S` summary codes; `MSL-M06x` are modal-keyword
+codes and `MSL-S###` are external-sync codes.
+
+`scripts/check_diagnostic_docs.sh` runs in the CI `skills` job. It warns about
+each emitted code that no Markdown file under `docs/spec/` names, and about each
+Part 8 table row whose first cell names a code that is not emitted. Warnings do
+not fail it for now; it exits non-zero only when it cannot run.

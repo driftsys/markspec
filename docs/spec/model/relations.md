@@ -240,7 +240,8 @@ can be in any language that Gherkin supports. A block that does not parse
 (`MSL-B062`) is read by a line scanner that knows English keywords only.
 
 - A locator that names no addressable scenario raises `MSL-L007`.
-- A locator on a target that does not resolve raises `MSL-L006` only.
+- A locator on a target that does not resolve raises only `MSL-L006`, or
+  `MSL-T014` when the project declares upstreams.
 - The target may be written as a display ID or as a ULID.
 - An upstream (federated) entry carries no criteria. A locator on an upstream
   target raises no `MSL-L007`, the coverage report does not list the target, and
@@ -285,4 +286,5 @@ The validator checks relations in two passes:
 
 2. **Cross-file pass** — after all files are parsed, unresolved references
    (display IDs that do not correspond to any entry in the project or federated
-   upstreams) raise `MSL-R001`.
+   upstreams) raise `MSL-L006` (warning), or `MSL-T014` when the project
+   declares upstreams.
