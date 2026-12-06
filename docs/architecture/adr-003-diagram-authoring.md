@@ -43,6 +43,11 @@ only**:
 
 MarkSpec rejects any non-relative image reference as a build error (MSL-D008).
 
+Amended 2026-12-06 by #1138: no MarkSpec check rejects a non-relative image
+reference, and `MSL-D008` is not emitted. The rules above are authoring
+conventions. The `MSL-D008` row was removed from Part 8 of the language
+specification.
+
 This renders natively on GitHub and GitLab, requires no build step, and keeps
 diagrams versioned alongside their documents.
 

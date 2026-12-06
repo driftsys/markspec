@@ -19,18 +19,11 @@ fi
 status=0
 "$upskill" lint --strict skills || status=1
 
-literal="[\"']MSL-[A-Za-z0-9/_-]*[A-Za-z0-9][\"']"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
-# Codes the source creates. Only "..." and '...' literals count: backticks
-# also mark code in comments, where unimplemented codes are named. Lines that
-# only read a code (case, ===, !==, startsWith, includes, has) do not count.
-{ grep -rhE --include='*.ts' --exclude='*_test.ts' "$literal" packages/markspec \
-  || true; } \
-  | { grep -vE "case[[:space:]]+[\"']MSL-|[!=]==[[:space:]]*[\"']MSL-|[\"'][[:space:]]*[!=]==|startsWith\(|includes\(|\.has\(" \
-  || true; } \
-  | { grep -oE "$literal" || true; } | tr -d "\"'" | sort -u > "$tmp_dir/source"
+# Codes the source creates.
+scripts/list_created_codes.sh > "$tmp_dir/source"
 
 # Codes the skills name.
 { grep -rohE --include='*.md' --include='*.yaml' 'MSL-[A-Za-z0-9/_-]*[A-Za-z0-9]' \

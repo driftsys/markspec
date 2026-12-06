@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Exercise scripts/check_diagnostic_docs.sh on small fixture trees.
+# shellcheck disable=SC2016 # backticks in the fixtures are literal Markdown
+set -euo pipefail
+
+repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
+test_dir="$(mktemp -d)"
+trap 'rm -rf "$test_dir"' EXIT
+failures=0
+
+# Build a fixture repository in "$test_dir/$4" and print its path:
+#   $1  extra lines of packages/markspec/mod.ts; the file always creates
+#       MSL-T020, and docs/spec/other.md always names it, so the list of
+#       created codes is never empty
+#   $2  Part 8 table rows of docs/spec/language/language.md
+#   $3  text of docs/spec/other.md
+#   $4  name of the fixture directory
+make_fixture() {
+  local dir="$test_dir/$4"
+  mkdir -p "$dir/scripts" "$dir/packages/markspec" "$dir/docs/spec/language"
+  cp "$repo_dir/scripts/check_diagnostic_docs.sh" \
+    "$repo_dir/scripts/list_created_codes.sh" "$dir/scripts/"
+  printf 'report("MSL-T020");\n%s\n' "$1" > "$dir/packages/markspec/mod.ts"
+  printf '# Spec\n\n## Part 8 — Lint Rules\n\n### 8.1 Rules\n\n| ID | Rule |\n| -- | ---- |\n%s\n\n## Part 9 — Configuration\n\n| `MSL-Z900` | not in Part 8 |\n' \
+    "$2" > "$dir/docs/spec/language/language.md"
+  printf 'See MSL-T020.\n%s\n' "$3" > "$dir/docs/spec/other.md"
+  printf '%s' "$dir"
+}
+
+fail() {
+  printf 'FAIL %s\n' "$1" >&2
+  failures=1
+}
+
+# Run the check in fixture `$2`; it must exit 0. Then compare the warning
+# lines with `$3` (one per line, in output order; the empty string for none)
+# and check the summary line's count.
+expect() {
+  local name="$1" dir="$2" want="$3" got=0 count=0
+  bash "$dir/scripts/check_diagnostic_docs.sh" > "$dir/stdout" 2> "$dir/out" \
+    || got=$?
+  if [ "$got" -ne 0 ]; then
+    fail "$name: exit $got, expected 0"
+    sed 's/^/  /' "$dir/out" >&2
+    return
+  fi
+  # Warnings and the summary are messages: they go to stderr only.
+  if [ -s "$dir/stdout" ]; then
+    fail "$name: wrote to stdout"
+    sed 's/^/  /' "$dir/stdout" >&2
+    return
+  fi
+  [ -n "$want" ] && count="$(printf '%s\n' "$want" | wc -l | tr -d ' ')"
+  if ! grep -qx "$count diagnostic documentation warning(s)" "$dir/out"; then
+    fail "$name: no summary line with count $count"
+    sed 's/^/  /' "$dir/out" >&2
+  elif [ "$(grep '^warning:' "$dir/out" || true)" != "$want" ]; then
+    fail "$name: unexpected warnings"
+    sed 's/^/  /' "$dir/out" >&2
+  else
+    printf 'ok   %s\n' "$name"
+  fi
+}
+
+undocumented() {
+  printf 'warning: %s is created in the source but no file under docs/spec names it' "$1"
+}
+unemitted() {
+  printf 'warning: %s has a row in language.md Part 8 but is not created in the source' "$1"
+}
+
+expect "documented and emitted code passes" \
+  "$(make_fixture 'report("MSL-T020");' '| `MSL-T020` | ok |' '' clean)" ""
+
+expect "code named only outside Part 8 counts as documented" \
+  "$(make_fixture 'report("MSL-Q101");' '' 'See `MSL-Q101`.' other)" ""
+
+expect "undocumented code warns" \
+  "$(make_fixture 'report("MSL-A060");' '' '' undocumented)" \
+  "$(undocumented MSL-A060)"
+
+expect "Part 8 row without an emitter warns" \
+  "$(make_fixture '' '| `MSL-R011` | gone |' '' unemitted)" \
+  "$(unemitted MSL-R011)"
+
+expect "a row after Part 8 is not a Part 8 row" \
+  "$(make_fixture 'report("MSL-T020");' '' 'See MSL-T020.' afterpart)" ""
+
+expect "a code in Part 8 prose or a later cell is not a row code" \
+  "$(make_fixture 'report("MSL-T020");' "| \`MSL-T020\` | \`MSL-Q998\` names another code |
+Prose names \`MSL-Q999\`." '' firstcell)" ""
+
+dir="$(make_fixture 'report("MSL-T020"); report("MSL-A061");' '| `MSL-T020` | ok |' '' guide)"
+mkdir -p "$dir/docs/guide"
+printf 'See MSL-A061.\n' > "$dir/docs/guide/a.md"
+expect "a code named only outside docs/spec warns" "$dir" \
+  "$(undocumented MSL-A061)"
+
+expect "a multi-segment code is matched whole" \
+  "$(make_fixture 'report("MSL-PROFILE-COLOR-003");' '' 'See MSL-PROFILE-COLOR-003.' multi)" ""
+
+dir="$(make_fixture 'report("MSL-A064");' '' '' jsononly)"
+printf '{ "code": "MSL-A064" }\n' > "$dir/docs/spec/schema.json"
+expect "a code named only in a non-Markdown spec file warns" "$dir" \
+  "$(undocumented MSL-A064)"
+
+expect "a longer documented code does not document its prefix" \
+  "$(make_fixture 'report("MSL-A06");' '' 'See MSL-A061.' substring)" \
+  "$(undocumented MSL-A06)"
+
+expect "both kinds of warning, undocumented first" \
+  "$(make_fixture 'report("MSL-A062");' '| `MSL-R011` | gone |' '' both)" \
+  "$(undocumented MSL-A062)
+$(unemitted MSL-R011)"
+
+expect "a code read only in a comparison is not created" \
+  "$(make_fixture 'if (c === "MSL-R002") {}' '| `MSL-R002` | x |' '' compare)" \
+  "$(unemitted MSL-R002)"
+
+dir="$(make_fixture '' '| `MSL-R019` | x |' '' testfile)"
+printf 'report("MSL-R019");\n' > "$dir/packages/markspec/mod_test.ts"
+expect "a code created only in a test file is not created" "$dir" \
+  "$(unemitted MSL-R019)"
+
+expect "placeholder codes are skipped" \
+  "$(make_fixture 'report("MSL-Xnnn");' '| `MSL-Wnnn` | x |' '' placeholder)" ""
+
+# shellcheck disable=SC2016 # the backticks are literal fixture text
+expect "a code only in backticks in the source is not created" \
+  "$(make_fixture '/** `MSL-A063` */' '' '' backtick)" ""
+
+dir="$(make_fixture '' '| `MSL-R011` | x |' '' empty)"
+printf '\n' > "$dir/packages/markspec/mod.ts"
+got=0
+bash "$dir/scripts/check_diagnostic_docs.sh" > "$dir/out" 2>&1 || got=$?
+if [ "$got" -eq 1 ] && grep -qF "found no MSL- codes" "$dir/out"; then
+  printf 'ok   %s\n' "no created codes fails"
+else
+  fail "no created codes: exit $got, expected 1 with 'found no MSL- codes'"
+fi
+
+exit "$failures"

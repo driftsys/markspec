@@ -18,7 +18,8 @@ failures=0
 make_fixture() {
   local dir="$test_dir/$4"
   mkdir -p "$dir/scripts" "$dir/skills/demo" "$dir/packages/markspec" "$dir/bin"
-  cp "$repo_dir/scripts/check_skills.sh" "$dir/scripts/"
+  cp "$repo_dir/scripts/check_skills.sh" "$repo_dir/scripts/list_created_codes.sh" \
+    "$dir/scripts/"
   printf -- '---\nname: demo\n---\n\n%s\n' "$1" > "$dir/skills/demo/SKILL.md"
   printf 'report("MSL-T020", "x");\n%s\n' "$2" > "$dir/packages/markspec/mod.ts"
   printf '#!/bin/sh\necho "$@" > "%s/upskill-args"\nexit %s\n' "$dir" "$3" \
