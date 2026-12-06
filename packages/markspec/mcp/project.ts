@@ -788,15 +788,27 @@ function buildProject(
       const upstream = await loadLockedUpstreams();
       const { captionConventions, declaredUpstreamIds, projectDefaults } =
         inputs;
+      const compiledFiles = new Map<string, TrackedFile>();
       const result = await compile(paths, {
         captionConventions,
         defaults: { project: projectDefaults, projectRoot },
         declaredUpstreamIds,
-        readFile: async (p: string) => {
-          const content = await env.readFile(p);
-          if (content === undefined) {
-            throw new Error(`failed to read ${p}`);
+        readFile: async (path: string) => {
+          // Sample the mtime before the read so a later edit stays visible.
+          let mtime = Number.NaN;
+          try {
+            ({ mtime } = await env.stat(path));
+          } catch {
+            // Without a sampled mtime, the next check compares hashes.
           }
+          const compiledFile: TrackedFile = { path, mtime: Number.NaN };
+          compiledFiles.set(path, compiledFile);
+          const content = await env.readFile(path);
+          if (content === undefined) {
+            throw new Error(`failed to read ${path}`);
+          }
+          compiledFile.contentHash = await sha256(content);
+          compiledFile.mtime = mtime;
           return content;
         },
         profile: profileChain?.effective ?? undefined,
@@ -818,9 +830,16 @@ function buildProject(
         }
         : result;
 
-      // Snapshot mtime + SHA256 hash for the next invalidation check.
+      // Use the pre-read mtime and the hash of the content the compile read.
+      // A failed read leaves a NaN mtime and no hash, forcing a recompile.
+      // Fall back to stat and read only for paths the compile never attempted.
       const snapshot: TrackedFile[] = [];
       for (const path of paths) {
+        const compiledFile = compiledFiles.get(path);
+        if (compiledFile) {
+          snapshot.push(compiledFile);
+          continue;
+        }
         try {
           const { mtime } = await env.stat(path);
           const content = await env.readFile(path);
@@ -982,8 +1001,9 @@ function buildProject(
             "Operations require project context.",
         );
       }
-      // Ride an in-flight compile if one is already running.
-      if (inFlight) return await inFlight;
+      // An in-flight compile may have read the file before this call. Wait
+      // for its snapshot, then check whether the files have changed since.
+      if (inFlight) await inFlight;
       // Stale-check is async — re-check inFlight afterwards in case another
       // caller raced us into starting a compile during the await.
       if (cached && !(await isStale())) {
