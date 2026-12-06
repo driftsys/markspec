@@ -377,6 +377,29 @@ Deno.test("proseLintGate: a vague requirement emits MSL-Q with the projected sch
   assertEquals("scoreContribution" in q!, false);
 });
 
+Deno.test("proseLintGate: a glossary file's H3 term silences Q500 (#1137)", async () => {
+  const content = `- [REQ-0004] Brake response
+
+  The BrakeController shall apply pressure within 200 ms.
+
+      Id: 01REQ000000000000000000004
+      Type: Requirement
+`;
+  const parsed = await parseFile(content, { file: "req.md" });
+  const q500 = (diags: Awaited<ReturnType<typeof proseLintGate>>) =>
+    diags.filter((d) => d.code === "MSL-Q500");
+  assertEquals(q500(await proseLintGate(parsed.entries, undefined)).length, 1);
+  const glossary = "# Glossary\n\n### BrakeController\n\nThe brake ECU.\n";
+  const diags = await proseLintGate(parsed.entries, undefined, {
+    filePaths: ["glossary.md"],
+    readFile: (file) =>
+      Promise.resolve(
+        file === "glossary.md" ? { content: glossary, file } : undefined,
+      ),
+  });
+  assertEquals(q500(diags), []);
+});
+
 Deno.test("fmtDriftGate: casing rfc8174 reports drift for lowercase shall and none for SHALL", async () => {
   const conventions = new Map([
     ["modal-keywords", {

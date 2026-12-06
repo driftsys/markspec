@@ -32,6 +32,7 @@ export const lintCmd = new Command()
       const { computeScoreRollup, isCorpusEntry, runLint } = await import(
         "../../core/mod.ts"
       );
+      const glossary = await glossaryReader();
       // Each project group is compiled and linted with its own profile
       // (#845). A group without a project root is linted without a profile.
       const groupResults = [];
@@ -46,7 +47,15 @@ export const lintCmd = new Command()
         // §D4), and the profile scopes profile-typed entries into prose
         // analysis (#675).
         const entries = [...result.entries.values()];
-        const groupLint = await runLint({ entries, profile: chain?.effective });
+        // Glossary files among the group's files silence Q500 for their
+        // terms (#1137). Explicit arguments are the exact scope, so a glossary
+        // that is not named is not read.
+        const groupLint = await runLint({
+          entries,
+          profile: chain?.effective,
+          glossaryFilePaths: await glossary.filesAmong(group.files),
+          readFile: glossary.read,
+        });
         groupResults.push({ entries, lint: groupLint });
       }
       // One group: its result as is. Several groups: concatenate the
@@ -106,3 +115,39 @@ export const lintCmd = new Command()
       }
     },
   );
+
+/**
+ * Find and read the glossary files of a lint scope. A Markdown file is a
+ * glossary when `isGlossaryDocument` says so; a file whose text holds no
+ * `markspec:` directive is decided by its name alone, without a parse. Only
+ * the text of the glossary files is kept, for `read`.
+ */
+async function glossaryReader() {
+  const { detectDirectives, isGlossaryDocument } = await import(
+    "../../core/mod.ts"
+  );
+  const readText = (file: string) =>
+    Deno.readTextFile(file).catch(() => undefined);
+  const glossaryTexts = new Map<string, string>();
+  return {
+    async read(file: string) {
+      const content = glossaryTexts.get(file) ?? await readText(file);
+      return content === undefined ? undefined : { content, file };
+    },
+    async filesAmong(files: readonly string[]): Promise<string[]> {
+      const glossaries: string[] = [];
+      for (const file of files) {
+        if (!file.toLowerCase().endsWith(".md")) continue;
+        const content = await readText(file);
+        if (content === undefined) continue;
+        const directives = content.includes("markspec:")
+          ? detectDirectives(content, { file })
+          : [];
+        if (!isGlossaryDocument(file, directives)) continue;
+        glossaryTexts.set(file, content);
+        glossaries.push(file);
+      }
+      return glossaries;
+    },
+  };
+}

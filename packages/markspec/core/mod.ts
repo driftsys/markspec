@@ -337,6 +337,7 @@ export {
   displayIdScopesInUse,
   effectiveScope,
   effectiveTraceRules,
+  isGlossaryDocument,
   matchesAnyTarget,
   normalizeListValues,
   repeatableAttributeValues,

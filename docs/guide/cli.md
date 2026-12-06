@@ -1052,6 +1052,11 @@ markspec lint [...paths]
 `.markspec.yaml` `exclude:`) as `check`/`fmt`, with a scope header on stderr
 suppressed by `-q` / `--format json`.
 
+The glossary files in scope (`glossary.md`, or a Markdown file with
+`<!-- markspec:glossary -->`) define terms for `MSL-Q500`. With explicit
+arguments, only the glossary files among the selected files are read, so name
+the glossary too: `markspec lint requirements.md glossary.md`.
+
 A project-wide `markspec check` already runs these same prose rules as an
 advisory (warning-level) gate — `lint` is useful on its own as a focused,
 review-time surface with its own score roll-up and band summary, and for running
