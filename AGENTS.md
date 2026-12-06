@@ -643,7 +643,8 @@ docs/
   amends ADR-015/016/037
 - `adr-039-default-attributes.md` — project, document, and profile defaults,
   allocation applicability, discipline fallback, and provenance; rendered views
-  (book, MarkDesk, MCP) show inherited values with their source (#1100)
+  (book, MarkDesk, MCP, `doc build`) show inherited values with their source
+  (#1100, #1122)
 - `overview.md` — narrative architecture tour
 
 See [docs/architecture/overview.md](docs/architecture/overview.md) for a reading
