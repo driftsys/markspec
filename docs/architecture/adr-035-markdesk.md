@@ -679,7 +679,16 @@ built: the first prompt" below).
 - **Prompt run.** The shell builds the prompt from a fixed template with the
   entry's title, current body, effective trailer attributes (read-only context),
   and the instruction, and passes it as an argument. Inherited attribute values
-  include their source label. A prompt over 100 000 bytes is refused before any
+  stay in the prompt and read `Key: value (inherited from <label>)`, where the
+  label is the API's `inherited.label`, the text MarkDesk shows beside the
+  value. They are marked, not dropped, because a default such as `Allocated-to`
+  or `Discipline` is context for a body rewrite, and not unmarked, because the
+  assistant would otherwise read them as authored (#1125). The bridge attribute
+  carries an optional `inheritedFrom` string (Rust `inherited_from`, serde
+  default), so a request from an older UI build still deserializes. Attributes
+  keep the API order: authored values, then inherited values. Rejected: sending
+  the whole `inherited` object (kind, file, profile) to Rust, which adds surface
+  for no gain over the label. A prompt over 100 000 bytes is refused before any
   process starts. The run reuses the Test machinery: a fresh empty temporary
   folder with mode 0700, never the product folder; its own process group; a 120
   s timeout and a cancel that kill the whole group (SAD_DESK_0029). A reply over
