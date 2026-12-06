@@ -258,3 +258,31 @@ most one value from an enum concern is outside the scope of #1104.
 
 Satisfies: issue #1097 and issue #1104 acceptance criteria. Amends ADR-007 and
 ADR-017.
+
+## Amendment (2026-12-07, #1131)
+
+`markspec insert` and `markspec create` scaffold new entries with the profile's
+type inference and default attributes. One helper, `cli/commands/scaffold.ts`,
+builds the block for both commands.
+
+- **D1. Type trailer.** The helper classifies the draft block without a `Type:`
+  trailer under the active profile. When classification gives the requested
+  type, the block has no `Type:` trailer; otherwise it keeps `Type: <type>`.
+- **D2. Required attributes.** The helper applies default attributes to the
+  draft (profile defaults, project `default-attributes:`, and for `insert` the
+  front-matter defaults of the target file) and keeps the `MSL-A001` names that
+  attribute validation reports. The command prints
+  `insert: <ID> needs required attributes: A, B` (`create:` for `create`) on
+  stderr. The exit status does not change.
+- **D3. Nothing written for them.** An empty trailer is dropped by `fmt`
+  (`MSL-P021` first), and a placeholder value passes `check` for a text
+  attribute and hides the gap. Leaving the attribute out keeps `MSL-A001`
+  visible until the author supplies a value.
+- **D4. Silent default diagnostics.** Defaults are resolved only to decide
+  coverage; their diagnostics are not printed during scaffolding.
+
+Alternatives rejected: an empty-valued scaffold line (removed by `fmt`), a
+placeholder value (hides the gap), and a profile-declared trailer template
+(larger feature; defaults already cover values shared by a scope).
+
+Satisfies: issue #1131. Amends ADR-025 (type from a display-id pattern).
