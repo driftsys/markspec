@@ -92,7 +92,8 @@ export interface LintOptions {
   readonly profile?: EffectiveProfile;
   /** Profile-extended capitalized-allow lexicon. Defaults to core baseline. */
   readonly capitalizedAllow?: ReadonlySet<string>;
-  /** Glossary file paths discovered by the listing-directive validator. */
+  /** Paths of the glossary files in scope (`isGlossaryDocument`); their H3
+   * terms silence Q500. Read with {@linkcode LintOptions.readFile}. */
   readonly glossaryFilePaths?: readonly string[];
   /** File reader for glossary index construction. */
   readonly readFile?: FileReader;

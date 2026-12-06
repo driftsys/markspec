@@ -48,7 +48,19 @@ When `BrakeController` is not defined anywhere reachable.
 
 ## Fix
 
-Define it in the project glossary, or inline:
+Define it in the project glossary, or inline.
+
+A glossary is a Markdown file named `glossary.md`, or a Markdown file that holds
+the `<!-- markspec:glossary -->` directive. The plain text of each H3 heading in
+it defines a term; emphasis and links inside the heading are not read. A
+parenthetical acronym in the heading also defines the acronym:
+`### Automotive Safety Integrity Level (ASIL)` defines both. Bare
+`markspec lint` and bare `markspec check` read every glossary file of the
+project. With explicit arguments, `markspec lint` reads only the glossary files
+among the files those arguments select (a directory selects the files below it),
+so name the glossary too: `markspec lint requirements.md glossary.md`.
+
+An inline definition:
 
 ```markdown
 - [STK_BRK_0001] Emergency response

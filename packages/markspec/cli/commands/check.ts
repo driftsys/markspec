@@ -381,10 +381,28 @@ async function checkGroup(
   // unless --strict).
   let proseDiagnostics: Diagnostic[] = [];
   if (projectWide) {
-    const { proseLintGate } = await import("../../core/mod.ts");
+    const { isGlossaryDocument, proseLintGate } = await import(
+      "../../core/mod.ts"
+    );
+    // Glossary files of the checked scope silence Q500 for their terms
+    // (#1137). Their content was read above.
     proseDiagnostics = await proseLintGate(
       effective.entries,
       profile ?? undefined,
+      {
+        filePaths: listingContexts
+          .filter((c) =>
+            extname(c.file).toLowerCase() === ".md" &&
+            isGlossaryDocument(c.file, c.directives)
+          )
+          .map((c) => c.file),
+        readFile: (file) => {
+          const content = mdContents.get(file);
+          return Promise.resolve(
+            content === undefined ? undefined : { content, file },
+          );
+        },
+      },
     );
   }
 

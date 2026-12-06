@@ -347,6 +347,30 @@ function validateComponentScheme(
 // ---------------------------------------------------------------------------
 
 /**
+ * `true` when `file` is a glossary listing document, resolved as
+ * {@linkcode validateListingDocuments} resolves a listing kind: the basename
+ * `glossary.md` is the filename trigger; one listing directive applies when
+ * there is no filename trigger, and the filename trigger wins over it
+ * (MSL-L011); with two or more listing directives the first one applies
+ * (MSL-L012).
+ *
+ * @param file - The file path; only its basename is read.
+ * @param directives - The directives detected in the file.
+ */
+export function isGlossaryDocument(
+  file: string,
+  directives: readonly Directive[],
+): boolean {
+  const listing = directives.filter((d) => directiveKind(d.name) !== null);
+  const fileKind = filenameKind(file);
+  const kind = listing.length >= 2
+    ? directiveKind(listing[0].name)
+    : fileKind ??
+      (listing.length === 1 ? directiveKind(listing[0].name) : null);
+  return kind === "glossary";
+}
+
+/**
  * Validate a set of files for listing-directive conformance.
  *
  * Returns diagnostics in document order (one file at a time in the order

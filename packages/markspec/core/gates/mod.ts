@@ -34,7 +34,7 @@ import {
   type ReadFile as LockReadFile,
   verifyUpstreamCache,
 } from "../lock/mod.ts";
-import { runLint } from "../lint/mod.ts";
+import { type LintOptions, runLint } from "../lint/mod.ts";
 import type { EditorConfigResolver } from "../config/editorconfig.ts";
 import { MARKDOWN_EXTENSIONS } from "../discovery/mod.ts";
 import { normalizeLineEndings } from "../util/line_endings.ts";
@@ -237,14 +237,26 @@ export async function lockfileDriftGate(
  *
  * `runLint`'s {@linkcode LintDiagnostic} carries `slug`/`group`/`score` fields
  * that must not leak into `check`'s stable JSON schema — the result is projected
- * to plain {@linkcode Diagnostic}. `runLint`'s `readFile` option (for glossary
- * file indexing) is not needed here: `check` passes no `glossaryFilePaths`.
+ * to plain {@linkcode Diagnostic}. The H3 terms of the glossary files in
+ * `glossary` also silence Q500 (#1137).
+ *
+ * @param glossary - The glossary files of the checked scope, and a reader
+ *   for their content. Omit it when the scope has none.
  */
 export async function proseLintGate(
   entries: readonly Entry[],
   profile: EffectiveProfile | undefined,
+  glossary?: {
+    readonly filePaths: readonly string[];
+    readonly readFile: NonNullable<LintOptions["readFile"]>;
+  },
 ): Promise<Diagnostic[]> {
-  const lintResult = await runLint({ entries, profile });
+  const lintResult = await runLint({
+    entries,
+    profile,
+    glossaryFilePaths: glossary?.filePaths,
+    readFile: glossary?.readFile,
+  });
   return lintResult.diagnostics.map((d) => ({
     code: d.code,
     severity: d.severity,
