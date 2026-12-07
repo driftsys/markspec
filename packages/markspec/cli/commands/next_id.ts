@@ -6,7 +6,7 @@
 
 import { Command } from "@cliffy/command";
 import { parseDisplayIdPattern } from "../../core/mod.ts";
-import { compileProject } from "../helpers.ts";
+import { compileProject, resolvePathProject } from "../helpers.ts";
 import { nextDisplayId, resolveTypePattern } from "./id_helpers.ts";
 
 export const nextIdCmd = new Command()
@@ -22,11 +22,12 @@ export const nextIdCmd = new Command()
   .arguments("<type:string> <paths...:string>")
   .action(
     async (
-      options: { format?: string; scope?: string },
+      options: { format?: string; scope?: string; quiet?: boolean },
       typeName: string,
       ...paths: string[]
     ) => {
-      const { result, chain } = await compileProject(paths);
+      const project = await resolvePathProject("next-id", paths, options.quiet);
+      const { result, chain } = await compileProject(paths, project);
       if (!chain) {
         console.error(`error: next-id requires a profile; none configured`);
         Deno.exit(1);

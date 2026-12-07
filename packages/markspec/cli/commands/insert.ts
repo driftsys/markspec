@@ -7,11 +7,18 @@
 
 import { Command } from "@cliffy/command";
 import { resolve } from "@std/path";
-import { frontMatterDefaults, parseFile } from "../../core/mod.ts";
+import {
+  discoverProjectRoot,
+  frontMatterDefaults,
+  loadProfileForCommand,
+  parseFile,
+} from "../../core/mod.ts";
 import {
   assertNotDeliveredTarget,
   compileProject,
   owningProjectEntries,
+  readFile,
+  resolvePathProject,
 } from "../helpers.ts";
 import { nextDisplayId, resolveTypePattern } from "./id_helpers.ts";
 import {
@@ -31,7 +38,7 @@ export const insertCmd = new Command()
   .arguments("<type:string> <file:string>")
   .action(
     async (
-      options: { print?: boolean; scope?: string },
+      options: { print?: boolean; scope?: string; quiet?: boolean },
       typeName: string,
       filePath: string,
     ) => {
@@ -44,9 +51,30 @@ export const insertCmd = new Command()
         Deno.exit(1);
       }
 
+      const project = await resolvePathProject(
+        "insert",
+        [filePath],
+        options.quiet,
+      );
+      // The package that contains a delivered file can have its own project
+      // config. Also check the working directory's profiles before compiling
+      // against that package. This lookup only checks for read-only files.
+      const cwd = Deno.cwd();
+      const cwdRoots = new Set([
+        await project.resolver.ownerOf(cwd),
+        await discoverProjectRoot(cwd, readFile),
+      ]);
+      cwdRoots.delete(project.projectRoot);
+      for (const root of cwdRoots) {
+        if (root === undefined) continue;
+        const { chain } = await loadProfileForCommand(root, readFile);
+        assertNotDeliveredTarget([filePath], [chain]);
+      }
+
       const { result, chain, defaults, corpusEntries } = await compileProject([
         filePath,
       ], {
+        ...project,
         projectWide: false,
         applyDefaults: false,
       });
@@ -61,7 +89,10 @@ export const insertCmd = new Command()
       // The compile result holds the target file and the delivered-corpus
       // and locked-upstream entries. The other files of the target file's
       // project count too, so the minted ID is not one of theirs (#1047).
-      const projectEntries = await owningProjectEntries(filePath);
+      const projectEntries = await owningProjectEntries(
+        filePath,
+        project.resolver,
+      );
       const displayId = nextDisplayId(
         pattern,
         [...result.entries.values(), ...projectEntries],

@@ -7,16 +7,21 @@
 import { Command } from "@cliffy/command";
 import { dirname, fromFileUrl, parse, resolve } from "@std/path";
 import { copy } from "@std/fs/copy";
-import { compileProject } from "../helpers.ts";
+import { compileProject, resolvePathProject } from "../helpers.ts";
 
 export const docCmd = new Command()
   .description("Document generation")
   .command("build <file:string>")
   .description("Generate document PDF")
   .option("-o, --output <path:string>", "Output file path")
-  .action(async (options: { output?: string }, file: string) => {
+  .action(async (options: { output?: string; quiet?: boolean }, file) => {
+    const project = await resolvePathProject(
+      "doc build",
+      [file],
+      options.quiet,
+    );
     const { result: compiled, chain, config, toolConfig } =
-      await compileProject([file], { projectWide: false });
+      await compileProject([file], { ...project, projectWide: false });
     // Profile loading already rejects invalid .markspec.yaml. The compiler
     // prints front-matter diagnostics, so only the exit is needed here.
     if (

@@ -74,11 +74,13 @@ project". `kind` is one of `type`, `attribute`, `relation`, `label`,
   (same `--scope` rule). It writes `Id:` and adds `Type: <type>` only when the
   active profile cannot infer the requested type from the display ID. Add the
   relations the entry needs.
-- `insert`, `next-id` and `create` need a `project.yaml` (with `name:` and
-  `version:`) and a profile that declares `<type>`. Type names are
-  case-sensitive. Without a `project.yaml` the command fails with
-  `no project.yaml found`; with an undeclared type it fails with
-  `type '<type>' is not declared by the active profile`.
+- `insert`, `next-id` and `create` resolve the project of the input paths like
+  `check` does. The nearest `project.yaml` takes precedence over a
+  `.markspec.yaml` in a subfolder. Unowned paths fall back to the `project.yaml`
+  found from the working directory and fail with `no project.yaml found` if it
+  is missing. Pass paths of one project to `next-id` or `create`. Type names are
+  case-sensitive. When the profile does not declare `<type>`, the command fails
+  with `type '<type>' is not declared by the active profile`.
 - **Never invent a ULID by hand.** Leave `Id:` absent and run
   `markspec fmt <file>` to stamp it.
 

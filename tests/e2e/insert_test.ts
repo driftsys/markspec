@@ -456,16 +456,17 @@ Deno.test("insert: an ID in another file of the project counts for a pattern wit
   }
 });
 
-Deno.test("insert: the project of the target file counts, not the current directory (#1047)", async () => {
-  // The current directory is project `a` (which gives the profile and holds
-  // no entry); the target file is in the separate project `b`, whose other
-  // file holds SRS_BRK_0002.
+Deno.test("insert: uses the profile and entries of a .markspec.yaml-only owner (#1047, #1151)", async () => {
+  // The command runs in project a. Project b declares the type and has
+  // SRS_BRK_0002 in another file.
+  const targetProject = projectFiles("b");
+  delete targetProject["b/project.yaml"];
   const run = await markspecPersist(
     ["insert", "software-requirement", "--scope", "BRK", "../b/b.md"],
     {
       files: {
-        ...projectFiles("a"),
-        "b/project.yaml": PROJECT_YAML,
+        "a/project.yaml": PROJECT_YAML,
+        ...targetProject,
         "b/a.md": A_MD,
         "b/b.md": B_MD,
       },
@@ -475,6 +476,31 @@ Deno.test("insert: the project of the target file counts, not the current direct
   try {
     assertEquals(run.code, 0, run.stderr);
     assertStringIncludes(run.stderr, "appended SRS_BRK_0003");
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("insert: a .markspec.yaml below project.yaml uses the enclosing profile and ID namespace", async () => {
+  const run = await markspecPersist(
+    ["insert", "requirement", "nested/target.md"],
+    {
+      ...BASE_FILES,
+      "outer.md": block("REQ-0004", 4),
+      "nested/.markspec.yaml": BASE_FILES[".markspec.yaml"],
+      "nested/profiles/typed/markspec.yaml": PROFILE_YAML.replace(
+        "REQ-{n:04d}",
+        "INNER-{n:03d}",
+      ),
+      "nested/target.md": "# Target\n",
+    },
+  );
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    assertStringIncludes(
+      await Deno.readTextFile(join(run.dir, "nested", "target.md")),
+      "- [REQ-0005]",
+    );
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }
@@ -535,9 +561,9 @@ Deno.test("insert: a file of a nested project that the outer .gitignore hides is
     ["insert", "software-requirement", "--scope", "BRK", "inner/b.md"],
     {
       files: {
-        ...projectFiles("outer"),
+        "outer/project.yaml": PROJECT_YAML,
         "outer/.gitignore": "inner/hidden/\n",
-        "outer/inner/project.yaml": PROJECT_YAML,
+        ...projectFiles("outer/inner"),
         "outer/inner/hidden/a.md": A_MD,
         "outer/inner/b.md": B_MD,
       },
@@ -628,9 +654,8 @@ Deno.test({
 });
 
 Deno.test("insert: a malformed .markspec.yaml of the target project exits 1 and writes nothing (#1047)", async () => {
-  // The current directory is project `a`, which gives the profile; the
-  // target is in project `b`, whose `.markspec.yaml` has an empty exclude
-  // pattern.
+  // The target is in project b, whose `.markspec.yaml` has an empty
+  // exclude pattern. The command runs in project a.
   const run = await markspecPersist(
     ["insert", "software-requirement", "--scope", "BRK", "../b/b.md"],
     {
@@ -649,5 +674,188 @@ Deno.test("insert: a malformed .markspec.yaml of the target project exits 1 and 
     assertEquals(await Deno.readTextFile(join(run.dir, "b/b.md")), B_MD);
   } finally {
     await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+for (const withDefault of [true, false]) {
+  Deno.test(`insert: uses nested profile and defaults (nested Owner default: ${withDefault})`, async () => {
+    const run = await markspecPersist(
+      ["insert", "requirement", "nested/target.md", "--print"],
+      {
+        files: {
+          ...BASE_FILES,
+          ".markspec.yaml": BASE_FILES[".markspec.yaml"] + OWNER_DEFAULT,
+          "profiles/typed/markspec.yaml": OWNER_PROFILE_YAML,
+          "nested/project.yaml": PROJECT_YAML,
+          "nested/.markspec.yaml": BASE_FILES[".markspec.yaml"] +
+            (withDefault ? OWNER_DEFAULT : ""),
+          "nested/profiles/typed/markspec.yaml": OWNER_PROFILE_YAML.replace(
+            "REQ-{n:04d}",
+            "INNER-{n:03d}",
+          ),
+          "nested/other.md": block("INNER-004", 4),
+          "nested/target.md": "# Target\n",
+        },
+      },
+    );
+    try {
+      assertEquals(run.code, 0, run.stderr);
+      assertStringIncludes(run.stdout, "- [INNER-005]");
+      assertEquals(
+        run.stderr.includes("needs required attributes: Owner"),
+        !withDefault,
+      );
+      if (!withDefault) assertStringIncludes(run.stderr, "Owner");
+      assertStringIncludes(
+        await Deno.readTextFile(join(run.dir, "nested", "target.md")),
+        "- [INNER-005]",
+      );
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+for (const packageDir of ["profiles/typed", ".markspec/cache/typed"]) {
+  Deno.test(`insert: refuses a delivered file under ${packageDir} with its own project.yaml`, async () => {
+    const target = `${packageDir}/reference.md`;
+    const original = block("REQ-0001", 1);
+    const run = await markspecPersist(
+      ["insert", "requirement", target, "--print"],
+      {
+        files: {
+          "project.yaml": PROJECT_YAML,
+          ".markspec.yaml": `profiles:\n  - ./${packageDir}\n`,
+          [`${packageDir}/project.yaml`]: PROJECT_YAML,
+          [`${packageDir}/.markspec.yaml`]: "default-profile: false\n",
+          [`${packageDir}/markspec.yaml`]: PROFILE_YAML +
+            "  delivers:\n    - path: reference.md\n      corpus: true\n",
+          [target]: original,
+        },
+      },
+    );
+    try {
+      assertEquals(run.code, 1, run.stderr);
+      assertEquals(run.stdout, "");
+      assertStringIncludes(
+        run.stderr,
+        "profile-delivered documents are read-only",
+      );
+      assertEquals(await Deno.readTextFile(join(run.dir, target)), original);
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+for (
+  const [scenario, cwd, packagePath, enclosingFiles] of [
+    ["a profile-only cwd", "project", "../package", {}],
+    [
+      "a cwd hidden by its enclosing project",
+      "project/hidden",
+      "../../package",
+      {
+        "project/project.yaml": PROJECT_YAML,
+        "project/.markspec.yaml": BASE_FILES[".markspec.yaml"] +
+          "exclude: [hidden/]\n",
+        "project/profiles/typed/markspec.yaml": PROFILE_YAML,
+        "project/hidden/project.yaml": PROJECT_YAML,
+      },
+    ],
+  ] as const
+) {
+  Deno.test(`insert: refuses a file delivered by ${scenario}`, async () => {
+    const original = block("INNER-001", 1);
+    const run = await markspecPersist(
+      ["insert", "requirement", `${packagePath}/reference.md`, "--print"],
+      {
+        cwd,
+        files: {
+          ...enclosingFiles,
+          [`${cwd}/.markspec.yaml`]: `profiles: [${packagePath}]\n`,
+          "package/markspec.yaml": PROFILE_YAML +
+            "  delivers:\n    - path: reference.md\n      corpus: true\n",
+          "package/project.yaml": PROJECT_YAML,
+          "package/.markspec.yaml": "profiles: [./own-profile]\n",
+          "package/own-profile/markspec.yaml": PROFILE_YAML
+            .replace("@velnora/phase5-typed", "@velnora/package-project")
+            .replace("REQ-{n:04d}", "INNER-{n:03d}"),
+          "package/reference.md": original,
+        },
+      },
+    );
+    try {
+      assertEquals(
+        await Deno.readTextFile(join(run.dir, "package/reference.md")),
+        original,
+      );
+      assertEquals(run.code, 1, run.stderr);
+      assertEquals(run.stdout, "");
+      assertStringIncludes(
+        run.stderr,
+        "profile-delivered documents are read-only",
+      );
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test("insert: a broken cwd profile does not block writing to a sibling project", async () => {
+  const run = await markspecPersist(
+    ["insert", "requirement", "../sibling/target.md"],
+    {
+      cwd: "broken",
+      files: {
+        "broken/project.yaml": PROJECT_YAML,
+        "broken/.markspec.yaml": "profiles: [./missing-profile]\n",
+        "sibling/project.yaml": PROJECT_YAML,
+        "sibling/.markspec.yaml": BASE_FILES[".markspec.yaml"],
+        "sibling/profiles/typed/markspec.yaml": PROFILE_YAML,
+        "sibling/target.md": "# Target\n",
+      },
+    },
+  );
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    assertStringIncludes(
+      await Deno.readTextFile(join(run.dir, "sibling/target.md")),
+      "- [REQ-0001]",
+    );
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("insert: warns about a hidden project config unless quiet", async () => {
+  for (const flags of [[], ["-q"]]) {
+    const run = await markspecPersist(
+      ["insert", ...flags, "requirement", "nested/target.md"],
+      {
+        files: {
+          ...BASE_FILES,
+          ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+            "exclude: [nested/]\n",
+          "nested/project.yaml": PROJECT_YAML,
+          "nested/.markspec.yaml": "default-profile: false\n",
+          "nested/target.md": "# Target\n",
+        },
+      },
+    );
+    try {
+      assertEquals(run.code, 0, run.stderr);
+      assertEquals(
+        run.stderr.includes("the project config in nested/ is ignored"),
+        flags.length === 0,
+        run.stderr,
+      );
+      assertStringIncludes(
+        await Deno.readTextFile(join(run.dir, "nested/target.md")),
+        "- [REQ-0001]",
+      );
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
   }
 });

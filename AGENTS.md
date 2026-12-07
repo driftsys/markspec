@@ -408,9 +408,15 @@ root found" when neither file exists. `lock` and `sync` resolve their root from
 the working directory with the same resolver (#860); a `.markspec.yaml`-only
 project is locked with the default config, and each `markspec.lock` pins only
 its own project's files (nested projects have their own); `compile --frozen` and
-`doctor` read `markspec.lock` at that same root. All other commands (`compile`,
-`show`, `context`, `dependents`, `report`, `next-id`, `doc build`, `book build`)
-require a `project.yaml` found by walking up from the working directory.
+`doctor` read `markspec.lock` at that same root. `doc build`, `insert`,
+`create`, and `next-id` use the same ownership rule as `check` (#1151). Lookup
+starts in the parent of a file or missing path, or in the directory argument
+itself. The owner supplies the metadata, profile, defaults, and lockfile. An
+unowned path falls back to the `project.yaml` found from the working directory,
+which must exist. `create` and `next-id` reject paths that resolve to several
+projects. Hidden configs warn once per root unless quiet. `compile`, `show`,
+`context`, `dependents`, `report`, `export`, and `book build` require a
+`project.yaml` found by walking up from the working directory.
 
 ## Entry block rendering pipeline
 

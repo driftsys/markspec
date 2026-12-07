@@ -13,6 +13,7 @@ import {
   ConfigError,
   CORE_SCHEMA_VERSION,
   corpusOriginLabel,
+  discoverProjectRoot,
   resolveConfigRoot,
   UnreadableProjectFileError,
   VERSION,
@@ -128,17 +129,19 @@ export async function collectProjectEntriesOrExit(
 export async function requireProjectConfig() {
   const { loadConfig } = await import("../core/mod.ts");
   const result = await loadConfigOrExit(() => loadConfig(Deno.cwd(), readFile));
-  if (result === undefined) {
-    console.error(
-      "error: no project.yaml found\n" +
-        `  searched from ${Deno.cwd()} to filesystem root\n\n` +
-        "  Create a project.yaml in your project root, or use\n" +
-        "  markspec fmt <file> / markspec check <file>\n" +
-        "  which work without project context.",
-    );
-    Deno.exit(1);
-  }
+  if (result === undefined) exitNoProjectConfig();
   return result;
+}
+
+function exitNoProjectConfig(): never {
+  console.error(
+    "error: no project.yaml found\n" +
+      `  searched from ${Deno.cwd()} to filesystem root\n\n` +
+      "  Create a project.yaml in your project root, or use\n" +
+      "  markspec fmt <file> / markspec check <file>\n" +
+      "  which work without project context.",
+  );
+  Deno.exit(1);
 }
 
 /**
@@ -390,6 +393,8 @@ export async function compileProject(
      * config (#845).
      */
     projectRoot?: string | null;
+    /** Reuse the invocation's resolver for directory expansion. */
+    resolver?: ProjectRootResolver;
     /**
      * Pipeline scope, forwarded to `compile()`. Default `true`. Pass `false`
      * when `paths` is one file or a subset, so MSL-L006 and MSL-T014 are not
@@ -425,6 +430,7 @@ export async function compileProject(
     paths,
     projectRoot,
     opts.printDiagnostics !== false,
+    opts.resolver,
   );
   const {
     compile,
@@ -579,6 +585,15 @@ function isUnreadablePath(
   return code === "MSL-E000" && severity === "error";
 }
 
+async function isDirectoryArgument(path: string): Promise<boolean> {
+  try {
+    return (await Deno.stat(path)).isDirectory;
+  } catch {
+    // A path that cannot be examined is reported by the compiler.
+    return false;
+  }
+}
+
 /**
  * Replace each directory in `paths` with the files below it, as a directory
  * argument of `check`, `lint` and `fmt` expands (`resolveScope`): gitignore,
@@ -594,11 +609,13 @@ function isUnreadablePath(
  *
  * @param projectRoot - The project root the caller compiles for.
  * @param warnOnNestedProjects - Whether to warn when skipping nested projects.
+ * @param resolver - The invocation's project resolver, if already created.
  */
 export async function expandPathArguments(
   paths: readonly string[],
   projectRoot?: string,
   warnOnNestedProjects = true,
+  resolver?: ProjectRootResolver,
 ): Promise<string[]> {
   const out = new Map<string, string>();
   const add = (file: string) => {
@@ -607,13 +624,7 @@ export async function expandPathArguments(
   };
   const warned = new Set<string>();
   for (const arg of paths) {
-    let isDirectory = false;
-    try {
-      isDirectory = (await Deno.stat(arg)).isDirectory;
-    } catch {
-      // A path that cannot be examined is reported by the compiler.
-    }
-    if (!isDirectory) {
+    if (!await isDirectoryArgument(arg)) {
       add(arg);
       continue;
     }
@@ -621,7 +632,7 @@ export async function expandPathArguments(
       verb: "reading",
       quiet: true,
       silent: true,
-    });
+    }, resolver);
     for (const group of scope.groups) {
       const root = group.projectRoot;
       if (
@@ -737,6 +748,46 @@ export async function cliProjectRootResolver(): Promise<ProjectRootResolver> {
 }
 
 /**
+ * Resolve one compilation project for explicit paths with the same ownership
+ * rule as {@linkcode resolveScope}. Look up a directory from itself and any
+ * other path from its parent. An unowned path uses the nearest `project.yaml`
+ * at or above the working directory. Exits 1 when that fallback is missing
+ * or when the paths resolve to different projects.
+ */
+export async function resolvePathProject(
+  command: string,
+  paths: readonly string[],
+  silent = false,
+): Promise<{ projectRoot: string; resolver: ProjectRootResolver }> {
+  const resolver = await cliProjectRootResolver();
+  const warnHiddenConfig = hiddenConfigReporter(silent);
+  const roots = new Set<string>();
+  let fallback: string | undefined;
+  for (const path of paths) {
+    const absolute = resolve(path);
+    const dir = await isDirectoryArgument(path) ? absolute : dirname(absolute);
+    const owner = await resolver.ownerOf(dir);
+    await warnHiddenConfig(path, dir, owner);
+    if (owner !== undefined) {
+      roots.add(owner);
+    } else {
+      fallback ??= await discoverProjectRoot(Deno.cwd(), readFile);
+      if (fallback === undefined) exitNoProjectConfig();
+      roots.add(fallback);
+    }
+  }
+  if (roots.size > 1) {
+    console.error(
+      `error: ${command}: paths resolve to different project roots: ` +
+        `${[...roots].join(", ")}. Please pass paths of one project.`,
+    );
+    Deno.exit(1);
+  }
+  const [projectRoot] = roots;
+  return { projectRoot, resolver };
+}
+
+/**
  * The project root of the current folder, resolved like a bare `check`
  * ({@linkcode cliProjectRootResolver}). When no `project.yaml` or
  * `.markspec.yaml` is at or above the current folder, prints an error and
@@ -828,12 +879,10 @@ export async function projectCollectOptions(
 }
 
 /**
- * The parsed entries of every file of the project that owns `filePath`:
- * the project root is resolved from the file's own folder, as `check`,
- * `fmt` and `lint` resolve it ({@linkcode cliProjectRootResolver}), and the
- * file set is the one a bare `check` of that project walks
- * ({@linkcode projectCollectOptions}: `.gitignore`, `.markspec.yaml`
- * `exclude:`, nested projects skipped). Returns an empty list when no
+ * The parsed entries of every file of the project that owns `filePath`.
+ * The resolver finds the owner from the file's parent directory. The walk
+ * uses {@linkcode projectCollectOptions} for `.gitignore`, `.markspec.yaml`
+ * `exclude:`, and nested project boundaries. Returns an empty list when no
  * `project.yaml` or `.markspec.yaml` is at or above the file's folder.
  * `insert` adds these entries before it mints a display ID (#1047). Parse
  * diagnostics are not printed. Exits 1 when a discovered file cannot be
@@ -945,6 +994,24 @@ export function hiddenConfigWarning(
     `and ${negations[negations.length - 1]}.`;
 }
 
+/** Warn once per hidden config for the explicit paths in an invocation. */
+function hiddenConfigReporter(silent = false) {
+  const warned = new Set<string>();
+  const nearestConfigs = new Map<string, string | undefined>();
+  return async (path: string, dir: string, owner: string | undefined) => {
+    if (silent || owner === undefined) return;
+    let nearest = nearestConfigs.get(dir);
+    if (!nearestConfigs.has(dir)) {
+      nearest = await resolveConfigRoot(dir, readFile);
+      nearestConfigs.set(dir, nearest);
+    }
+    if (nearest !== undefined && nearest !== owner && !warned.has(nearest)) {
+      warned.add(nearest);
+      console.error(hiddenConfigWarning(path, nearest, owner));
+    }
+  };
+}
+
 /**
  * Shared scope resolution for `check` / `lint` / `fmt`. Project roots are
  * resolved the way the LSP and the MCP server resolve them (#845), so the
@@ -972,6 +1039,8 @@ export function hiddenConfigWarning(
  * Exits 1 (with a hint) when no args are given and no project root is
  * found, when a `.markspec.yaml` is malformed, or when an explicit path
  * does not exist.
+ *
+ * @param resolver - The invocation's project resolver, if already created.
  */
 export async function resolveScope(
   args: string[],
@@ -988,6 +1057,7 @@ export async function resolveScope(
      */
     silent?: boolean;
   },
+  resolver?: ProjectRootResolver,
 ): Promise<ResolvedScope> {
   const {
     discoverFiles,
@@ -996,7 +1066,7 @@ export async function resolveScope(
   } = await import("../core/mod.ts");
   const extensions = opts.extensions ?? RELEVANT_EXTENSIONS;
   const io = denoDiscoveryIO();
-  const resolver = await cliProjectRootResolver();
+  resolver ??= await cliProjectRootResolver();
 
   if (args.length === 0) {
     const projectRoot = await resolver.ownerOf(Deno.cwd());
@@ -1068,26 +1138,11 @@ export async function resolveScope(
   // Group the files by the project root that owns each file. The resolver
   // caches its answer per directory: files of one folder share one lookup.
   const groups = new Map<string | undefined, string[]>();
-  const hidden = new Set<string>();
-  const nearestConfigs = new Map<string, string | undefined>();
+  const warnHiddenConfig = hiddenConfigReporter(opts.silent);
   for (const file of files) {
     const dir = dirname(resolve(file));
     const root = await resolver.ownerOf(dir);
-    // A config that an enclosing project hides is not a root (#845): say so
-    // once, instead of letting the file be validated silently with the
-    // enclosing project's profile (unknown-attribute noise, for example).
-    let nearest = nearestConfigs.get(dir);
-    if (!nearestConfigs.has(dir)) {
-      nearest = await resolveConfigRoot(dir, io.readFile);
-      nearestConfigs.set(dir, nearest);
-    }
-    if (
-      nearest !== undefined && root !== undefined && nearest !== root &&
-      !hidden.has(nearest)
-    ) {
-      hidden.add(nearest);
-      if (!opts.silent) console.error(hiddenConfigWarning(file, nearest, root));
-    }
+    await warnHiddenConfig(file, dir, root);
     const group = groups.get(root);
     if (group) group.push(file);
     else groups.set(root, [file]);

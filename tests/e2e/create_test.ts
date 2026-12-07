@@ -213,13 +213,21 @@ Deno.test("create: prints authored MSL-L006 while suppressing MSL-L006 from a de
   );
 });
 
-Deno.test("create: a required allocation can use a default target outside the input paths", async () => {
-  const { code, stderr } = await markspec(["create", "requirement", "req.md"], {
+Deno.test("create: a nested project's required allocation can use a default target outside the input paths", async () => {
+  const { code, stdout, stderr } = await markspec([
+    "create",
+    "requirement",
+    "nested/req.md",
+  ], {
     files: {
       ...BASE_FILES,
-      ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+      "nested/project.yaml": PROJECT_YAML,
+      "nested/.markspec.yaml": BASE_FILES[".markspec.yaml"] +
         "default-attributes:\n  Allocated-to: SWC-0001\n",
-      "profiles/typed/markspec.yaml": PROFILE_YAML +
+      "nested/profiles/typed/markspec.yaml": PROFILE_YAML.replace(
+        "REQ-{n:04d}",
+        "INNER-{n:03d}",
+      ) +
         `      required: [Allocated-to]
       traceability:
         Allocated-to: {target: [software-component]}
@@ -227,8 +235,8 @@ Deno.test("create: a required allocation can use a default target outside the in
       extends: SoftwareComponent
       display-id-pattern: "SWC-{n:04d}"
 `,
-      "req.md": "# Requirements\n",
-      "components.md": `- [SWC-0001] Recorder
+      "nested/req.md": "# Requirements\n",
+      "nested/components.md": `- [SWC-0001] Recorder
 
   The recorder retains events.
 
@@ -237,5 +245,51 @@ Deno.test("create: a required allocation can use a default target outside the in
     },
   });
   assertEquals(code, 0, stderr);
+  assertStringIncludes(stdout, "- [INNER-001]");
   assertEquals(stderr, "");
+});
+
+Deno.test("create: uses the cwd project's profile for an unowned path", async () => {
+  const { code, stdout, stderr } = await markspec(
+    ["create", "requirement", "../../outside/loose.md"],
+    {
+      cwd: "project/subdir",
+      files: {
+        "project/project.yaml": PROJECT_YAML,
+        "project/.markspec.yaml": BASE_FILES[".markspec.yaml"],
+        "project/profiles/typed/markspec.yaml": PROFILE_YAML,
+        "outside/loose.md": `- [REQ-0004] Fourth requirement
+
+  The recorder shall retain the event.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+      },
+    },
+  );
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(stdout, "- [REQ-0005]");
+});
+
+Deno.test("create: warns about a hidden project config unless quiet", async () => {
+  const files = {
+    ...BASE_FILES,
+    ".markspec.yaml": BASE_FILES[".markspec.yaml"] + "exclude: [nested/]\n",
+    "nested/project.yaml": PROJECT_YAML,
+    "nested/.markspec.yaml": "default-profile: false\n",
+    "nested/doc.md": "# Hidden\n",
+  };
+  for (const flags of [[], ["-q"]]) {
+    const { code, stdout, stderr } = await markspec(
+      ["create", ...flags, "requirement", "nested/doc.md"],
+      files,
+    );
+    assertEquals(code, 0, stderr);
+    assertEquals(
+      stderr.includes("the project config in nested/ is ignored"),
+      flags.length === 0,
+      stderr,
+    );
+    assertStringIncludes(stdout, "- [REQ-0001]");
+  }
 });

@@ -24,11 +24,11 @@ stderr).
 
 ### project.yaml
 
-Every MarkSpec project requires a `project.yaml` in the project root. MarkSpec
-discovers it by walking up from the current directory. `check`, `fmt`, and
-`lint` also accept a `.markspec.yaml` as the project root when no `project.yaml`
-is found, and they resolve the project of each file argument from that file's
-directory; see
+Place `project.yaml` in the project root to declare project metadata. `compile`,
+`show`, `context`, `dependents`, `report`, `export`, and `book build` find it by
+walking up from the working directory. `check`, `fmt`, `lint`, `doc build`,
+`insert`, `create`, and `next-id` resolve the project of their input files and
+can use a project with only a `.markspec.yaml`. See
 [Which project a file belongs to](#which-project-a-file-belongs-to).
 `project.yaml` follows the org project-manifest contract — the closed schema
 published at
@@ -533,10 +533,12 @@ catches everything else.
 
 `check`, `fmt`, and `lint` resolve the project of a file the same way as the LSP
 server and the MCP server, so the same file is processed with the same project,
-profile, and `markspec.lock` on every surface.
+profile, and `markspec.lock` on every surface. `doc build`, `insert`, `create`,
+and `next-id` use the same ownership rule as `check`.
 
 - **Project root order.** From a directory, walk up to the nearest
-  `project.yaml`, else to the nearest `.markspec.yaml`.
+  `project.yaml`, else to the nearest `.markspec.yaml`. A subfolder with only a
+  `.markspec.yaml` belongs to the enclosing `project.yaml` project.
 - **Configs that an enclosing project hides.** When that config file lies in a
   folder that an enclosing project hides — a folder listed in the enclosing
   project's `.markspec.yaml` `exclude:`, a gitignored folder, or a hidden folder
@@ -565,14 +567,19 @@ profile, and `markspec.lock` on every surface.
   document; `lint` reports one score over all groups), and the exit code is the
   worst across the groups. Diagnostics are reported group by group, in the order
   the first file of each project appeared in the arguments.
+- **One project for `create` and `next-id`.** All input paths must resolve to
+  one project. When expanding directories, these commands skip files in other
+  projects.
 - **Files with no project.** Files with neither config file above them form one
   group that is processed without a profile. For example, `lint <file>` on a
   file outside any project lints it without a profile, instead of exiting with
-  `no project.yaml found`.
-- **Bare invocation.** The project root is resolved from the current directory.
-  A project that has a `.markspec.yaml` and no `project.yaml` is a valid root.
-  When neither file is found, the command exits 1 with
-  `error: no project root found` and a hint that a `project.yaml` or
+  `no project.yaml found`. `doc build`, `insert`, `create`, and `next-id` fall
+  back to the `project.yaml` found from the working directory and exit 1 if it
+  is missing.
+- **Bare invocation.** For `check`, `fmt`, and `lint`, project lookup starts in
+  the working directory. A project that has a `.markspec.yaml` and no
+  `project.yaml` is a valid root. When neither file is found, the command exits
+  1 with `error: no project root found` and a hint that a `project.yaml` or
   `.markspec.yaml` marks a project root. Projects nested below the root (found
   as the LSP finds them from the outermost project root) are processed as their
   own groups, each with its own profile, `exclude:` list, `markspec.lock`, and
@@ -909,10 +916,10 @@ After reporting the append, the command lists any required attributes still
 missing on stderr, for example
 `insert: REQ-0001 needs required attributes: Owner`. It uses project-wide
 validation with the target project's entries and the target file's front-matter
-defaults. The profile and `.markspec.yaml` defaults come from the project
-resolved from the working directory. The command keeps default-resolution
-diagnostics silent, leaves defaults in their declarations, omits missing
-attributes from the block, and exits 0 after a successful append.
+defaults. The profile and `.markspec.yaml` defaults also come from the target
+project. The command keeps default-resolution diagnostics silent, leaves
+defaults in their declarations, omits missing attributes from the block, and
+exits 0 after a successful append.
 
 **Example:**
 
@@ -930,14 +937,14 @@ Its files are the files that a bare `markspec check` of that project reads:
 `.gitignore` entries, `.markspec.yaml` `exclude:` patterns and the files of
 nested projects are skipped, so an ID that exists only in an excluded file can
 be minted again. `insert` parses every one of these files, as a bare `check`
-does. When no `project.yaml` or `.markspec.yaml` is at or above the folder of
-`<file>`, only the entries of `<file>`, the delivered-corpus entries and the
-locked upstream entries count. The profile, the corpus that it delivers and the
-locked upstreams still come from the `project.yaml` found from the current
-directory. `insert` exits 1 when a discovered file of the project of `<file>`
-cannot be read, or when the `.markspec.yaml` of that project is malformed, as
-`check`, `fmt`, `lock` and `compile --frozen` do; a file whose content does not
-parse does not stop it. Only `<file>` is written.
+does. For a `<file>` with no `project.yaml` or `.markspec.yaml` in its folder or
+above it, `insert` uses the profile, delivered corpus and locked upstreams of
+the project whose `project.yaml` it finds from the current directory. In that
+case, only the entries of `<file>`, the delivered corpus and the locked
+upstreams count. `insert` exits 1 when a discovered file of the project of
+`<file>` cannot be read, or when the `.markspec.yaml` of that project is
+malformed, as `check`, `fmt`, `lock` and `compile --frozen` do; a file whose
+content does not parse does not stop it. Only `<file>` is written.
 
 Follow with `markspec fmt` to normalize indentation and `markspec check` to
 confirm no broken references.
@@ -961,13 +968,13 @@ markspec create <type> <paths...>
 | --------- | ------ | ------- | ------------------------------------------------------------ |
 | `--scope` | string | —       | Value for the `{scope}` placeholder of the type's ID pattern |
 
-The command uses the profile, `.markspec.yaml` defaults, and entries of the
-project resolved from the working directory to determine which required
-attributes are missing. It prints
-`create: <ID> needs required attributes: <names>` on stderr when values are
-still needed. The input paths supply entries for ID allocation. `create` has no
-target file. `check` reports default-resolution diagnostics. `create` keeps them
-silent, omits missing attributes from the block, and exits 0 after printing it.
+All input paths must resolve to one project. The command uses its profile,
+`.markspec.yaml` defaults, and entries to determine which required attributes
+are missing. It prints `create: <ID> needs required attributes: <names>` on
+stderr when values are still needed. The input paths supply entries for ID
+allocation. `create` has no target file. `check` reports default-resolution
+diagnostics. `create` keeps them silent, omits missing attributes from the
+block, and exits 0 after printing it.
 
 **Example:**
 
@@ -978,7 +985,8 @@ markspec create requirement "docs/**/*.md"
 #### next-id
 
 Print the next available display ID for a profile-declared type without creating
-an entry.
+an entry. All input paths must resolve to one project. Its profile declares the
+display ID pattern and its lockfile supplies any locked upstream entries.
 
 ```sh
 markspec next-id <type> <paths...>
@@ -1312,6 +1320,9 @@ markspec sync show STK_BRK_0001
 #### doc build
 
 Generate a single-document PDF via Typst.
+
+The input file's project supplies the project name and version, profile,
+defaults, lockfile, and render settings.
 
 By default, entry blocks show authored and inherited attribute values and label
 pills. Inherited values show their source next to the value. Inherited label
@@ -1869,12 +1880,13 @@ The server validates each document against the project that owns it:
   the CLI use the same order, so `project.yaml`, `markspec.lock`, and the
   upstream cache are read from the same folder in every surface. A workspace
   opened on a subfolder such as `docs/` therefore still loads the profile
-  declared above it. In the CLI, `check`, `fmt`, and `lint` resolve the project
-  of each file argument from the file's own directory, and a bare invocation
-  resolves it from the current directory (see
-  [Which project a file belongs to](#which-project-a-file-belongs-to)). The CLI,
-  the LSP server, and the MCP server therefore load the same profile for the
-  same file.
+  declared above it. In the CLI, `check`, `fmt`, `lint`, `doc build`, `insert`,
+  `create`, and `next-id` resolve the project from each explicit path argument.
+  Lookup starts in the directory argument itself or in the parent of a file
+  argument. Bare `check`, `fmt`, and `lint` resolve the project from the current
+  directory. The CLI, the LSP server, and the MCP server therefore load the same
+  profile for a file with an owning project. See
+  [Which project a file belongs to](#which-project-a-file-belongs-to).
 - **Nested projects.** Every directory below the primary project that a document
   walk-up would resolve to — a directory with a `project.yaml`, or a directory
   with a `.markspec.yaml` and no `project.yaml` between it and the primary

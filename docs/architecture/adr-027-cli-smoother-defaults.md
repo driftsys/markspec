@@ -355,7 +355,8 @@ decision text above is kept as it was written.
   give when their workspace is the outermost project root above that folder. The
   other commands (`compile`, `lock`, `sync`, `show`, `export`, and so on) are
   unchanged: they still walk up from the current directory to the nearest
-  `project.yaml`.
+  `project.yaml`. _Superseded for `doc build`, `insert`, `create`, and `next-id`
+  by the [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151)._
 
 ## Amendment (2026-11-01, `.gitignore` files of the enclosing project)
 
@@ -404,7 +405,9 @@ This amendment changes the 2026-10-31 amendment above (which root `lock` and
   `system`. See the sync mapping amendment below.
 - `compile --frozen` and `doctor` read `markspec.lock` at the root `lock` writes
   it. Otherwise `compile`, `show`, `export`, and the other commands still walk
-  up from the current directory to the nearest `project.yaml`.
+  up from the current directory to the nearest `project.yaml`. _Superseded for
+  `doc build`, `insert`, `create`, and `next-id` by the
+  [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151)._
 
 ## Amendment (2026-11-07, #703: discovery precedence)
 
@@ -471,3 +474,50 @@ before any listing.
 
 Without a system argument, `sync log` reads the logs present under the current
 project's `.markspec/sync/<system>/log.ndjson`.
+
+## Amendment (2026-12-07, #1151)
+
+File arguments to `doc build`, `insert`, `create`, and `next-id` determine which
+project supplies the compilation settings. This gives nested projects their own
+settings even when the command runs from an enclosing project.
+
+- **D1. Owning project.** Use the same project ownership rule as `check`, `fmt`,
+  `lint`, and the LSP. Start in the argument directory if it exists and is a
+  directory. For files and missing paths, start in the parent of the resolved
+  path. Pass the resulting root to `compileProject` for its config, profile,
+  defaults, lockfile, and render settings. Interpret and report relative file
+  paths from the working directory. Keep the existing PDF output path rules.
+  `insert` still refuses profile-delivered documents and uses the owner's
+  entries for ID allocation. `create` uses the same root to look up default
+  targets.
+- **D2. Profile-only projects.** Resolve the nearest `project.yaml` first. When
+  there is no `project.yaml` at or above the lookup directory, resolve the
+  nearest `.markspec.yaml`. A `.markspec.yaml`-only root uses default metadata
+  and its own settings.
+- **D3. Paths without an owner.** Use the `project.yaml` found by walking up
+  from the working directory. If it is missing, exit 1 with the existing
+  `no project.yaml found` error. For an unowned target, `insert` loads that
+  project's profile and counts only entries from the target file, the delivered
+  corpus, and locked upstreams when allocating an ID. This preserves the ID
+  allocation rule from #1047.
+- **D4. Paths from several projects.** After applying the D3 fallback to each
+  unowned path, `create` and `next-id` require one project root. With several
+  roots, print one error on stderr that names the command and each root and asks
+  for paths of one project. Exit 1 before writing stdout.
+- **D5. Hidden configs.** An enclosing project owns paths whose candidate root
+  it hides. Use the same warning as `check`, `fmt`, and `lint` once per hidden
+  config. `doc build`, `create`, and `next-id` also warn for a directory
+  argument in a hidden folder. `check` warns for explicit file arguments there
+  and skips excluded directory arguments without that warning. Suppress this
+  warning with `-q` or `--quiet`.
+- **D6. Scope.** The decision applies to these four commands. The
+  working-directory lookup still applies to `compile`, `show`, `context`,
+  `dependents`, `report`, `export`, and `book build`.
+
+### Alternatives considered
+
+- **No project for unowned files.** Rejected because it would remove the project
+  settings used to render a generated file outside the project.
+- **Group paths by project for `create` and `next-id`.** Rejected because each
+  command produces one ID. A separate run for each project gives an unambiguous
+  result.
