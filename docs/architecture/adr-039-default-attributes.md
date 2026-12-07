@@ -4,8 +4,9 @@ Status: Accepted
 
 Issue: [#1097](https://github.com/driftsys/markspec/issues/1097)
 
-Amends [ADR-007](adr-007-document-structure.md) and
-[ADR-017](adr-017-discipline-classification.md).
+Amends [ADR-007](adr-007-document-structure.md),
+[ADR-017](adr-017-discipline-classification.md), and
+[ADR-025](adr-025-counter-less-display-id-pattern.md).
 
 ## Context
 
@@ -51,9 +52,11 @@ allocations.
    the candidate `Discipline` separately to the classifier. Inherited values are
    appended after authored trailers, which supply the trailer line numbers.
 6. Preserve inheritance when writing source. `markspec fmt` and
-   `markspec insert` leave defaults in their declarations. `insert` skips
-   default resolution and its diagnostics when allocating an ID. Changing a
-   default changes the effective values without rewriting the entries.
+   `markspec insert` leave defaults in their declarations. `insert` allocates
+   the ID before resolving defaults. Scaffolding resolves defaults to find
+   missing required attributes and keeps the default-resolution diagnostics
+   silent. Changing a default changes the effective values without rewriting the
+   entries.
 
 ## Alternatives considered
 
@@ -256,5 +259,32 @@ matches default label validation and lets the build continue when a profile's
 vocabulary lists only some of the labels in use. Checking that an entry uses at
 most one value from an enum concern is outside the scope of #1104.
 
-Satisfies: issue #1097 and issue #1104 acceptance criteria. Amends ADR-007 and
-ADR-017.
+## Amendment (2026-12-07, #1131)
+
+`markspec insert` and `markspec create` scaffold new entries with the profile's
+type inference and default attributes. One helper, `cli/commands/scaffold.ts`,
+builds the block for both commands.
+
+- **D1. Type trailer.** The helper classifies the draft block without a `Type:`
+  trailer under the active profile. When classification gives the requested
+  type, the block has no `Type:` trailer; otherwise it keeps `Type: <type>`.
+- **D2. Required attributes.** The helper adds the draft to the parsed entries
+  and uses the project-wide `check` pipeline to resolve defaults and find the
+  draft's `MSL-A001` findings. The profile and `.markspec.yaml` defaults come
+  from the project resolved from the working directory. For `insert`, the target
+  file's front-matter defaults are validated against all entry types in that
+  file. The command prints `insert: <ID> needs required attributes: A, B`
+  (`create:` for `create`) on stderr. The exit status does not change.
+- **D3. Nothing written for them.** An empty trailer is dropped by `fmt`
+  (`MSL-P021` first), and a placeholder value passes `check` for a text
+  attribute and hides the gap. Leaving the attribute out keeps `MSL-A001`
+  visible until the author supplies a value.
+- **D4. Silent default diagnostics.** Defaults are resolved only to decide
+  coverage; their diagnostics are not printed during scaffolding.
+
+Alternatives rejected: an empty-valued scaffold line (removed by `fmt`), a
+placeholder value (hides the gap), and a profile-declared trailer template
+(larger feature; defaults already cover values shared by a scope).
+
+Satisfies: issue #1097 and issue #1104 acceptance criteria, and issue #1131.
+Amends ADR-007, ADR-017, and ADR-025.

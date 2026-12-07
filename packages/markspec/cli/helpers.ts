@@ -20,6 +20,7 @@ import {
 import type {
   CollectOptions,
   CompileResult,
+  DefaultAttributeSources,
   DeliveredDocument,
   Diagnostic,
   DiscoveryIO,
@@ -378,6 +379,8 @@ export async function compileProject(
     applyDefaults?: boolean;
     /** Print compiler diagnostics and nested-project warnings to stderr (default true). */
     printDiagnostics?: boolean;
+    /** Print default-resolution diagnostics with other compiler diagnostics (default true). */
+    printDefaultDiagnostics?: boolean;
     /**
      * The project root to compile against. Omitted: the `project.yaml`
      * found from the current directory, which must exist. A string: that
@@ -397,7 +400,11 @@ export async function compileProject(
   result: CompileResult;
   chain: ProfileChain | null;
   corpusIndex: ReadonlyMap<string, DeliveredDocument>;
+  /** Delivered and locked upstream entries before compilation. */
+  corpusEntries: readonly Entry[];
   config: ProjectConfig;
+  /** Project defaults available to callers, even when compilation skips them. */
+  defaults: Omit<DefaultAttributeSources, "documents"> | undefined;
   /** The files that were compiled, after directory arguments expanded. */
   files: string[];
 }> {
@@ -462,6 +469,16 @@ export async function compileProject(
   const toolConfig = projectRoot !== undefined
     ? (await loadToolConfig(projectRoot, readFile)).config
     : undefined;
+  const defaults = toolConfig && projectRoot !== undefined
+    ? {
+      projectRoot,
+      sourceDirectory: Deno.cwd(),
+      project: {
+        file: join(projectRoot, MARKSPEC_YAML_FILENAME),
+        values: toolConfig.defaultAttributes,
+      },
+    }
+    : undefined;
   const declaredUpstreamIds = [
     ...configResult.config.dependencies,
     ...configResult.config.references,
@@ -470,20 +487,10 @@ export async function compileProject(
     .filter((id): id is string => id !== undefined);
 
   const withContributors = opts.withContributors ?? false;
+  const corpusEntries = [...corpus.entries, ...upstreams.entries];
   const result = await compile(files, {
     captionConventions: toolConfig?.captionConventions,
-    defaults: opts.applyDefaults === false
-      ? false
-      : toolConfig && projectRoot !== undefined
-      ? {
-        projectRoot,
-        sourceDirectory: Deno.cwd(),
-        project: {
-          file: join(projectRoot, MARKSPEC_YAML_FILENAME),
-          values: toolConfig.defaultAttributes,
-        },
-      }
-      : undefined,
+    defaults: opts.applyDefaults === false ? false : defaults,
     declaredUpstreamIds,
     projectWide: opts.projectWide,
     readFile: (p) => Deno.readTextFile(p),
@@ -492,11 +499,17 @@ export async function compileProject(
       Deno.stat(p).then((s) => ({ mtime: s.mtime })).catch(() => undefined),
     gitFile: makeGitFile(withContributors),
     withContributors,
-    corpusEntries: [...corpus.entries, ...upstreams.entries],
+    corpusEntries,
   });
 
   if (opts.printDiagnostics !== false) {
     for (const diag of result.diagnostics) {
+      if (
+        opts.printDefaultDiagnostics === false &&
+        result.defaultDiagnostics.some((source) =>
+          source.code === diag.code && source.location === diag.location
+        )
+      ) continue;
       console.error(
         `${diag.severity}[${diag.code}]: ${
           renderDiagnosticLocation(diag, corpusIndex)
@@ -539,7 +552,9 @@ export async function compileProject(
     result: merged,
     chain,
     corpusIndex,
+    corpusEntries,
     config: configResult.config,
+    defaults,
     files,
   };
 }

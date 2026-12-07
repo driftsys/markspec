@@ -177,9 +177,9 @@ underscores included. A bare `{name}` with no literal prefix is rejected — it
 would match every ID. Named patterns are classification-only: there is no
 counter to mint, so pair them with `display-id-pattern-enforcement: off` and
 author the identifier by hand. `markspec next-id` / `create` / `insert` do not
-auto-number a named type — they emit an upper-case placeholder template (e.g.
-`SWC_NAME`, slug-valid so the scaffold still passes `markspec check`) to fill
-in, and the LSP offers a matching `${1:NAME}` scaffold completion.
+auto-number a named type. They emit a slug-valid upper-case placeholder template
+(e.g. `SWC_NAME`) to fill in, and the LSP offers a matching `${1:NAME}` scaffold
+completion.
 
 A malformed pattern — more than one counter, an invalid or zero-width padding
 specifier, a counter-less pattern with no literal prefix, or a duplicate named

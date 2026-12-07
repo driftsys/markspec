@@ -54,7 +54,7 @@ export function namedIdTemplate(pattern: string): string {
  * — has no counter to mint. Rather than failing, this prints a "named type,
  * author the identifier yourself" note to stderr and returns a slug-valid
  * placeholder template (`SWC_NAME`) so `create` / `insert` scaffold a block
- * that still passes `markspec check`, and `next-id` prints the form to fill in.
+ * with a parseable display ID, and `next-id` prints the form to fill in.
  *
  * A numbered pattern with a `{scope}` placeholder (`SRS_{scope}_{n:04d}`)
  * needs `scope`, the `--scope` value: it replaces the placeholder, so the

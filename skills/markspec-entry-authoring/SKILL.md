@@ -71,8 +71,9 @@ project". `kind` is one of `type`, `attribute`, `relation`, `label`,
 - Use `markspec next-id <type> <files...>` to read the next safe number (add
   `--scope <value>` when the pattern has a `{scope}` placeholder).
 - Use `markspec insert <type> <file>` to scaffold a full block with a valid ID
-  (same `--scope` rule). It writes `Id:` and `Type: <type>`; add the relations
-  yourself.
+  (same `--scope` rule). It writes `Id:` and adds `Type: <type>` only when the
+  active profile cannot infer the requested type from the display ID. Add the
+  relations the entry needs.
 - `insert`, `next-id` and `create` need a `project.yaml` (with `name:` and
   `version:`) and a profile that declares `<type>`. Type names are
   case-sensitive. Without a `project.yaml` the command fails with

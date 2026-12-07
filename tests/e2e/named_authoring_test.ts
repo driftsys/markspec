@@ -13,7 +13,11 @@
  * below pins that the canonical agent write loop survives.
  */
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assertEquals,
+  assertNotMatch,
+  assertStringIncludes,
+} from "@std/assert";
 import { join } from "@std/path";
 import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
 
@@ -59,7 +63,7 @@ Deno.test("#598 e2e: create on a named type scaffolds a placeholder-name block",
   assertEquals(code, 0, stderr);
   assertStringIncludes(stdout, "[SWC_NAME]");
   assertEquals(stdout.includes("[SWC_<name>]"), false);
-  assertStringIncludes(stdout, "Type: sw-component");
+  assertNotMatch(stdout, /^ +Type:/m);
 });
 
 Deno.test("#613 e2e: next-id --format json flags a named type with a template field", async () => {

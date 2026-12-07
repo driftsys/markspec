@@ -367,6 +367,9 @@ markspec check <file>            # confirm no broken references
 For a type whose numbered pattern has a `{scope}` placeholder, `insert` needs
 `--scope <value>` (see the [CLI reference](cli.md#next-id)).
 
+`insert` lists missing required attributes on stderr. `check` can report
+`MSL-A001` for those attributes until you add their values to the entry.
+
 Each step produces structured output the agent can parse:
 
 ```sh

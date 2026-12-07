@@ -5,14 +5,20 @@
  * path. Appends a scaffolded entry block to an existing file.
  */
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotMatch,
+  assertStringIncludes,
+} from "@std/assert";
 import { join } from "@std/path";
 import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
 
 const PROJECT_YAML = `name: phase5-e2e\nversion: 0.1.0\n`;
 
-const PROFILE_YAML = `id: "@acme/phase5-typed"
+const PROFILE_YAML = `id: "@velnora/phase5-typed"
 version: 0.1.0
+markspec-schema: "1"
 profile:
   types:
     requirement:
@@ -27,6 +33,231 @@ const BASE_FILES = {
 };
 
 const ULID_RE = /Id: [0-9A-HJKMNP-TV-Z]{26}/;
+
+const OWNER_PROFILE_YAML = PROFILE_YAML + `      required: [Owner]
+      attributes:
+        - name: Owner
+          type: text
+`;
+
+Deno.test("insert: omits the inferred Type trailer from the file", async () => {
+  const run = await markspecPersist(["insert", "requirement", "req.md"], {
+    files: { ...BASE_FILES, "req.md": "# Requirements\n" },
+  });
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    const text = await Deno.readTextFile(join(run.dir, "req.md"));
+    assertStringIncludes(text, "- [REQ-0001] Requirement title");
+    assertNotMatch(text, /^ +Type:/m);
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("insert: reports missing Owner after appending without a placeholder", async () => {
+  const run = await markspecPersist(["insert", "requirement", "req.md"], {
+    files: {
+      ...BASE_FILES,
+      "profiles/typed/markspec.yaml": OWNER_PROFILE_YAML,
+      "req.md": "# Requirements\n",
+    },
+  });
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    assertStringIncludes(
+      run.stderr,
+      "insert: appended REQ-0001 to req.md\n" +
+        "insert: REQ-0001 needs required attributes: Owner\n",
+    );
+    assertEquals(run.stdout, "");
+    const text = await Deno.readTextFile(join(run.dir, "req.md"));
+    assertNotMatch(text, /^ +Owner:/m);
+    const checked = await markspecInDir(run.dir, ["check", "req.md"]);
+    assertEquals(checked.code, 1, checked.stdout + checked.stderr);
+    assertStringIncludes(checked.stdout + checked.stderr, "MSL-A001");
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+const OWNER_DEFAULT = "default-attributes:\n  Owner: Alex\n";
+
+const ALLOCATION_PROFILE_YAML = PROFILE_YAML +
+  `      required: [Allocated-to, Owner]
+      attributes:
+        - name: Owner
+          type: text
+      traceability:
+        Allocated-to: {target: [software-component]}
+    software-component:
+      extends: SoftwareComponent
+      display-id-pattern: "SWC-{n:04d}"
+    test:
+      extends: Test
+      display-id-pattern: "TST-{n:04d}"
+`;
+
+for (
+  const { scenario, target, entries, missing, diagnostic } of [
+    {
+      scenario: "a default allocation to the wrong type in another file",
+      target: "TST-0001",
+      entries: block("TST-0001", 1),
+      missing: "Allocated-to, Owner",
+      diagnostic: "MSL-R083",
+    },
+    {
+      scenario: "an unresolved default allocation",
+      target: "SWC-0002",
+      entries: block("SWC-0001", 1),
+      missing: "Allocated-to, Owner",
+      diagnostic: "MSL-L006",
+    },
+    {
+      scenario: "a valid default allocation to another file",
+      target: "SWC-0001",
+      entries: block("SWC-0001", 1),
+      missing: "Owner",
+    },
+  ]
+) {
+  Deno.test(`insert: matches check for ${scenario}`, async () => {
+    const run = await markspecPersist(["insert", "requirement", "req.md"], {
+      files: {
+        ...BASE_FILES,
+        ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+          `default-attributes:\n  Allocated-to: ${target}\n`,
+        "profiles/typed/markspec.yaml": ALLOCATION_PROFILE_YAML,
+        "req.md": "# Requirements\n",
+        "targets.md": entries,
+      },
+    });
+    try {
+      const checked = await markspecInDir(run.dir, [
+        "check",
+        "--format",
+        "json",
+      ]);
+      assertEquals(checked.code, 1, checked.stderr);
+      const diagnostics = JSON.parse(checked.stdout);
+      if (diagnostic) {
+        assert(
+          diagnostics.some(({ code }: { code: string }) => code === diagnostic),
+        );
+      }
+      assertEquals(missingRequiredAttributes(diagnostics), missing.split(", "));
+      assertEquals(run.code, 0, run.stderr);
+      assertEquals(
+        run.stderr,
+        "insert: appended REQ-0001 to req.md\n" +
+          `insert: REQ-0001 needs required attributes: ${missing}\n`,
+      );
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test("insert: matches check when a front-matter default is invalid for another type in the target file", async () => {
+  const run = await markspecPersist(["insert", "requirement", "req.md"], {
+    files: {
+      ...BASE_FILES,
+      "profiles/typed/markspec.yaml": OWNER_PROFILE_YAML + `    test:
+      extends: Test
+      display-id-pattern: "TST-{n:04d}"
+      attributes:
+        - name: Owner
+          type: integer
+`,
+      "req.md": `---\n${OWNER_DEFAULT}---\n\n${block("TST-0001", 1)}`,
+    },
+  });
+  try {
+    const checked = await markspecInDir(run.dir, ["check", "--format", "json"]);
+    assertEquals(checked.code, 1, checked.stderr);
+    const diagnostics = JSON.parse(checked.stdout);
+    assert(
+      diagnostics.some(({ code }: { code: string }) => code === "MSL-A062"),
+    );
+    assertEquals(missingRequiredAttributes(diagnostics), ["Owner"]);
+    assertEquals(run.code, 0, run.stderr);
+    assertEquals(
+      run.stderr,
+      "insert: appended REQ-0001 to req.md\n" +
+        "insert: REQ-0001 needs required attributes: Owner\n",
+    );
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+function missingRequiredAttributes(
+  diagnostics: { code: string; message: string }[],
+): string[] {
+  return diagnostics
+    .filter(({ code, message }) =>
+      code === "MSL-A001" && message.startsWith("REQ-0001:")
+    )
+    .map(({ message }) =>
+      /^REQ-0001: required attribute '(.+)' is missing$/.exec(message)![1]
+    );
+}
+
+for (
+  const [source, overrides] of [
+    ["project default", {
+      ".markspec.yaml": BASE_FILES[".markspec.yaml"] + OWNER_DEFAULT,
+    }],
+    ["front-matter default", {
+      "req.md": `---\n${OWNER_DEFAULT}---\n\n# Requirements\n`,
+    }],
+    ["front-matter default in a file with CR line endings", {
+      "req.md": `---\n${OWNER_DEFAULT}---\n\n# Requirements\n`.replaceAll(
+        "\n",
+        "\r",
+      ),
+    }],
+  ] as const
+) {
+  Deno.test(`insert: a ${source} satisfies required Owner`, async () => {
+    const run = await markspecPersist(["insert", "requirement", "req.md"], {
+      files: {
+        ...BASE_FILES,
+        "profiles/typed/markspec.yaml": OWNER_PROFILE_YAML,
+        "req.md": "# Requirements\n",
+        ...overrides,
+      },
+    });
+    try {
+      assertEquals(run.code, 0, run.stderr);
+      assertNotMatch(run.stderr, /needs required attributes/);
+      const text = await Deno.readTextFile(join(run.dir, "req.md"));
+      assertNotMatch(text, /^ {6}Owner:/m);
+      const checked = await markspecInDir(run.dir, ["check", "req.md"]);
+      assertEquals(checked.code, 0, checked.stdout + checked.stderr);
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test("insert: keeps Type when two types share a display ID pattern", async () => {
+  const { code, stdout, stderr } = await markspec(
+    ["insert", "requirement", "req.md", "--print"],
+    {
+      files: {
+        ...BASE_FILES,
+        "profiles/typed/markspec.yaml": PROFILE_YAML + `    request:
+      extends: Requirement
+      display-id-pattern: "REQ-{n:04d}"
+`,
+        "req.md": "# Requirements\n",
+      },
+    },
+  );
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(stdout, "      Type: requirement\n");
+});
 
 Deno.test("insert: appends a new entry to the target file", async () => {
   const initial = `# Requirements

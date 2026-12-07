@@ -900,7 +900,17 @@ The command:
 2. Computes the next sequential display ID, skipping any display ID that already
    exists.
 3. Generates a fresh ULID.
-4. Appends the block with a blank separator.
+4. Appends the block with a blank separator. It includes a `Type:` trailer only
+   when the active profile cannot infer the requested type from the display ID.
+
+After reporting the append, the command lists any required attributes still
+missing on stderr, for example
+`insert: REQ-0001 needs required attributes: Owner`. It uses project-wide
+validation with the target project's entries and the target file's front-matter
+defaults. The profile and `.markspec.yaml` defaults come from the project
+resolved from the working directory. The command keeps default-resolution
+diagnostics silent, leaves defaults in their declarations, omits missing
+attributes from the block, and exits 0 after a successful append.
 
 **Example:**
 
@@ -938,7 +948,8 @@ declare a type in a local profile and activate it. See
 
 #### create
 
-Print a scaffolded entry block without writing it to any file.
+Print a scaffolded entry block to stdout. The `Type:` trailer appears only when
+the active profile cannot infer the requested type from the display ID.
 
 ```sh
 markspec create <type> <paths...>
@@ -947,6 +958,14 @@ markspec create <type> <paths...>
 | Flag      | Type   | Default | Description                                                  |
 | --------- | ------ | ------- | ------------------------------------------------------------ |
 | `--scope` | string | —       | Value for the `{scope}` placeholder of the type's ID pattern |
+
+The command uses the profile, `.markspec.yaml` defaults, and entries of the
+project resolved from the working directory to determine which required
+attributes are missing. It prints
+`create: <ID> needs required attributes: <names>` on stderr when values are
+still needed. The input paths supply entries for ID allocation. `create` has no
+target file. `check` reports default-resolution diagnostics. `create` keeps them
+silent, omits missing attributes from the block, and exits 0 after printing it.
 
 **Example:**
 
@@ -980,9 +999,8 @@ markspec next-id requirement "docs/**/*.md" --format json
 
 For a **named (counter-less) type** — one whose `display-id-pattern` has no
 `{n}` counter, e.g. `sw-component: "SWC_{name}"` (ADR-025) — there is no number
-to mint. `next-id`, `create`, and `insert` instead emit an upper-case `NAME`
-placeholder template for you to fill in by hand (slug-valid, so the scaffold
-still passes `markspec check`):
+to mint. `next-id`, `create`, and `insert` instead emit a slug-valid upper-case
+`NAME` placeholder template for you to fill in by hand.
 
 ```sh
 markspec next-id sw-component "docs/**/*.md"

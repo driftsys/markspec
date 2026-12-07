@@ -6,13 +6,18 @@
  * display-id-pattern and the next available number.
  */
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assertEquals,
+  assertNotMatch,
+  assertStringIncludes,
+} from "@std/assert";
 import { markspec } from "./helpers.ts";
 
 const PROJECT_YAML = `name: phase5-e2e\nversion: 0.1.0\n`;
 
-const PROFILE_YAML = `id: "@acme/phase5-typed"
+const PROFILE_YAML = `id: "@velnora/phase5-typed"
 version: 0.1.0
+markspec-schema: "1"
 profile:
   types:
     requirement:
@@ -27,6 +32,11 @@ const BASE_FILES = {
 };
 
 const ULID_RE = /Id: [0-9A-HJKMNP-TV-Z]{26}/;
+const OWNER_PROFILE_YAML = PROFILE_YAML + `      required: [Owner]
+      attributes:
+        - name: Owner
+          type: text
+`;
 
 Deno.test("create: empty project scaffolds REQ-0001 with assigned ULID", async () => {
   const { code, stdout } = await markspec(
@@ -89,7 +99,7 @@ Deno.test("create: unknown type fails with error", async () => {
   assertStringIncludes(stderr, "no-such-type");
 });
 
-Deno.test("create: emits a complete entry block (title line + body + Id trailer)", async () => {
+Deno.test("create: prints the scaffold with no inferred Type trailer", async () => {
   const { code, stdout } = await markspec(
     ["create", "requirement", "req.md"],
     {
@@ -100,10 +110,132 @@ Deno.test("create: emits a complete entry block (title line + body + Id trailer)
     },
   );
   assertEquals(code, 0);
-  // Title-line bullet.
-  assertStringIncludes(stdout, "- [REQ-0001]");
-  // Trailer with Id stamped.
-  assertStringIncludes(stdout, "Id: ");
-  // Type attribute reflects the profile-declared name.
-  assertStringIncludes(stdout, "Type: requirement");
+  assertEquals(
+    stdout.replace(ULID_RE, "Id: <ULID>"),
+    "- [REQ-0001] Requirement title\n\n  Body text.\n\n      Id: <ULID>\n\n",
+  );
+});
+
+Deno.test("create: reports missing Owner even when an input file has a document default", async () => {
+  const { code, stdout, stderr } = await markspec(
+    ["create", "requirement", "req.md"],
+    {
+      files: {
+        ...BASE_FILES,
+        "profiles/typed/markspec.yaml": OWNER_PROFILE_YAML,
+        "req.md":
+          "---\ndefault-attributes:\n  Owner: Alex\n---\n\n# Requirements\n",
+      },
+    },
+  );
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(
+    stderr,
+    "create: REQ-0001 needs required attributes: Owner\n",
+  );
+  assertNotMatch(stdout, /^ +Owner:|needs required attributes/m);
+});
+
+Deno.test("create: a project default satisfies required Owner for the draft and existing entries", async () => {
+  const { code, stdout, stderr } = await markspec(
+    ["create", "requirement", "req.md"],
+    {
+      files: {
+        ...BASE_FILES,
+        "profiles/typed/markspec.yaml": OWNER_PROFILE_YAML,
+        ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+          "default-attributes:\n  Owner: Alex\n",
+        "req.md": `# Requirements
+
+- [REQ-0001] First
+
+  The recorder shall retain the event.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+      },
+    },
+  );
+  assertEquals(code, 0, stderr);
+  assertEquals(stderr, "");
+  assertStringIncludes(stdout, "- [REQ-0002] Requirement title");
+  assertNotMatch(stdout, /^ +Owner:/m);
+});
+
+Deno.test("create: reports Owner when its project default is invalid", async () => {
+  const { code, stderr } = await markspec(
+    ["create", "requirement", "req.md"],
+    {
+      files: {
+        ...BASE_FILES,
+        "profiles/typed/markspec.yaml": OWNER_PROFILE_YAML,
+        ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+          "default-attributes:\n  Owner: [Alex, Jules]\n",
+        "req.md": "# Requirements\n",
+      },
+    },
+  );
+  assertEquals(code, 0, stderr);
+  assertEquals(stderr, "create: REQ-0001 needs required attributes: Owner\n");
+});
+
+Deno.test("create: prints authored MSL-L006 while suppressing MSL-L006 from a default", async () => {
+  const { code, stderr } = await markspec(["create", "requirement", "req.md"], {
+    files: {
+      ...BASE_FILES,
+      ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+        "default-attributes:\n  Allocated-to: SWC-0001\n",
+      "profiles/typed/markspec.yaml": PROFILE_YAML +
+        `      required: [Allocated-to]
+      traceability:
+        Allocated-to: {target: [software-component]}
+        Satisfies: {target: [requirement]}
+    software-component:
+      extends: SoftwareComponent
+      display-id-pattern: "SWC-{n:04d}"
+`,
+      "req.md": `- [REQ-0001] First
+
+  The recorder shall retain the event.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+      Satisfies: REQ-0900
+`,
+    },
+  });
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(stderr, "warning[MSL-L006]: req.md:");
+  assertStringIncludes(stderr, "target 'REQ-0900' does not resolve");
+  assertNotMatch(stderr, /default 'Allocated-to'/);
+  assertStringIncludes(
+    stderr,
+    "create: REQ-0002 needs required attributes: Allocated-to\n",
+  );
+});
+
+Deno.test("create: a required allocation can use a default target outside the input paths", async () => {
+  const { code, stderr } = await markspec(["create", "requirement", "req.md"], {
+    files: {
+      ...BASE_FILES,
+      ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+        "default-attributes:\n  Allocated-to: SWC-0001\n",
+      "profiles/typed/markspec.yaml": PROFILE_YAML +
+        `      required: [Allocated-to]
+      traceability:
+        Allocated-to: {target: [software-component]}
+    software-component:
+      extends: SoftwareComponent
+      display-id-pattern: "SWC-{n:04d}"
+`,
+      "req.md": "# Requirements\n",
+      "components.md": `- [SWC-0001] Recorder
+
+  The recorder retains events.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+    },
+  });
+  assertEquals(code, 0, stderr);
+  assertEquals(stderr, "");
 });

@@ -38,8 +38,13 @@ Appends a scaffolded entry block to `<file>`. The block contains:
   `markspec check` of that project reads — plus any entries the profile delivers
   or a locked upstream provides),
 - a generated ULID in the `Id:` trailer,
-- a `Type: <type>` trailer. It adds no `Satisfies:` line; write the relations
-  yourself.
+- a `Type: <type>` trailer only when the active profile cannot infer the type
+  from the display ID.
+
+When a required attribute has no value after applying defaults, `insert` lists
+it on stderr, for example `insert: REQ-0001 needs required attributes: Owner`.
+Add the listed trailers and write any needed relations before running `fmt` and
+`check`. A required attribute still missing at `check` produces `MSL-A001`.
 
 The file is modified in place. Only the new block is appended; existing content
 is never touched.
