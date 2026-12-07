@@ -368,6 +368,15 @@ Deno.test("extractFrontMatter: retains YAML comments", () => {
       "# Comment only",
       "# Document comment\nlabels: [a]",
       "labels: [a] # Inline comment",
+      "labels: a # Comment after a plain scalar",
+      "labels: a\t# Comment after a tab",
+      "labels:\n  - a # Comment after a list item",
+      "# TODO: comment that looks like a mapping\nlabels: a",
+      "metadata: # Comment after a key\n  a: b",
+      'metadata:\n  text: "x" # Comment with "quotes"',
+      'metadata:\n  text: "first\n    fake: " # Comment after a multiline quote "',
+      "deprecated: |\n# Comment after an empty scalar\nlabels: a",
+      "metadata:\n  a: |\n    x\n  b: |\n      \n    # Comment in a second scalar",
       'metadata:\n  color: "#fff" # Inline comment',
       "metadata:\n  text: |\n    # Scalar content\n  # Mapping comment",
       "metadata:\n  text: |\n      \n    # Comment below the inferred indentation",
@@ -378,6 +387,17 @@ Deno.test("extractFrontMatter: retains YAML comments", () => {
     assertEquals(result.diagnostics, [], yaml);
     assertEquals(result.preserveFrontMatter, true, yaml);
   }
+});
+
+Deno.test("extractFrontMatter: an empty block is not preserved", () => {
+  assert(!extractFrontMatter("---\n---\n\n# Title\n").preserveFrontMatter);
+});
+
+Deno.test("extractFrontMatter: accepts lone CR line endings", () => {
+  const result = extractFrontMatter("---\rlabels: a\r---\r\r# Title\r");
+  assertEquals(result.hadFrontMatter, true);
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.markdown, "# Title\r");
 });
 
 Deno.test("extractFrontMatter: scalar hashes do not require preservation", () => {

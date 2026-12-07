@@ -256,7 +256,8 @@ symmetrizes the extension model.
 Old rule: "No front matter. Auto-fixed."\
 New rule: "Front matter keys must be one of: core, profile, `metadata`,
 allowlisted. Unknown keys are errors. Forbidden keys (`title`, `author`, `date`,
-etc.) are errors with auto-fix to remove."
+etc.) are errors with auto-fix to remove." The amendment of 2026-12-08 limits
+the auto-fix to a block that `markspec fmt` rewrites.
 
 ## Open questions (deferred)
 
@@ -317,4 +318,5 @@ when the block contains an unknown key, the retired `status:` key, or a YAML
 comment. Existing preservation for invalid core values also applies. The
 formatter removes forbidden keys only when it rewrites the block. It still
 formats the Markdown body and emits the existing diagnostics. A preserved block
-alone does not cause format drift.
+keeps its own line endings, whatever `end_of_line` says, and does not cause
+format drift on its own.

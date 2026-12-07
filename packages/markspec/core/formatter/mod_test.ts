@@ -373,7 +373,10 @@ for (
     const block = `---\n${yaml}--- \t\n\n`;
     const options = { file: "doc.md" };
     const result = format(block + "# Title", options);
-    assertEquals(result.diagnostics.map((d) => d.code), [...codes]);
+    assertEquals(
+      result.diagnostics.map((d) => [d.code, d.location?.file]),
+      codes.map((code) => [code, "doc.md"]),
+    );
     assertEquals(result.output, block + "# Title\n");
     assertEquals(format(result.output, options).changed, false);
     assertEquals(result.preservedRanges, [
@@ -414,6 +417,33 @@ Deno.test("format: preserves front-matter bytes with mixed and configured line e
   const result = format(block + "# Title\r\n", { endOfLine: "lf" });
   assertEquals(result.output, block + "# Title\n");
   assertEquals(format(result.output, { endOfLine: "lf" }).changed, false);
+});
+
+Deno.test("format: keeps a tab marker inside preserved front matter", () => {
+  const input = "---\n\n-\t[REQ-001] Title\n---\n\n# Title\n";
+  assertEquals(format(input, { file: "doc.md" }).output, input);
+});
+
+Deno.test("format: a rewritten block keeps the line ending of the file", () => {
+  const result = format("---\r\nlabels: [a]\r\n---\r\n\r\n# Title\r\n");
+  assertEquals(
+    result.output,
+    "---\r\nlabels:\r\n  - a\r\n---\r\n\r\n# Title\r\n",
+  );
+  assertEquals(format(result.output).changed, false);
+});
+
+Deno.test("format: the unread Id diagnostic counts front matter lines", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    const input =
+      "---\nlayout: p\n---\n\n- [REQ-001] Unread\nId: original\n\n  Body.\n"
+        .replaceAll("\n", eol);
+    const result = format(input, { file: "a.md", generateUlid: mockUlid() });
+    assertEquals(
+      result.diagnostics.find((d) => d.code === "MSL-F014")?.location?.line,
+      6,
+    );
+  }
 });
 
 Deno.test("format: preserves an invalid block ending at EOF", () => {

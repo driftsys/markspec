@@ -2117,7 +2117,8 @@ attribute. Glossary listing files are checked by the listing-directive codes
   retired `status:` key is present, or the YAML contains a comment. The
   formatter may also keep a block if it cannot tell whether a hash is part of a
   scalar or starts a comment. A preserved block retains any forbidden keys and
-  does not cause MSL-F010 on its own. The body is still formatted. See §6.
+  does not cause MSL-F010 on its own. It also keeps its own line endings,
+  whatever `end_of_line` says. The body is still formatted. See §6.
 
   The `default-attributes:` mapping stays in front matter and inherited values
   stay out of entry trailers. Malformed default mappings, malformed `labels:`

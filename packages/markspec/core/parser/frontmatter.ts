@@ -232,7 +232,8 @@ export function extractFrontMatter(
   const extra: Record<string, unknown> = {};
   let metadata: Record<string, unknown> | undefined;
   // YAML can decode a scalar into an object, such as a timestamp into a Date.
-  // Preserve it without changing how extraction reports or exposes it.
+  // When the whole block or `metadata` is one, preserve the block without
+  // changing how extraction reports or exposes it.
   let preserveFrontMatter = hasPossibleYamlComment(yamlBody) ||
     Object.getPrototypeOf(raw) !== Object.prototype;
 
