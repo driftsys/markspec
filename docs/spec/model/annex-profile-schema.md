@@ -369,6 +369,8 @@ profile:
 - Each key must match `^[a-z][a-z0-9-]*$` (`MSL-PROFILE-COLOR-004` otherwise).
 - Each value must be a palette hue name; an unknown hue is
   `MSL-PROFILE-COLOR-002`.
+- A type's `color:` must name a key of the effective `colors:` map;
+  `MSL-PROFILE-COLOR-003` otherwise (error, reported at line 1 of the profile).
 
 ## B.8 Conventions (`profile.conventions`)
 

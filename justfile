@@ -23,12 +23,14 @@ pre-push:
 test:
     deno test --allow-read --allow-write --allow-run --allow-env --allow-ffi --allow-net
 
-# Lint (Deno + prim format check + prim Markdown lint + skills gate)
+# Lint (Deno + prim format check + prim Markdown lint + skills gate +
+# diagnostic docs gate)
 lint:
     deno lint
     prim fmt --check .
     prim lint .
     scripts/check_skills.sh
+    scripts/check_diagnostic_docs.sh
 
 # Check then compile the CLI binary
 build: check compile

@@ -326,21 +326,25 @@ its always-on Markdown rules (links, images, anchors); strict mode is off.
 **Skills CI gate:** the `skills` job and `just lint` run
 `scripts/check_skills.sh`. It runs `upskill lint --strict skills`, and fails
 when a skill names an `MSL-` code that no non-test source file under
-`packages/markspec` creates as a quoted string literal; a line that only reads a
-code (`case`, `===`, `startsWith`) does not count. Codes with a lowercase
-letter, such as `MSL-Xnnn`, are placeholders and are skipped. The `skills` job
-also runs `scripts/test_check_skills.sh`, which tests the gate on fixtures.
+`packages/markspec` creates (`scripts/list_created_codes.sh`): a quoted string
+literal, or a string, quoted or in backticks, that starts with `error: MSL-…`
+(or `warning:`, `info:`); a line that only reads a code (`case`, `===`,
+`startsWith`) does not count. Codes with a lowercase letter, such as `MSL-Xnnn`,
+are placeholders and are skipped. The `skills` job also runs
+`scripts/test_check_skills.sh`, which tests the gate on fixtures.
 `check_skills.sh` and `check_diagnostic_docs.sh` read the created codes from
 `scripts/list_created_codes.sh`.
 
-**Diagnostic docs check:** the `skills` job also runs
+**Diagnostic docs CI gate:** the `skills` job and `just lint` run
 `scripts/check_diagnostic_docs.sh` (tested by
-`scripts/test_check_diagnostic_docs.sh`). It warns when the source creates an
+`scripts/test_check_diagnostic_docs.sh`). It fails when the source creates an
 `MSL-` code that no Markdown file under `docs/spec/` names, and when the first
 cell of a table row in Part 8 of `docs/spec/language/language.md` names a code
-that the source does not create. Warnings do not fail it; it exits non-zero only
-when it cannot run, for example when it finds no created codes (#1138). It runs
-in CI only; `just lint` does not run it.
+that the source does not create. A code counts as created when a quoted string
+literal holds it, or when a string prints it as `error: MSL-…` (or `warning:`,
+`info:`). The gate accepts the code name in any Markdown file under
+`docs/spec/`; describe a new code in the Part 8 table or in the file that the
+Part 8 family index names (#1138).
 
 **Design tokens CI gate:** Editing `theme/tokens.yaml` requires running
 `just tokens` and committing the generated files

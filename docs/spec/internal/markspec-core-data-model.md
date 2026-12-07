@@ -975,6 +975,12 @@ invariants).
 
 | Code       | Severity | Meaning                                                                                                                                                                                         |
 | ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-A001` | error    | An attribute that the profile declares as required is absent from the entry.                                                                                                                    |
+| `MSL-A002` | error    | An attribute has more values than its declared upper cardinality.                                                                                                                               |
+| `MSL-A003` | error    | An attribute has fewer values than its declared lower cardinality.                                                                                                                              |
+| `MSL-A004` | error    | An attribute value does not match its declared value type (an `id` target is checked after its locator is removed).                                                                             |
+| `MSL-A005` | warning  | An attribute is not declared in the profile scope of the entry's type (core-reserved keys are skipped).                                                                                         |
+| `MSL-A006` | warning  | A comma-separated core attribute value has an empty element (`A,,B`).                                                                                                                           |
 | `MSL-A011` | error    | `citation`-typed attribute (`References:`) used CSV form. Always rejected per §2.3.2.                                                                                                           |
 | `MSL-A012` | error    | Repeatable attribute value list is empty.                                                                                                                                                       |
 | `MSL-A013` | error    | Single-cardinality attribute appears more than once.                                                                                                                                            |

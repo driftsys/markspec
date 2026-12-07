@@ -332,3 +332,14 @@ codes and `MSL-S###` are external-sync codes.
 each emitted code that no Markdown file under `docs/spec/` names, and about each
 Part 8 table row whose first cell names a code that is not emitted. Warnings do
 not fail it for now; it exits non-zero only when it cannot run.
+
+Amended 2026-12-07 by #1138: `scripts/check_diagnostic_docs.sh` now fails the
+build. It also runs in `just lint`. Part 8 opens with a family index that names
+the section or file describing each family, and every emitted code is described
+in the specification.
+
+The ADR-022 amendment above says that the `MSL-L` lockfile family does not
+conflict with existing families. It does: `MSL-L001` to `MSL-L003`, `MSL-L010`,
+`MSL-L011` and `MSL-L030` to `MSL-L032` each have a lockfile meaning and a
+link-rule or listing-directive meaning. Part 8 documents both meanings, and
+#1146 tracks giving one group distinct codes.

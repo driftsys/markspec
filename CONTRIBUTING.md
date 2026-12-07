@@ -44,7 +44,11 @@ Squash work into one conventional commit per task.
    in `just build`. Set `MARKSPEC_FULL_PREPUSH=1` to run the full `just check`
    in the hook.
 5. Reference the related issue in the PR description.
-6. Every PR ships implementation, tests, and documentation together.
+6. Every PR ships implementation, tests, and documentation together. A new
+   `MSL-` diagnostic code needs a description under `docs/spec/`: a row in Part
+   8 of `docs/spec/language/language.md`, or in the file that its family index
+   names. A Part 8 row whose code is no longer emitted must go.
+   `scripts/check_diagnostic_docs.sh` (in `just lint` and CI) fails otherwise.
 7. Merge with `--merge`, not `--squash`.
 
 For new ADRs and SAD documents, start from the templates in
