@@ -297,3 +297,94 @@ Deno.test("check: reports invalid PDF attribute visibility settings", async () =
   assertStringIncludes(document.stderr, "error[MSL-D001]");
   assertStringIncludes(document.stderr, "hide-attributes");
 });
+
+Deno.test("doc build: uses the owning project's metadata and attribute visibility", async () => {
+  const permissions = ["--allow-env", "--allow-ffi"];
+  const run = await markspecPersist(["--version"], {
+    files: {
+      "project.yaml": "name: outer-project\nversion: 7.8.9\n",
+      ".markspec.yaml": "render:\n  hide-attributes: [Labels]\n",
+      "nested/project.yaml": "name: nested-project\nversion: 2.3.4\n",
+      "nested/.markspec.yaml": HIDE_ATTRIBUTES_CONFIG,
+      "nested/doc.md": ENTRY_DOC,
+      "nested/invalid.md":
+        `---\nrender:\n  hide-attributes: Id\n---\n\n${ENTRY_DOC}`,
+    },
+  });
+  try {
+    for (
+      const [cwd, file] of [
+        [run.dir, "nested/doc.md"],
+        [join(run.dir, "nested"), "doc.md"],
+      ]
+    ) {
+      const { code, stderr } = await markspecInDir(
+        cwd,
+        ["doc", "build", file],
+        permissions,
+      );
+      assertEquals(code, 0, stderr);
+      assertStringIncludes(stderr, `wrote ${file.replace(/\.md$/, ".pdf")}`);
+      const pdf = join(run.dir, "nested", "doc.pdf");
+      const { text } = await extractText(await Deno.readFile(pdf), {
+        mergePages: true,
+      });
+      assertStringIncludes(text, "nested-project 2.3.4");
+      assertStringIncludes(text, "authored-label");
+      assertStringIncludes(text, "inherited-label");
+      assertEquals(text.includes("outer-project"), false, text);
+      assertEquals(text.includes(ENTRY_ID), false, text);
+      await Deno.remove(pdf);
+    }
+
+    const { code, stderr } = await markspecInDir(
+      run.dir,
+      ["doc", "build", "./nested/invalid.md"],
+      permissions,
+    );
+    assertEquals(code, 1, stderr);
+    assertStringIncludes(stderr, "error[MSL-D001]: ./nested/invalid.md:");
+    await assertRejects(
+      () => Deno.stat(join(run.dir, "nested", "invalid.pdf")),
+      Deno.errors.NotFound,
+    );
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+for (
+  const [scenario, outerFiles, version, showsEntryId] of [
+    [".markspec.yaml-only project", {}, "0.0.0", false],
+    [
+      "project.yaml above a nested .markspec.yaml",
+      { "project.yaml": "name: outer-project\nversion: 7.8.9\n" },
+      "outer-project 7.8.9",
+      true,
+    ],
+  ] as const
+) {
+  Deno.test(`doc build: uses the owning config with ${scenario}`, async () => {
+    const run = await markspecPersist(["doc", "build", "nested/doc.md"], {
+      files: {
+        ...outerFiles,
+        "nested/.markspec.yaml": HIDE_ATTRIBUTES_CONFIG,
+        "nested/doc.md": ENTRY_DOC,
+      },
+      permissions: ["--allow-env", "--allow-ffi"],
+    });
+    try {
+      assertEquals(run.code, 0, run.stderr);
+      const { text } = await extractText(
+        await Deno.readFile(join(run.dir, "nested", "doc.pdf")),
+        { mergePages: true },
+      );
+      assertStringIncludes(text, version);
+      assertStringIncludes(text, "authored-label");
+      assertEquals(text.includes("inherited-label"), !showsEntryId, text);
+      assertEquals(text.includes(ENTRY_ID), showsEntryId, text);
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}

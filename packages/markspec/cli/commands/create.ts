@@ -17,6 +17,7 @@ import {
   denoDiscoveryIO,
   projectCollectOptions,
   readFile,
+  resolvePathProject,
 } from "../helpers.ts";
 import { nextDisplayId, resolveTypePattern } from "./id_helpers.ts";
 import {
@@ -33,10 +34,21 @@ export const createCmd = new Command()
       "display-id-pattern is numbered with {scope}, rejected otherwise",
   )
   .arguments("<type:string> <paths...:string>")
-  .action(async (options, typeName: string, ...paths: string[]) => {
+  .action(async (
+    options: { scope?: string; quiet?: boolean },
+    typeName: string,
+    ...paths: string[]
+  ) => {
+    const { projectRoot, resolver } = await resolvePathProject(
+      "create",
+      paths,
+      options.quiet,
+    );
     const { result, chain, defaults, corpusEntries } = await compileProject(
       paths,
       {
+        projectRoot,
+        resolver,
         printDefaultDiagnostics: false,
       },
     );
@@ -62,19 +74,16 @@ export const createCmd = new Command()
     const id = ulid();
 
     const block = buildScaffold(displayId, typeName, id, chain.effective);
-    const projectRoot = defaults?.projectRoot;
     // The extra project files provide default targets. Only unreadable
     // input paths fail create, as enforced by compileProject above.
-    const projectEntries = projectRoot === undefined
-      ? []
-      : await collectProjectEntries(
-        projectRoot,
-        {
-          ...denoDiscoveryIO(),
-          readFile: async (file) => await readFile(file) ?? "",
-        },
-        await projectCollectOptions(projectRoot),
-      );
+    const projectEntries = await collectProjectEntries(
+      projectRoot,
+      {
+        ...denoDiscoveryIO(),
+        readFile: async (file) => await readFile(file) ?? "",
+      },
+      await projectCollectOptions(projectRoot, resolver),
+    );
     const missingAttributes = missingScaffoldAttributes(
       id,
       [...corpusEntries, ...projectEntries, ...parse(block)],

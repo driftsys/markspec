@@ -7,7 +7,8 @@
  */
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { markspec } from "./helpers.ts";
+import { join } from "@std/path";
+import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
 
 const PROJECT_YAML = `name: phase5-e2e\nversion: 0.1.0\n`;
 
@@ -117,4 +118,199 @@ Deno.test("next-id: --format json emits a JSON object", async () => {
   const parsed = JSON.parse(stdout);
   assertEquals(parsed.type, "requirement");
   assertEquals(parsed.displayId, "REQ-0001");
+});
+
+const NESTED_FILES = {
+  ...BASE_FILES,
+  "outer.md": "# Outer\n",
+  "nested/project.yaml": PROJECT_YAML,
+  "nested/.markspec.yaml": BASE_FILES[".markspec.yaml"],
+  "nested/profiles/typed/markspec.yaml": PROFILE_YAML.replace(
+    "REQ-{n:04d}",
+    "INNER-{n:03d}",
+  ),
+  "nested/doc.md": `- [INNER-004] A requirement
+
+  The system shall respond within 200 ms.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+};
+
+Deno.test("next-id: a nested file or directory uses the nested profile", async () => {
+  for (const path of ["nested/doc.md", "nested"]) {
+    const { code, stdout, stderr } = await markspec(
+      ["next-id", "requirement", path],
+      NESTED_FILES,
+    );
+    assertEquals(code, 0, stderr);
+    assertEquals(stdout.trim(), "INNER-005");
+  }
+});
+
+Deno.test("next-id: loads locked upstream entries from the input's owner", async () => {
+  const cache = "nested/.markspec/cache/upstreams/up";
+  const { code, stdout, stderr } = await markspec(
+    ["next-id", "requirement", "nested/doc.md"],
+    {
+      ...NESTED_FILES,
+      "nested/markspec.lock": `schema = 1
+
+[meta]
+markspec-schema = 1
+locked-at = "2026-05-25T12:00:00Z"
+
+[[upstream.registry]]
+id = "up"
+api = "https://registry.example"
+resolved-manifest-hash = "sha256:a"
+markspec-schema = 1
+version = "1.0.0"
+snapshot = "sha256:b"
+
+[generated-cache]
+edges-hash = "sha256:0"
+edges-count = 0
+`,
+      [`${cache}/manifest.json`]: JSON.stringify({
+        markspecSchemaVersion: 1,
+        generator: { coreSchema: 1 },
+        entries: { format: "inline", file: "compiled.json" },
+      }),
+      [`${cache}/compiled.json`]: JSON.stringify({
+        entries: {
+          "INNER-009": {
+            displayId: "INNER-009",
+            title: "Upstream requirement",
+            body: "The system shall retain records.",
+            id: "01HGW2Q8MNP3RSTVWXYZABCDEG",
+            shape: "Authored",
+            location: { file: "req.md", line: 1, column: 1 },
+            source: { kind: "markdown" },
+            rawAttributes: [{ key: "Id", value: "01HGW2Q8MNP3RSTVWXYZABCDEG" }],
+          },
+        },
+      }),
+    },
+  );
+  assertEquals(code, 0, stderr);
+  assertEquals(stdout.trim(), "INNER-010");
+});
+
+for (const command of ["create", "next-id"]) {
+  Deno.test(`${command}: uses a visible nested .markspec.yaml when neither root has project.yaml`, async () => {
+    const files: Record<string, string> = { ...NESTED_FILES };
+    delete files["project.yaml"];
+    delete files["nested/project.yaml"];
+    const { code, stdout, stderr } = await markspec(
+      [command, "requirement", "nested/doc.md"],
+      files,
+    );
+    assertEquals(code, 0, stderr);
+    if (command === "create") {
+      assertStringIncludes(stdout, "- [INNER-005]");
+    } else {
+      assertEquals(stdout.trim(), "INNER-005");
+    }
+  });
+}
+
+for (const command of ["create", "next-id"]) {
+  Deno.test(`${command}: rejects paths owned by two projects before writing stdout`, async () => {
+    const run = await markspecPersist(
+      [command, "requirement", "outer.md", "nested/doc.md"],
+      NESTED_FILES,
+    );
+    try {
+      const root = await Deno.realPath(run.dir);
+      assertEquals(run.code, 1, run.stderr);
+      assertEquals(run.stdout, "");
+      assertEquals(run.stderr.trim().split("\n").length, 1);
+      assertStringIncludes(run.stderr, `error: ${command}:`);
+      assertStringIncludes(run.stderr, `${root}, ${join(root, "nested")}`);
+      assertStringIncludes(run.stderr, "pass paths of one project");
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test("next-id: an absolute path works from outside any project", async () => {
+  const run = await markspecPersist(["--version"], {
+    files: {
+      ...Object.fromEntries(
+        Object.entries(NESTED_FILES).map(([path, contents]) => [
+          `project/${path}`,
+          contents,
+        ]),
+      ),
+      "outside/loose.md": "# No project\n",
+    },
+  });
+  try {
+    const outside = join(run.dir, "outside");
+    const { code, stdout, stderr } = await markspecInDir(outside, [
+      "next-id",
+      "requirement",
+      join(run.dir, "project", "nested", "doc.md"),
+    ]);
+    assertEquals(code, 0, stderr);
+    assertEquals(stdout.trim(), "INNER-005");
+
+    const unowned = await markspecInDir(outside, [
+      "next-id",
+      "requirement",
+      "loose.md",
+    ]);
+    assertEquals(unowned.code, 1, unowned.stderr);
+    assertEquals(unowned.stdout, "");
+    assertStringIncludes(unowned.stderr, "error: no project.yaml found");
+
+    const fallback = await markspecInDir(join(run.dir, "project"), [
+      "next-id",
+      "requirement",
+      "outer.md",
+      "../outside/loose.md",
+    ]);
+    assertEquals(fallback.code, 0, fallback.stderr);
+    assertEquals(fallback.stdout.trim(), "REQ-0001");
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("next-id: matches check's warnings once per hidden config, unless quiet", async () => {
+  const files = {
+    ...NESTED_FILES,
+    ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+      "exclude: [nested/, vendor/]\n",
+    "nested/doc.md": "# Hidden\n",
+    "nested/docs/other.md": "# Also hidden\n",
+    "vendor/project.yaml": PROJECT_YAML,
+    "vendor/doc.md": "# Another hidden project\n",
+  };
+  const paths = ["nested/doc.md", "nested/docs/other.md", "vendor/doc.md"];
+  const check = await markspec(["check", ...paths], files);
+  const warnings = (stderr: string) =>
+    stderr.split("\n").filter((line) => line.includes("the project config in"));
+  const { code, stdout, stderr } = await markspec(
+    ["next-id", "requirement", ...paths],
+    files,
+  );
+  assertEquals(code, 0, stderr);
+  assertEquals(stdout.trim(), "REQ-0001");
+  assertEquals(warnings(check.stderr).length, 2);
+  assertStringIncludes(warnings(stderr)[0], "project config in nested/");
+  assertStringIncludes(warnings(stderr)[1], "project config in vendor/");
+  assertEquals(warnings(stderr), warnings(check.stderr));
+
+  for (const quiet of ["-q", "--quiet"]) {
+    const run = await markspec(
+      ["next-id", quiet, "requirement", ...paths],
+      files,
+    );
+    assertEquals(run.code, 0, run.stderr);
+    assertEquals(run.stdout.trim(), "REQ-0001");
+    assertEquals(warnings(run.stderr), []);
+  }
 });

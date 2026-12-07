@@ -273,10 +273,14 @@ builds the block for both commands.
 - **D2. Required attributes.** The helper adds the draft to the parsed entries
   and uses the project-wide `check` pipeline to resolve defaults and find the
   draft's `MSL-A001` findings. The profile and `.markspec.yaml` defaults come
-  from the project resolved from the working directory. For `insert`, the target
-  file's front-matter defaults are validated against all entry types in that
-  file. The command prints `insert: <ID> needs required attributes: A, B`
-  (`create:` for `create`) on stderr. The exit status does not change.
+  from the project that owns the input paths under the same rule as `check`. For
+  paths without an owner, the commands fall back to the `project.yaml` found
+  from the working directory
+  ([ADR-027, #1151](adr-027-cli-smoother-defaults.md#amendment-2026-12-07-1151)).
+  For `insert`, the target file's front-matter defaults are validated against
+  all entry types in that file. The command prints
+  `insert: <ID> needs required attributes: A, B` (`create:` for `create`) on
+  stderr. The exit status does not change.
 - **D3. Nothing written for them.** An empty trailer is dropped by `fmt`
   (`MSL-P021` first), and a placeholder value passes `check` for a text
   attribute and hides the gap. Leaving the attribute out keeps `MSL-A001`

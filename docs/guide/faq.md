@@ -30,9 +30,8 @@ breaks cross-tool links.
 
 ## How does MarkSpec discover `project.yaml`?
 
-Commands that require project context (`compile`, `show`, `context`,
-`dependents`, `report`, `next-id`, `doc build`, `book build`) walk up the
-directory tree from the current working directory until they find a
+Commands such as `compile`, `show`, `context`, `dependents`, `report`, `export`,
+and `book build` walk up from the working directory until they find a
 `project.yaml` file. The directory containing that file becomes the project
 root. If no `project.yaml` is found, these commands exit with an error.
 
@@ -42,7 +41,11 @@ nearest `.markspec.yaml`. Invoked bare, they start from the current working
 directory instead. A config file in a folder that an enclosing project excludes,
 gitignores, or hides is not a project root; the enclosing project is used. A
 file with neither config file above it is processed file-local, without a
-profile. See
+profile.
+
+`doc build`, `insert`, `create`, and `next-id` use the same ownership rule as
+`check`. For an unowned path they fall back to `project.yaml` found from the
+working directory and exit 1 if it is missing. See
 [Which project a file belongs to](cli.md#which-project-a-file-belongs-to).
 
 ---
