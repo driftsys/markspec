@@ -65,6 +65,9 @@ expect 0 "placeholder is skipped" \
 expect 0 "code created by a helper call passes" \
   "$(make_fixture 'See MSL-A060.' 'return report("MSL-A060", "x");' 0 helper)"
 
+expect 0 "code printed after its severity passes" \
+  "$(make_fixture 'See MSL-L201.' 'console.error("error: MSL-L201: x");' 0 printed)"
+
 expect_missing "unknown code fails" MSL-Z999 \
   "$(make_fixture 'See MSL-Z999.' '' 0 unknown)"
 expect_missing "truncated code fails" MSL-P02 \

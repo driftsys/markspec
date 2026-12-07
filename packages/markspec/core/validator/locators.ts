@@ -18,9 +18,10 @@
  *   entry; reported on the second and later occurrences.
  * - `MSL-B061` (info): a scenario has an empty name.
  *
- * A locator on an unresolved target raises only `MSL-L006`, and a locator
- * on a target that carries no criteria (not a Requirement or Contract, or a
- * Reference entry) is free text: neither raises `MSL-L007`.
+ * A locator on an unresolved target raises only `MSL-L006` (`MSL-T014`
+ * when the project declares upstreams). A locator on a target that carries
+ * no criteria (not a Requirement or Contract, or a Reference entry) is free
+ * text. Neither raises `MSL-L007`.
  */
 
 import type {

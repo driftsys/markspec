@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Gate for the skills in skills/. Fails when `upskill lint --strict skills`
 # fails, or when a skill names an MSL- code that no non-test TypeScript file
-# under packages/markspec creates as a quoted string literal. Codes with a
-# lowercase letter (MSL-Xnnn) are placeholders and are skipped.
+# under packages/markspec creates (see scripts/list_created_codes.sh: a
+# quoted string literal, or a string whose opening quote or backtick is
+# directly followed by `error: `, `warning: ` or `info: ` and the code).
+# Codes with a lowercase letter (MSL-Xnnn) are placeholders and are skipped.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

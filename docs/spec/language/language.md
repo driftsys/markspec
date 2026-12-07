@@ -2103,17 +2103,45 @@ attribute. Glossary listing files are checked by the listing-directive codes
 
 ## Part 8 — Lint Rules
 
-Every code in the tables of this part is emitted by `markspec`. The tables are
-not a complete list: some emitted codes are described only in other files of
-this specification.
+Every diagnostic code that `markspec` emits is described in this specification,
+and every code in the tables of this part is emitted. The family index below
+gives the section or file that describes each family. CI enforces both
+directions with `scripts/check_diagnostic_docs.sh`.
+
+| Family                    | Concern                                      | Described in                                                                                                  |
+| ------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `MSL-P###`                | Parse                                        | [Core data model §4.1](../internal/markspec-core-data-model.md)                                               |
+| `MSL-I###`                | Identity                                     | [Core data model §4.2](../internal/markspec-core-data-model.md)                                               |
+| `MSL-R###`                | Entry format                                 | §8.2, [Core data model §4.8](../internal/markspec-core-data-model.md)                                         |
+| `MSL-T###`                | Traceability and type resolution             | §8.3                                                                                                          |
+| `MSL-A###`                | Attributes                                   | [Core data model §4.4](../internal/markspec-core-data-model.md)                                               |
+| `MSL-L###` (link rules)   | Trace-link existence and cardinality         | §8.4                                                                                                          |
+| `MSL-L###` (listings)     | Listing directives (`L010` to `L050`)        | [Listing directives](../internal/markspec-listing-directives.md)                                              |
+| `MSL-L###` (lockfile)     | `markspec.lock` and upstream resolution      | §8.10                                                                                                         |
+| `MSL-M###`                | Modal keywords                               | [Core data model §4.6](../internal/markspec-core-data-model.md), §9.1                                         |
+| `MSL-Q###`                | Prose lint                                   | [Prose analysis](../model/prose-analysis.md), [prose analysis design](../internal/markspec-prose-analysis.md) |
+| `MSL-D###`                | Document structure (front matter, footnotes) | §8.6                                                                                                          |
+| `MSL-F###`                | Formatting                                   | §8.9, [Core data model §4.9](../internal/markspec-core-data-model.md)                                         |
+| `MSL-S###`                | External sync mappings                       | §8.10, [External sync model](../internal/markspec-external-sync-model.md)                                     |
+| `MSL-K###`                | Book build                                   | §8.11                                                                                                         |
+| `MSL-B###`                | Entry body                                   | §8.12                                                                                                         |
+| `MSL-C###`                | Captions                                     | [Core data model §4.7](../internal/markspec-core-data-model.md)                                               |
+| `MSL-E###`                | Compile input                                | §8.13                                                                                                         |
+| `MSL-DEPRECATED-ATTR-###` | Deprecated attribute keys                    | §1.3                                                                                                          |
+| `MSL-PROFILE-COLOR-###`   | Profile colors                               | [Profile schema §B.7](../model/annex-profile-schema.md)                                                       |
+
+Some `MSL-L` codes have two meanings. `MSL-L001` to `MSL-L003` are both
+link-rule codes (§8.4) and lockfile codes (§8.10). `MSL-L010`, `MSL-L011` and
+`MSL-L030` to `MSL-L032` are both listing-directive codes and lockfile codes
+(§8.10). #1146 tracks giving one group distinct codes.
 
 ### 8.1 Severity
 
-| Severity    | CI behavior             |
-| ----------- | ----------------------- |
-| **error**   | Fails the build         |
-| **warning** | Reported, does not fail |
-| **notice**  | Verbose mode only       |
+| Severity    | CI behavior                       |
+| ----------- | --------------------------------- |
+| **error**   | Fails the build                   |
+| **warning** | Reported, does not fail           |
+| **info**    | Reported, does not fail; advisory |
 
 ### 8.2 Entry format (MSL-R)
 
@@ -2168,9 +2196,16 @@ requirements") are profile concerns, not core concerns.
 ### 8.4 Link rules (MSL-L)
 
 Existence and cardinality rules for the targets of trace-relation links.
+`MSL-L001` to `MSL-L004` run in `markspec check` when a profile declares trace
+rules; `MSL-L005` is reported by `markspec compile`.
 
 | ID         | Severity | Rule                                                                                                                                                                  |
 | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-L001` | error    | A trace relation that the profile's trace rule requires has no value. Also a lockfile code (§8.10).                                                                   |
+| `MSL-L002` | error    | A trace relation has more values than its trace rule's upper cardinality. Also a lockfile code (§8.10).                                                               |
+| `MSL-L003` | error    | A trace relation has fewer values than its trace rule's lower cardinality. Also a lockfile code (§8.10).                                                              |
+| `MSL-L004` | error    | A trace target resolves to a local entry (authored or Reference) whose type or shape the trace rule does not accept. Upstream targets are exempt.                     |
+| `MSL-L005` | warning  | An authored inverse attribute (such as `Verified-by:`) differs from the generated inverse values. The compiler replaces it with the union of both.                    |
 | `MSL-L006` | warning  | Profile trace-relation target does not resolve to any entry (resolved by display ID or ULID). Scheme-qualified URIs are exempt.                                       |
 | `MSL-L007` | warning  | A locator on `Satisfies:` or `Verifies:` names no addressable scenario of its target. Reported only when the target resolves to a Requirement or Contract entry.      |
 | `MSL-L008` | warning  | A locator on a trace relation that does not accept one. Only `References:`, `Derived-from:`, `Satisfies:` and `Verifies:` accept a locator.                           |
@@ -2230,6 +2265,7 @@ means only that a header has no `# Id:` line.
 
 | ID         | Severity | Rule                                                                                                                                                                                                                                                 |
 | ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-F001` | info     | `markspec fmt` changed the file: it stamped a missing `Id:`, completed a bare `Discipline-frozen:` with the current date, or removed empty `Key:` trailer lines.                                                                                     |
 | `MSL-F010` | error    | Formatter drift: the file's whitespace / attribute form differs from `markspec fmt` output (indentation, backslashes, attribute order, modal-verb casing, …).                                                                                        |
 | `MSL-F011` | error    | Reference-canonicalization drift: a trace-relation value is a ULID or stale display ID that `markspec fmt` would rewrite to its current canonical display ID (ADR-026). Kept distinct from `MSL-F010` so the author knows which `fmt` concern fired. |
 | `MSL-F012` | info     | Markdown-pass fallback. The prose formatter failed, or its output changed CommonMark semantics, body block kinds, or how MarkSpec reads an entry's identity or trailer. The formatter kept the text from before the Markdown pass (ADR-029).         |
@@ -2252,13 +2288,27 @@ same pattern as `MSL-B044` / `MSL-C072`; see ADR-012's ADR-027 amendment.
 ### 8.10 Lockfile and external sync (MSL-L, MSL-S)
 
 The lockfile (`MSL-L###`) and external-sync (`MSL-S###`) diagnostic families
-(ADR-022, ADR-012 amendment) are catalogued in ADR-012; the table below lists
-the codes of the composite `markspec check` gate and of `markspec lock`. The
-offline composite `markspec check` gate emits `MSL-L212` and `MSL-L215`; the
-network `markspec lock` flow emits `MSL-L213`, `MSL-L214`, and `MSL-L216`:
+(ADR-022, ADR-012 amendment) are listed below. The offline composite
+`markspec check` gate emits `MSL-L212` and `MSL-L215`; the network
+`markspec lock` flow emits `MSL-L213`, `MSL-L214`, and `MSL-L216`:
 
 | ID         | Severity | Rule                                                                                                                                                                                                                                                                                           |
 | ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-L001` | error    | `markspec.lock` is not valid TOML, or a required field (`schema`, `[meta]`, `locked-at`, `markspec-schema`, `[generated-cache]`) is missing or invalid. Also a link-rule code (§8.4).                                                                                                          |
+| `MSL-L002` | error    | The lockfile `schema` is newer than the schema this `markspec` supports. Also a link-rule code (§8.4).                                                                                                                                                                                         |
+| `MSL-L003` | error    | The lockfile `schema` is below 1. Also a link-rule code (§8.4).                                                                                                                                                                                                                                |
+| `MSL-L010` | info     | A Reference entry has no `Reference-url:`; `markspec lock` records its identity only, with no hash and no drift detection. Also a listing-directive code.                                                                                                                                      |
+| `MSL-L011` | info     | `markspec.lock` is more than 60 days old; `markspec fmt` suggests running `markspec lock`. Also a listing-directive code.                                                                                                                                                                      |
+| `MSL-L030` | error    | `[meta.toolchain].min-version` in `markspec.lock` is not `MAJOR.MINOR`. Also a listing-directive code.                                                                                                                                                                                         |
+| `MSL-L031` | error    | `[meta.toolchain].min-version` in `markspec.lock` is not a string. Also a listing-directive code.                                                                                                                                                                                              |
+| `MSL-L032` | error    | `[meta.toolchain]` in `markspec.lock` is not a table. Also a listing-directive code.                                                                                                                                                                                                           |
+| `MSL-L101` | warning  | The `Reference-url:` fetch of a Reference entry failed; the lockfile records its identity only.                                                                                                                                                                                                |
+| `MSL-L102` | warning  | A profile tier manifest could not be read; its hash is recorded as `sha256:0`.                                                                                                                                                                                                                 |
+| `MSL-L201` | error    | `markspec.lock` is missing under `markspec lock --check` or `markspec compile --frozen`.                                                                                                                                                                                                       |
+| `MSL-L202` | error    | An upstream that resolves now (a Reference, a profile tier, or a declared reference) has no row in `markspec.lock`.                                                                                                                                                                            |
+| `MSL-L203` | error    | `markspec.lock` has a row for an upstream that no longer resolves or is no longer declared.                                                                                                                                                                                                    |
+| `MSL-L210` | error    | The hash of a Reference, or of a profile tier at the same version, differs from the hash pinned in `markspec.lock`.                                                                                                                                                                            |
+| `MSL-L211` | error    | A locked profile tier now resolves to a different version.                                                                                                                                                                                                                                     |
 | `MSL-L212` | error    | Canonical edge-hash drift: the project's traceability edges no longer match the hash pinned in `markspec.lock` (run `markspec lock`). Fires only when `markspec.lock` exists; checked offline (no network — upstream resolution stays in `markspec lock --check`).                             |
 | `MSL-L213` | warning  | A declared `dependencies:` or `references:` upstream could not be locked — no derivable id, a fetch/`ls-remote` failure, a malformed manifest or tree, or a schema-version mismatch. Emitted during `markspec lock` (warn-and-write: `markspec lock` still writes every pin that did resolve). |
 | `MSL-L214` | warning  | Restore-flow snapshot mismatch: a `references:` cache needed restoring, but the re-fetched content's hash no longer matches the pinned snapshot (the published site moved). Emitted during `markspec lock`; run `markspec lock --update=<id>` to move the pin deliberately.                    |
@@ -2266,13 +2316,22 @@ network `markspec lock` flow emits `MSL-L213`, `MSL-L214`, and `MSL-L216`:
 | `MSL-L216` | warning  | An upstream id is claimed by both a `references:` and a `dependencies:` entry. The dependency is skipped (the reference snapshot owns the shared cache); set a distinct `name:` on one of them. Emitted by `markspec lock`, which then exits 2.                                                |
 
 > **Prefix overlap (known, pre-existing).** The `MSL-L###` lockfile family
-> shares its prefix with §8.4's link rules (`MSL-L006`). Disambiguation is
-> deferred to the sequenced ADR-012 scheme migration (code names are a public
-> interface — renumbering is a breaking change).
+> shares its prefix with §8.4's link rules and with the listing directives, and
+> some codes have a meaning in both (see the note after the family index, and
+> #1146). Code names are a public interface, so renumbering is a breaking change
+> deferred to the ADR-012 scheme migration.
+
+The lockfile parser reports `MSL-L001` to `MSL-L003` and `MSL-L030` to
+`MSL-L032`; each command that reads `markspec.lock` decides how it shows them.
+`markspec lock --check` and `markspec compile --frozen` report `MSL-L201`,
+`MSL-L202`, `MSL-L203`, `MSL-L210` and `MSL-L211`. `markspec lock` reports
+`MSL-L010`, `MSL-L101` and `MSL-L102`. `markspec fmt` prints `MSL-L011`.
 
 The external-sync codes `MSL-S001` to `MSL-S004` report errors in a sync mapping
 file. They are described in the external sync model
-(`docs/spec/internal/markspec-external-sync-model.md`).
+(`docs/spec/internal/markspec-external-sync-model.md`). `MSL-S021` (error),
+reported by `markspec lock` and `markspec compile --frozen`, means that an
+entry's external-id scheme has no matching `mapping.yaml`.
 
 ### 8.11 Book build (MSL-K)
 
@@ -2317,6 +2376,12 @@ scenario, not an error.
 | `MSL-B069` | warning  | In a `.feature` file, a `# [ID]` header comment stands above a `Background`, an `Examples` table or a step, or is not directly above any node, so it is not an entry. Reported at the first line of the header, at the column of its `#`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ---
+
+### 8.13 Compile input (MSL-E)
+
+| ID         | Severity | Rule                                                                                                                                                                                                                                                                         |
+| ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-E000` | error    | An input file of the project cannot be read while the project is compiled. The diagnostic has no location, and the command stops. Commands that compile the project report it, such as `compile`, `export`, `show`, `context`, `dependents`, `report`, `lint` and `next-id`. |
 
 ## Part 9 — Configuration
 
