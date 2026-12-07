@@ -1591,7 +1591,7 @@ red on it (`check` keeps the hard `MSL-L212` error, exit 1):
 `edgeDrift`/`lockedEdges`/`currentEdges` fields appear only when the lockfile
 parses; a present-but-malformed lockfile reports `present: true` with the drift
 fields omitted. A malformed lockfile is unhealthy: `doctor` reports the lockfile
-parser's diagnostic codes and messages (for example, `MSL-L001`) as **warnings**
+parser's diagnostic codes and messages (for example, `MSL-L301`) as **warnings**
 in text output and in the JSON `diagnostics` array, and exits **2**. It skips
 the edge comparison rather than claiming the edges are in sync. `check` reports
 the same parse failures as errors and exits **1**. The drift warning uses the

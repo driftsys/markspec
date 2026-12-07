@@ -229,7 +229,7 @@ export const fmtCmd = new Command()
         `${totalFormatted} file(s) formatted, ${totalUnchanged} unchanged (${total} total)`,
       );
 
-      // MSL-L011 stale-pin info — emitted when markspec.lock is more than 60
+      // MSL-L311 stale-pin info — emitted when markspec.lock is more than 60
       // days old. Non-fatal, never affects exit code.
       for (const { projectRoot } of scope.groups) {
         if (projectRoot === undefined) continue;
@@ -245,7 +245,7 @@ export const fmtCmd = new Command()
               const ageDays = (Date.now() - lockedAtMs) / (1000 * 60 * 60 * 24);
               if (ageDays > 60) {
                 console.error(
-                  `info: MSL-L011: markspec.lock is ${
+                  `info: MSL-L311: markspec.lock is ${
                     ageDays.toFixed(0)
                   } days old. Consider running \`markspec lock\` to refresh.`,
                 );

@@ -59,7 +59,7 @@
  *     re-indent exactly the trailer lines (found by the formatter's shared
  *     trailer detection) to the list-item indent plus 4 columns, the same
  *     layout `markspec fmt` writes.
- *   - **MSL-L010** — lockfile reference entry has no `Reference-url:`.
+ *   - **MSL-L310** — lockfile reference entry has no `Reference-url:`.
  *     Action: insert a placeholder `Reference-url:` trailer line.
  *   - **MSL-S002** — sync attribute mapping has `locked: true` but
  *     direction is outbound. Action: remove the `locked: true` line.
@@ -218,8 +218,8 @@ export function buildCodeActions(
         case "MSL-P023":
           action = buildP023Fix(uri, diag, markdown());
           break;
-        case "MSL-L010":
-          action = buildL010Fix(uri, diag, documentText);
+        case "MSL-L310":
+          action = buildL310Fix(uri, diag, documentText);
           break;
         case "MSL-S002":
           action = buildS002Fix(uri, diag, documentText);
@@ -796,7 +796,7 @@ export function closestCoreType(value: string): string | undefined {
   return bestDistance <= MAX_SUGGESTION_DISTANCE ? best : undefined;
 }
 
-function buildL010Fix(
+function buildL310Fix(
   uri: string,
   diag: LspDiagnosticLike,
   documentText: string,

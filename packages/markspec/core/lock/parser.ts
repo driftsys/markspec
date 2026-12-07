@@ -5,12 +5,12 @@
  * validation + diagnostic emission on top.
  *
  * Diagnostic codes:
- *   - MSL-L001 — malformed TOML or missing required field
- *   - MSL-L002 — lockfile schema is newer than this binary supports
- *   - MSL-L003 — lockfile schema is unrecognised (< 1)
- *   - MSL-L030 — `[meta.toolchain].min-version` is malformed
- *   - MSL-L031 — `[meta.toolchain].min-version` is not a string
- *   - MSL-L032 — `meta.toolchain` is a scalar instead of a table
+ *   - MSL-L301 — malformed TOML or missing required field
+ *   - MSL-L302 — lockfile schema is newer than this binary supports
+ *   - MSL-L303 — lockfile schema is unrecognised (< 1)
+ *   - MSL-L330 — `[meta.toolchain].min-version` is malformed
+ *   - MSL-L331 — `[meta.toolchain].min-version` is not a string
+ *   - MSL-L332 — `meta.toolchain` is a scalar instead of a table
  */
 
 import { parse as parseToml } from "@std/toml";
@@ -51,35 +51,35 @@ export function parseLockfile(toml: string): ParseLockfileResult {
     raw = parseToml(toml) as Record<string, unknown>;
   } catch (e) {
     return diag(
-      "MSL-L001",
+      "MSL-L301",
       `Malformed markspec.lock: ${(e as Error).message}`,
     );
   }
 
   const schema = raw.schema;
   if (typeof schema !== "number") {
-    return diag("MSL-L001", "Missing or invalid `schema` field");
+    return diag("MSL-L301", "Missing or invalid `schema` field");
   }
   if (schema > LOCKFILE_SCHEMA_VERSION) {
     return diag(
-      "MSL-L002",
+      "MSL-L302",
       `Lockfile schema ${schema} is newer than this binary understands ` +
         `(max ${LOCKFILE_SCHEMA_VERSION}). Upgrade markspec or delete ` +
         `markspec.lock + relock.`,
     );
   }
   if (schema < 1) {
-    return diag("MSL-L003", `Lockfile schema ${schema} is unrecognised.`);
+    return diag("MSL-L303", `Lockfile schema ${schema} is unrecognised.`);
   }
 
   const meta = raw.meta as Record<string, unknown> | undefined;
   const lockedAt = meta?.["locked-at"];
   if (!meta || typeof lockedAt !== "string") {
-    return diag("MSL-L001", "Missing [meta] table or `locked-at` field");
+    return diag("MSL-L301", "Missing [meta] table or `locked-at` field");
   }
   const markspecSchema = meta["markspec-schema"];
   if (typeof markspecSchema !== "number") {
-    return diag("MSL-L001", "Missing [meta].markspec-schema");
+    return diag("MSL-L301", "Missing [meta].markspec-schema");
   }
 
   // [meta.toolchain] — optional minimum CLI version floor (slice B).
@@ -92,20 +92,20 @@ export function parseLockfile(toml: string): ParseLockfileResult {
       typeof toolchainRaw !== "object" || toolchainRaw === null ||
       Array.isArray(toolchainRaw)
     ) {
-      return diag("MSL-L032", "[meta.toolchain] must be a table");
+      return diag("MSL-L332", "[meta.toolchain] must be a table");
     }
     const tc = toolchainRaw as Record<string, unknown>;
     const rawMinVersion = tc["min-version"];
     if (rawMinVersion !== undefined) {
       if (typeof rawMinVersion !== "string") {
         return diag(
-          "MSL-L031",
+          "MSL-L331",
           "[meta.toolchain].min-version must be a string",
         );
       }
       if (!MIN_VERSION_RE.test(rawMinVersion)) {
         return diag(
-          "MSL-L030",
+          "MSL-L330",
           `[meta.toolchain].min-version is malformed: ` +
             `${JSON.stringify(rawMinVersion)} ` +
             `(expected MAJOR.MINOR like "0.6")`,
@@ -126,7 +126,7 @@ export function parseLockfile(toml: string): ParseLockfileResult {
       const id = requireString(r, "id");
       if (slug === undefined || id === undefined) {
         return diag(
-          "MSL-L001",
+          "MSL-L301",
           `[[upstream.reference]] entry ${i}: missing required field 'slug' or 'id'`,
         );
       }
@@ -154,7 +154,7 @@ export function parseLockfile(toml: string): ParseLockfileResult {
         hash === undefined
       ) {
         return diag(
-          "MSL-L001",
+          "MSL-L301",
           `[[upstream.profile]] entry ${i}: missing required field 'id', 'specifier', 'resolved', or 'hash'`,
         );
       }
@@ -181,7 +181,7 @@ export function parseLockfile(toml: string): ParseLockfileResult {
         resolvedManifestHash === undefined || markspecSchemaN === undefined
       ) {
         return diag(
-          "MSL-L001",
+          "MSL-L301",
           `[[upstream.registry]] entry ${i}: missing required field 'id', 'api', 'resolved-manifest-hash', or 'markspec-schema'`,
         );
       }
@@ -217,7 +217,7 @@ export function parseLockfile(toml: string): ParseLockfileResult {
         snapshot === undefined || lockedAt === undefined
       ) {
         return diag(
-          "MSL-L001",
+          "MSL-L301",
           `[[upstream.dependency]] entry ${i}: missing required field 'id', 'url', 'intent', 'resolved', 'sha', 'snapshot', or 'locked-at'`,
         );
       }
@@ -243,7 +243,7 @@ export function parseLockfile(toml: string): ParseLockfileResult {
     const ulid = requireString(be, "ulid");
     if (displayId === undefined || ulid === undefined) {
       return diag(
-        "MSL-L001",
+        "MSL-L301",
         `[[bound-entry]] entry ${i}: missing required field 'display-id' or 'ulid'`,
       );
     }
@@ -260,14 +260,14 @@ export function parseLockfile(toml: string): ParseLockfileResult {
         direction === undefined
       ) {
         return diag(
-          "MSL-L001",
+          "MSL-L301",
           `[[bound-entry.binding]] entry ${i}/${j}: missing required field 'external-id', 'system', or 'direction'`,
         );
       }
       const validDirections = new Set(["outbound", "inbound", "bidirectional"]);
       if (!validDirections.has(direction)) {
         return diag(
-          "MSL-L001",
+          "MSL-L301",
           `[[bound-entry.binding]] entry ${i}/${j}: invalid direction '${direction}' (expected outbound/inbound/bidirectional)`,
         );
       }
@@ -299,7 +299,7 @@ export function parseLockfile(toml: string): ParseLockfileResult {
       authoredTarget === undefined
     ) {
       return diag(
-        "MSL-L001",
+        "MSL-L301",
         `[[edge]] entry ${i}: missing required field 'source-ulid', 'relation', or 'authored-target'`,
       );
     }
@@ -316,13 +316,13 @@ export function parseLockfile(toml: string): ParseLockfileResult {
 
   const cache = raw["generated-cache"] as Record<string, unknown> | undefined;
   if (!cache) {
-    return diag("MSL-L001", "Missing [generated-cache] table");
+    return diag("MSL-L301", "Missing [generated-cache] table");
   }
   const edgesHash = requireString(cache, "edges-hash");
   const edgesCount = requireNumber(cache, "edges-count");
   if (edgesHash === undefined || edgesCount === undefined) {
     return diag(
-      "MSL-L001",
+      "MSL-L301",
       "[generated-cache]: missing or wrong-typed 'edges-hash' or 'edges-count'",
     );
   }

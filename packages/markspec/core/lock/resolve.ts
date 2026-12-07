@@ -141,7 +141,7 @@ function attrValue(entry: Entry, key: string): string | undefined {
 /**
  * Resolve every Reference entry to an upstream record. Deduplicates by
  * display ID (first occurrence wins). When `Reference-url:` is set, the
- * bytes are fetched and `sha256:*`-hashed; otherwise an MSL-L010 info
+ * bytes are fetched and `sha256:*`-hashed; otherwise an MSL-L310 info
  * diagnostic is attached and the upstream is identity-only. Fetch
  * failures attach MSL-L101 and degrade to identity-only.
  */
@@ -165,7 +165,7 @@ export async function resolveReferences(
 
     if (refUrl === undefined) {
       diagnostics.push({
-        code: "MSL-L010",
+        code: "MSL-L310",
         severity: "info",
         message:
           `Reference '${entry.displayId}' has no Reference-url:; identity-only lock (no hash, no drift detection).`,

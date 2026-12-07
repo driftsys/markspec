@@ -132,7 +132,7 @@ for (
         const health = JSON.parse(stdout);
         assertEquals(health.lockfile, { present: true });
         const diagnostic = health.diagnostics.find((d: { code: string }) =>
-          d.code === "MSL-L001"
+          d.code === "MSL-L301"
         );
         assertEquals(diagnostic?.severity, "warning");
         assertStringIncludes(diagnostic.message, message);
@@ -140,7 +140,7 @@ for (
       } else {
         assertEquals(stdout, "");
         assertStringIncludes(stderr, "Lockfile:");
-        assertStringIncludes(stderr, "warning[MSL-L001]");
+        assertStringIncludes(stderr, "warning[MSL-L301]");
         assertStringIncludes(stderr, message);
         assertEquals(stderr.includes("edges in sync"), false);
       }
@@ -154,13 +154,13 @@ for (
       });
       assertEquals(checked.code, 1, checked.stderr || checked.stdout);
       const checkDiagnostic = JSON.parse(checked.stdout).find(
-        (d: { code: string }) => d.code === "MSL-L001",
+        (d: { code: string }) => d.code === "MSL-L301",
       );
       assertEquals(checkDiagnostic?.severity, "error");
       assertStringIncludes(checkDiagnostic.message, message);
       if (format === "json") {
         const diagnostic = JSON.parse(stdout).diagnostics.find(
-          (d: { code: string }) => d.code === "MSL-L001",
+          (d: { code: string }) => d.code === "MSL-L301",
         );
         assertEquals(diagnostic.message, checkDiagnostic.message);
       } else {

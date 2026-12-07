@@ -91,14 +91,14 @@ Deno.test("resolveReferences: Reference with Reference-url is fetched and hashed
   assertEquals(result[0].upstream.source, "file:///fixtures/iso.txt");
 });
 
-Deno.test("resolveReferences: Reference without Reference-url is identity-only + MSL-L010", async () => {
+Deno.test("resolveReferences: Reference without Reference-url is identity-only + MSL-L310", async () => {
   const ref = mkRef("serde", "pkg:cargo/serde@1.0.0");
   const result = await resolveReferences(
     [ref],
     () => Promise.resolve({ error: "x" }),
   );
   assertEquals(result[0].upstream.hash, undefined);
-  assertEquals(result[0].diagnostics[0].code, "MSL-L010");
+  assertEquals(result[0].diagnostics.map((d) => d.code), ["MSL-L310"]);
 });
 
 Deno.test("resolveReferences: fetch failure emits MSL-L101 warning, identity-only", async () => {

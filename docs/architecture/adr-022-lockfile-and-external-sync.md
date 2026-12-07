@@ -289,3 +289,11 @@ tree. It does not cover the validator diagnostics of that tree, and the stored
 not change a pin. This moves existing dependency `snapshot` hashes once, and
 `markspec lock --update` re-pins them. No migration is provided (the pre-1.0
 no-back-compat rule in ADR-031).
+
+## Addendum (2026-12-07): toolchain diagnostic codes renumbered (#1146)
+
+The codes `MSL-L030`, `MSL-L031` and `MSL-L032` of `[meta.toolchain]` are now
+`MSL-L330`, `MSL-L331` and `MSL-L332`. The listing directives also used the old
+codes. The #1146 amendment of
+[ADR-012](./adr-012-diagnostic-code-scheme.md#amendment-1146-lockfile-codes-renumbered-to-msl-l3xx)
+lists every renumbered lockfile code.

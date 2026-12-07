@@ -355,3 +355,29 @@ suppression form is the `Markspec-disable:` attribute with `Rationale:`, which
 silences `MSL-Q` prose-lint codes on one entry. Code names remain a public
 interface: that attribute, CI configuration, snapshot tests and downstream
 consumers refer to them.
+
+## Amendment (#1146): lockfile codes renumbered to MSL-L3xx
+
+Dated 2026-12-07. Eight `MSL-L` codes had a lockfile meaning and a link-rule or
+listing-directive meaning. The lockfile meaning of each moved to a new code; the
+old code keeps only its other meaning.
+
+| Old code | New code | Lockfile meaning                                    |
+| -------- | -------- | --------------------------------------------------- |
+| MSL-L001 | MSL-L301 | Malformed lockfile, or a required field is invalid  |
+| MSL-L002 | MSL-L302 | Lockfile schema newer than supported                |
+| MSL-L003 | MSL-L303 | Lockfile schema below 1                             |
+| MSL-L010 | MSL-L310 | Reference without `Reference-url:`                  |
+| MSL-L011 | MSL-L311 | Lockfile more than 60 days old                      |
+| MSL-L030 | MSL-L330 | `[meta.toolchain].min-version` is not `MAJOR.MINOR` |
+| MSL-L031 | MSL-L331 | `[meta.toolchain].min-version` is not a string      |
+| MSL-L032 | MSL-L332 | `[meta.toolchain]` is not a table                   |
+
+This is a bounded exception to Decision 1, which defers renumbering to the
+migration phase, and a breaking change for tools that match the old lockfile
+codes. Severities, messages and exit codes are unchanged. The old codes are not
+emitted beside the new ones. Decision 4 reserves a dual-emit window for the
+migration, but here it would keep the two meanings. The ADR-022 amendment above
+lists the old codes: its `L0xx` sub-range and its `MSL-L001` to `MSL-L011` rows
+are superseded by this table, and so is the last paragraph of the #1138
+amendment.
