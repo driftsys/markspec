@@ -7,7 +7,7 @@
  */
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { basename, join } from "@std/path";
 import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
 
 const PROJECT_YAML = `name: phase5-e2e\nversion: 0.1.0\n`;
@@ -222,12 +222,15 @@ for (const command of ["create", "next-id"]) {
       NESTED_FILES,
     );
     try {
-      const root = await Deno.realPath(run.dir);
+      // Compare from the temp folder's own name: macOS symlinks and Windows
+      // short names change the path above it.
+      const root = basename(run.dir);
       assertEquals(run.code, 1, run.stderr);
       assertEquals(run.stdout, "");
       assertEquals(run.stderr.trim().split("\n").length, 1);
       assertStringIncludes(run.stderr, `error: ${command}:`);
-      assertStringIncludes(run.stderr, `${root}, ${join(root, "nested")}`);
+      assertStringIncludes(run.stderr, `${root}, `);
+      assertStringIncludes(run.stderr, `${join(root, "nested")}.`);
       assertStringIncludes(run.stderr, "pass paths of one project");
     } finally {
       await Deno.remove(run.dir, { recursive: true });
@@ -314,14 +317,15 @@ for (const command of ["create", "next-id"]) {
       },
     );
     try {
-      const root = await Deno.realPath(join(run.dir, "project"));
+      const root = join(basename(run.dir), "project");
       assertEquals(run.stdout, "");
       assertEquals(run.code, 1, run.stderr);
       assertStringIncludes(
         run.stderr,
-        `error: ${command}: paths resolve to different project roots: ` +
-          `${root}, ${join(root, "nested")}`,
+        `error: ${command}: paths resolve to different project roots: `,
       );
+      assertStringIncludes(run.stderr, `${root}, `);
+      assertStringIncludes(run.stderr, `${join(root, "nested")}.`);
     } finally {
       await Deno.remove(run.dir, { recursive: true });
     }

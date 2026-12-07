@@ -506,9 +506,10 @@ settings even when the command runs from an enclosing project.
   for paths of one project. Exit 1 before writing stdout.
 - **D5. Hidden configs.** An enclosing project owns paths whose candidate root
   it hides. Use the same warning as `check`, `fmt`, and `lint` once per hidden
-  config. These commands also warn for a directory argument in a hidden folder.
-  `check` warns for explicit file arguments there and skips excluded directory
-  arguments without that warning. Suppress this warning with `-q` or `--quiet`.
+  config. `doc build`, `create`, and `next-id` also warn for a directory
+  argument in a hidden folder. `check` warns for explicit file arguments there
+  and skips excluded directory arguments without that warning. Suppress this
+  warning with `-q` or `--quiet`.
 - **D6. Scope.** The decision applies to these four commands. The
   working-directory lookup still applies to `compile`, `show`, `context`,
   `dependents`, `report`, `export`, and `book build`.
