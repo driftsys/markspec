@@ -284,7 +284,8 @@ A rule can be silenced for a specific entry by adding two trailer attributes:
                  without an approved change request.
 ```
 
-Both `Markspec-disable` and `Rationale` must be present; a suppression without a
+`Markspec-disable` holds one or more `MSL-Q` codes, separated by commas. Both
+`Markspec-disable` and `Rationale` must be present; a suppression without a
 rationale fires **MSL-Q900** (disable-without-rationale). Citing an unknown rule
 code fires **MSL-Q901** (disable-unknown-rule). A disable that did not match any
 diagnostic during a run fires **MSL-Q902** (disable-unused) — one diagnostic per

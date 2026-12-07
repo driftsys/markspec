@@ -201,9 +201,9 @@ Q1xx (EARS: Q100 no pattern, Q101 missing actor, Q102 negative response, Q103
 stacked preconditions, Q104 malformed attempt), Q3xx (INCOSE rules such as
 active voice and ranges of values), Q4xx (structure such as title and body
 length), Q5xx (flagship rules such as an undefined glossary term), Q2xx (modal
-keyword sentence structure) and Q9xx (lint suppression comments). Most are
-`info`; some are `warning`. Fix the wording the message names. See
-`markspec-ears` for the EARS rules.
+keyword sentence structure) and Q9xx (problems in a `Markspec-disable:`
+attribute). Most are `info`; some are `warning`. Fix the wording the message
+names. See `markspec-ears` for the EARS rules.
 
 ## Reading the output
 

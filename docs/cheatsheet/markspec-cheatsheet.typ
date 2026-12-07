@@ -303,9 +303,6 @@ Auto-detected: `glossary` from `GLOSSARY.md`, `summary` from `SUMMARY.md`.
   [`columns 2`], [Multi-column],
   [`section Name`], [Deck section],
   [`notes`], [Speaker notes],
-  [`disable ID`], [Suppress lint],
-  [`disable-next-line`], [Suppress next line],
-  [`ignore`], [Skip block],
 )
 
 Close range directives with `<!-- markspec:end NAME -->`.
@@ -336,11 +333,12 @@ Mention the 150ms requirement.
 == Lint suppression
 
 #code[```markdown
-<!-- markspec:disable MSL-M060 -->
-
 - [SRS_BRK_0108] Legacy req
 
-<!-- markspec:end disable -->
+  Body text.
+
+      Markspec-disable: MSL-Q303
+      Rationale: Verbatim customer text.
 ```]
 
 #colbreak()
