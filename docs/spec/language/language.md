@@ -138,17 +138,17 @@ and the next line continues.
 
 MarkSpec **restricts** the following CommonMark features:
 
-| Feature          | CommonMark                               | MarkSpec restriction                                                                                |
-| ---------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Headings         | ATX and setext                           | ATX only.                                                                                           |
-| Code blocks      | Fenced (backtick and tilde) and indented | Backtick-fenced only.                                                                               |
-| Emphasis         | `*text*` and `_text_`                    | `_text_` only.                                                                                      |
-| Strong           | `**text**` and `__text__`                | `**text**` only.                                                                                    |
-| List markers     | `-`, `*`, `+`                            | `-` only.                                                                                           |
-| Horizontal rules | `---`, `***`, `___`                      | `---` only.                                                                                         |
-| Hard line breaks | Trailing `\` and trailing double-space   | Trailing `\` only.                                                                                  |
-| Inline HTML      | Any HTML element                         | Comments only (`<!-- -->`). No HTML elements.                                                       |
-| Front matter     | YAML `---` blocks (not CommonMark)       | YAML (`---`) and TOML (`+++`) allowed at the top of the file; schema defined in §1.3 §6 and Part 6. |
+| Feature          | CommonMark                               | MarkSpec restriction                                                             |
+| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------- |
+| Headings         | ATX and setext                           | ATX only.                                                                        |
+| Code blocks      | Fenced (backtick and tilde) and indented | Backtick-fenced only.                                                            |
+| Emphasis         | `*text*` and `_text_`                    | `_text_` only.                                                                   |
+| Strong           | `**text**` and `__text__`                | `**text**` only.                                                                 |
+| List markers     | `-`, `*`, `+`                            | `-` only.                                                                        |
+| Horizontal rules | `---`, `***`, `___`                      | `---` only.                                                                      |
+| Hard line breaks | Trailing `\` and trailing double-space   | Trailing `\` only.                                                               |
+| Inline HTML      | Any HTML element                         | Comments only (`<!-- -->`). No HTML elements.                                    |
+| Front matter     | YAML `---` blocks (not CommonMark)       | YAML (`---`) only, at the top of the file; schema defined in §1.3 §6 and Part 6. |
 
 MarkSpec **requires** beyond CommonMark minimums:
 
@@ -780,8 +780,8 @@ matching YAML ecosystem convention. Entry trailers keep Title-Case (`Id:`,
 `Satisfies:`, `Labels:`), matching git-trailers convention. Keys inside
 `default-attributes:` also use entry attribute spelling.
 
-**TOML tolerance**: `+++`-delimited TOML front matter is accepted as input (for
-GitLab-flavored Markdown parity); the formatter normalizes to YAML.
+**YAML only**: TOML (`+++`) and JSON (`;;;`) front matter are not supported.
+MarkSpec reads such a block as ordinary Markdown text.
 
 Full document-structure specification: see Part 6 — Document Model.
 

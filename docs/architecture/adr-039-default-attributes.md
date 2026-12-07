@@ -324,7 +324,8 @@ changes only the rendered entry.
   attributes the author intended to hide. `schemas/markspec/v1.json` declares
   `render`.
 - **D7. Front matter is not printed.** `doc build` no longer prints YAML front
-  matter in the PDF. TOML (`+++`) front matter is not stripped.
+  matter in the PDF. TOML (`+++`) blocks are not front matter (ADR-007, #1152)
+  and are printed.
 
 Alternatives considered: a `--hide-attribute` CLI flag was rejected because the
 setting must stay with the document, so every build gives the same PDF. The
