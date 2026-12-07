@@ -407,7 +407,7 @@ interface MsDirectiveEntry {
 ```markdown
 <!--
 markspec:deck
-markspec:disable MSL-M060
+markspec:section Overview
 -->
 ```
 
@@ -417,13 +417,13 @@ markspec:disable MSL-M060
 msDirective
   directives:
     { name: "deck", payload: "" }
-    { name: "disable", payload: "MSL-M060" }
+    { name: "section", payload: "Overview" }
 ```
 
-Range directives (`markspec:columns`, `markspec:disable`, `markspec:ignore`)
-produce a start `msDirective` and are closed by a separate `msDirective` node
-containing `markspec:end NAME`. The transform does not pair them into a single
-range node — range matching is a validation concern, not a parse concern.
+A range directive (`markspec:columns`) produces a start `msDirective` and is
+closed by a separate `msDirective` node containing `markspec:end NAME`. The
+transform does not pair the two into a single range node — range matching is a
+validation concern, not a parse concern.
 
 ---
 
@@ -574,8 +574,7 @@ the message `no Feature found in the Gherkin block`.
 
 The transform processes the tree in a single depth-first pass, in this order:
 
-1. **Directives** (§5) — HTML comments → `msDirective`. Must run first so that
-   `markspec:ignore` ranges can suppress subsequent transforms.
+1. **Directives** (§5) — HTML comments → `msDirective`.
 2. **Entry blocks** (§1) — list items → `msEntry`. Depends on link `definition`
    nodes being present (they are never removed).
 3. **Table captions** (§3) — emphasis + table pairs → `msTableCaption`.

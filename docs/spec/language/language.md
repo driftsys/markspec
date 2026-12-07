@@ -133,7 +133,7 @@ and the next line continues.
 **HTML comments** (used for directives):
 
 ```markdown
-<!-- markspec:ignore -->
+<!-- markspec:glossary -->
 ```
 
 MarkSpec **restricts** the following CommonMark features:
@@ -1562,21 +1562,15 @@ concern, not a directive — see §6.5.
 
 Placed anywhere in the document body.
 
-| Directive                    | Payload          | Closing                | Context |
-| ---------------------------- | ---------------- | ---------------------- | ------- |
-| `markspec:break`             | `page`, `column` | —                      | both    |
-| `markspec:columns`           | count (`2`, `3`) | `markspec:end columns` | both    |
-| `markspec:section`           | section name     | —                      | deck    |
-| `markspec:notes`             | free text        | inside comment         | deck    |
-| `markspec:disable`           | MSL rule ID(s)   | `markspec:end disable` | both    |
-| `markspec:disable-next-line` | MSL rule ID(s)   | —                      | both    |
-| `markspec:ignore`            | none             | `markspec:end ignore`  | both    |
+| Directive          | Payload          | Closing                | Context |
+| ------------------ | ---------------- | ---------------------- | ------- |
+| `markspec:break`   | `page`, `column` | —                      | both    |
+| `markspec:columns` | count (`2`, `3`) | `markspec:end columns` | both    |
+| `markspec:section` | section name     | —                      | deck    |
+| `markspec:notes`   | free text        | inside comment         | deck    |
 
-`markspec:disable` opens a range closed by `markspec:end disable`.
-`markspec:disable-next-line` suppresses rules for the next line only.
-`markspec:ignore` skips all MarkSpec processing — content inside the range is
-treated as plain Markdown with no requirement parsing, reference resolution, or
-MSL validation.
+No directive suppresses diagnostics or excludes content from MarkSpec
+processing. To silence a prose-lint finding on one entry, see §3.4.
 
 **Example 18 — multi-column layout:**
 
@@ -1635,23 +1629,29 @@ Notes are entirely inside an HTML comment. The `-->` closes the payload — no
 <!-- markspec:break page -->
 ```
 
+### 3.4 Lint suppression
+
+Two trailer attributes, not a directive, silence prose-lint findings on one
+entry. `Markspec-disable:` holds one or more `MSL-Q` codes, separated by commas.
+`Rationale:` states the reason; without it, nothing is silenced and `MSL-Q900`
+is reported.
+
 **Example 22 — lint suppression:**
 
 ```markdown
-<!-- markspec:disable MSL-M060 -->
+- [SRS_BRK_0108] Legacy inherited requirement
 
-- [SRS_BRK_0108] Legacy requirement
+  The brake controller shall apply pressure as appropriate for the road surface.
 
-  The brake controller SHALL keep this uppercase keyword.
-
-<!-- markspec:end disable -->
-
-<!-- markspec:disable-next-line MSL-M060 -->
-
-- [SRS_BRK_0109] Another legacy requirement
-
-  The brake controller MUST keep this uppercase keyword.
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+      Markspec-disable: MSL-Q302, MSL-Q303, MSL-Q311
+      Rationale: Verbatim customer text that cannot be rephrased.
 ```
+
+Only the prose rules `MSL-Q1xx` to `MSL-Q5xx` can be silenced this way. A code
+that is not a known prose-lint code gives `MSL-Q901`. Validator diagnostics,
+such as a broken link or a duplicate ID, cannot be silenced. See
+[Prose analysis](../model/prose-analysis.md#suppression).
 
 ---
 

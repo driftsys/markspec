@@ -343,3 +343,15 @@ conflict with existing families. It does: `MSL-L001` to `MSL-L003`, `MSL-L010`,
 `MSL-L011` and `MSL-L030` to `MSL-L032` each have a lockfile meaning and a
 link-rule or listing-directive meaning. Part 8 documents both meanings, and
 #1146 tracks giving one group distinct codes.
+
+## Amendment (#1145): no suppression comments
+
+Dated 2026-12-07. Several parts of this ADR refer to in-document suppression
+comments, and the #1138 amendment says that the language specification uses
+`MSL-M060` in its suppression example. The `markspec:disable`,
+`markspec:disable-next-line` and `markspec:ignore` directives were never
+implemented, and the language specification no longer describes them. The only
+suppression form is the `Markspec-disable:` attribute with `Rationale:`, which
+silences `MSL-Q` prose-lint codes on one entry. Code names remain a public
+interface: that attribute, CI configuration, snapshot tests and downstream
+consumers refer to them.

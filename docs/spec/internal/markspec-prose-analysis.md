@@ -157,14 +157,14 @@ Every prose-analysis rule carries **two stable identifiers**:
   (core-data-model §4; "Q" = requirement **Q**uality), the alias tooling, CI
   rules, and snapshots key on;
 - a human slug `<group>-<name>` (e.g. `ears-no-pattern`,
-  `incose-r18-single-thought`) — the surface authors read, suppress (§4.2), and
-  follow to a doc page (§6).
+  `incose-r18-single-thought`) — the surface authors read and follow to a doc
+  page (§6).
 
 **Options analysis — code scheme.**
 
 | Alternative                                                    | Rejected / chosen because                                                                                                                                                                                                                              |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Free-string slugs only (`ears-001`)                            | **Rejected.** Code names are a public interface — suppression comments, CI config, snapshots, downstream consumers (ADR-012 §Context). A non-`MSL` namespace fractures the one stable contract every other pass uses.                                  |
+| Free-string slugs only (`ears-001`)                            | **Rejected.** Code names are a public interface — suppression attributes, CI config, snapshots, downstream consumers (ADR-012 §Context). A non-`MSL` namespace fractures the one stable contract every other pass uses.                                |
 | Reuse the companion guide's `markspec/<rule>` form as the code | **Rejected.** The `markspec/` prefix duplicates the LSP diagnostic `source: "markspec"` field already set by the bridge (lsp/diagnostics.ts), and is not the `MSL-` shape core-data-model §4 froze.                                                    |
 | Spread rules across the existing `M`/`B`/`R` letters           | **Rejected.** `M` is _inline-marker token_ rules, `B` is _body-block structure_, `R` is _trace resolution_. Sentence-level EARS conformance is none of those; folding it in dilutes three catalogs and makes the prose pass un-disable-able as a unit. |
 | **New `MSL-Q` category + dual slug (chosen)**                  | Keeps the `MSL` machine contract intact, gives authors a readable namespace in the prompt-mandated `ears/modal/incose/struct/xref` groups, and lets the whole pass be enabled/disabled as one category. Net-new — no current-scheme code is renamed.   |
@@ -369,11 +369,11 @@ for requirement quality than half the GtWR catalog"), maps to **GtWR v4 R4
 
 These police the escape hatch itself (§4.2).
 
-| Code     | Slug                        | Sev   | Description                                                                                                                           |
-| -------- | --------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| MSL-Q900 | `disable-without-rationale` | error | `Markspec-disable:` present on an entry with no `Rationale:` attribute (§4.2 mandate).                                                |
-| MSL-Q901 | `disable-unknown-rule`      | warn  | `Markspec-disable:` names a slug/code that is not a known prose-analysis rule.                                                        |
-| MSL-Q902 | `disable-unused`            | info  | A suppression that matched no diagnostic this run — a stale escape hatch to remove (companion guide §8 "don't spray escape hatches"). |
+| Code     | Slug                        | Sev  | Description                                                                                                                           |
+| -------- | --------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| MSL-Q900 | `disable-without-rationale` | warn | `Markspec-disable:` present on an entry with no `Rationale:` attribute (§4.2 mandate).                                                |
+| MSL-Q901 | `disable-unknown-rule`      | warn | `Markspec-disable:` names a code that is not a known prose-analysis rule code.                                                        |
+| MSL-Q902 | `disable-unused`            | info | A suppression that matched no diagnostic this run — a stale escape hatch to remove (companion guide §8 "don't spray escape hatches"). |
 
 ---
 
@@ -479,38 +479,33 @@ A waiver lives **in the entry's trailers** as a declared, auditable fact:
 
       Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
       Type: requirement
-      Markspec-disable: modal-multiple
+      Markspec-disable: MSL-Q200
       Rationale: The two actions are one indivisible atomic response;
         splitting them would misrepresent the safety case.
 ```
 
-- `Markspec-disable:` — repeatable `id-list` (core §1.8), TitleCase- Hyphenated
-  key (core §2.3.1); values are rule **slugs** or `MSL-Q###` codes. Scope = the
-  entry it sits in.
+- `Markspec-disable:` — one comma-separated list of `MSL-Q###` codes (`text`
+  value type); rule slugs are not accepted. Scope = the entry it sits in.
 - `Rationale:` — **required** when `Markspec-disable:` is present (`text` value
-  type). Absent → `MSL-Q900` (error). This makes every suppression a documented
-  decision the audit trail and `markspec compile`/`report` surface — superior to
-  a comment for a compliance baseline.
+  type). Absent → `MSL-Q900` (warning), and nothing is suppressed. This makes
+  every suppression a documented decision the audit trail and
+  `markspec compile`/`report` surface — superior to a comment for a compliance
+  baseline.
 - A suppression that names an unknown rule → `MSL-Q901`; one that matched
   nothing this run → `MSL-Q902`.
 
-**Reconciliation with the companion guide's comment form.** The companion guide
-(and ADR-012 §Context's `<!-- markspec:disable MSL-R011 -->` example) shows an
-HTML-comment suppression (`<!-- markspec-disable[-next-line]: rule -->`, region
-form). That form is the existing mechanism for **non-entry prose** (free
-Markdown, glossary definitions — which have no trailers, listing-directives
-§4.3) and remains valid there; it does **not** carry the `Rationale:`
-requirement because non-entry prose has no trailer to put it in. For
-**entries**, the trailer attribute is canonical. Precedence when both are
-present on one entry: entry trailer > region comment > line comment.
+**No comment form.** The companion guide, and the Context of ADR-012, show an
+HTML-comment suppression. It was never implemented, and #1145 removed it from
+the language specification. Prose analysis reads entry bodies only, so prose
+outside entries needs no suppression form.
 
 **Options analysis — escape-hatch form.**
 
-| Alternative                                                                     | Rejected / chosen because                                                                                                                                                                        |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| HTML-comment only (companion guide)                                             | **Rejected for entries.** Not auditable, easy to scatter, invisible to `compile`/`report`, and cannot mechanically require a rationale.                                                          |
-| Trailer attribute only                                                          | **Rejected.** Non-entry prose (glossary, free Markdown) has no trailers block — it still needs the comment form.                                                                                 |
-| **Trailer for entries + comment for non-entry prose, with precedence (chosen)** | Each surface uses the suppression mechanism it can carry; entries get the auditable, rationale-bearing form. Unifying the two syntaxes is §8 open question 2 (needs an ADR — ADR-012 territory). |
+| Alternative                                       | Rejected / chosen because                                                                                                           |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| HTML comment only (companion guide)               | **Rejected.** Not auditable, easy to scatter, invisible to `compile`/`report`, and cannot mechanically require a rationale.         |
+| Trailer for entries + comment for non-entry prose | **Rejected by #1145.** This was the first choice, but no rule runs on non-entry prose, so the comment form has nothing to suppress. |
+| **Trailer attribute only (chosen)**               | Every suppression is auditable and carries a rationale.                                                                             |
 
 ### 4.3 Proposed project-level `.markspec/lint.yaml`
 
@@ -694,9 +689,8 @@ Source:   <EARS (Mavin 2009) | GtWR v4 R## | RFC 2119/8174 | ISO 29148 §9.5>
   §2.5).
 - **Native grammar / spelling / style** (GtWR v4 R12–R14, R39) — delegated to
   Vale + a spell-checker via `--include-vale`; MarkSpec ships no native engine.
-- **Authoring the Vale rule pack**, rendering/metrics dashboards, the
-  suppression-syntax-unification ADR (§8 OQ2), and the ADR-012 catalogue
-  migration mechanics (ADR-012 §Out of scope).
+- **Authoring the Vale rule pack**, rendering/metrics dashboards, and the
+  ADR-012 catalogue migration mechanics (ADR-012 §Out of scope).
 - **The structural lint contract** — `MSL-P/I/T/A/B/M/C/R/F` (core-data-model
   §4) is authoritative and untouched; this spec adds the `MSL-Q` category beside
   it.
@@ -713,11 +707,8 @@ Capped at seven (cross-cutting constraint).
    catalogue and reserves the ordinal block — this spec, ADR-012's future
    migration ADR, or a dedicated prose-analysis ADR?
 
-2. **Suppression-syntax unification.** §4.2 keeps two forms (entry trailer
-   `Markspec-disable:` + non-entry HTML comment) with a precedence rule. ADR-012
-   §Context shows `<!-- markspec:disable MSL-R011 -->`. Should a single
-   canonical suppression syntax span all passes (an ADR), or is the
-   trailer-for-entries / comment-for-prose split permanent?
+2. **Suppression-syntax unification.** Answered by #1145: the trailer attribute
+   `Markspec-disable:` is the only suppression form (§4.2).
 
 3. **Companion-guide reconciliation (numbering _and_ case).** The companion
    guide (a) uses GtWR rule numbers **non-conformant with v4** (it cites R3 for
@@ -807,7 +798,7 @@ Capped at seven (cross-cutting constraint).
 | §2.8 Cross-entry / flagship | listing-directives §4.2 / §4.3; core-data-model §2.5.2; GtWR v4 R4 / R36 / R37 / R38; ISO 29148 §9.5 |
 | §3 Scoring                  | core-data-model §4.10 (severity model); prompt §Context (Goodhart)                                   |
 | §4.1 Profile config         | profile-schema §2.1 / §4.3 / §5.1; core-data-model §4.10                                             |
-| §4.2 Entry escape           | core-data-model §1.8 / §2.3.1; ADR-012 §Context; companion guide §8                                  |
+| §4.2 Entry escape           | ADR-012 amendment (#1145); companion guide §8                                                        |
 | §4.3 Project config         | profile-schema §2.2; core-data-model §4.10                                                           |
 | §5 Implementation approach  | core-data-model §2 / §3 / §5.3; AGENTS.md (formatters/linters); markspec-e2e-test-strategy           |
 | §6 Output                   | lsp/diagnostics.ts; main.ts (`validate --format json`); clig.dev; markspec-user-docs §1 / §2         |
@@ -848,7 +839,7 @@ Capped at seven (cross-cutting constraint).
 | MSL-Q500 | `xref-glossary-undefined`           | xref   | warn       | R4 / R37; listing-directives §4            |
 | MSL-Q501 | `xref-prose-trace-mismatch`         | xref   | info       | R3 (weak); cites MSL-R080/R083             |
 | MSL-Q502 | `xref-term-inconsistent`            | xref   | info       | R36 / R38                                  |
-| MSL-Q900 | `disable-without-rationale`         | —      | error      | —                                          |
+| MSL-Q900 | `disable-without-rationale`         | —      | warn       | —                                          |
 | MSL-Q901 | `disable-unknown-rule`              | —      | warn       | —                                          |
 | MSL-Q902 | `disable-unused`                    | —      | info       | —                                          |
 
