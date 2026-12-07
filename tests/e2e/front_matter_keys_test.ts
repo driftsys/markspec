@@ -85,7 +85,7 @@ Deno.test("front matter: a nested project has its own allowed keys", async () =>
   });
   assertEquals(run.code, 1, run.stderr);
   assertEquals(run.stderr.match(/MSL-D001/g)?.length, 1, run.stderr);
-  assertStringIncludes(run.stderr, "nested/child.md");
+  assertStringIncludes(run.stderr, join("nested", "child.md"));
   assertStringIncludes(run.stderr, "unknown front matter key 'layout'");
 });
 
