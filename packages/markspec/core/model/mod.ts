@@ -1104,6 +1104,11 @@ export interface DocumentAttributes {
   readonly "default-attributes"?: Readonly<
     Record<string, string | readonly string[]>
   >;
+  /** Settings for the document's PDF build. */
+  readonly render?: {
+    /** When present, replaces the project's list of attribute keys to hide. */
+    readonly "hide-attributes"?: readonly string[];
+  };
   /** Retirement reason (free-text). Presence marks the document as retired. */
   readonly deprecated?: string;
   /** Cross-system identifier(s) (`external-id`). */

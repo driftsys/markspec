@@ -30,6 +30,7 @@
     "@std/ulid": "jsr:@std/ulid@^1",
     "@std/toml": "jsr:@std/toml@^1",
     "ajv": "npm:ajv@^8",
+    "unpdf": "npm:unpdf@1.6.2",
     "@std/yaml": "jsr:@std/yaml@^1",
     "@std/path": "jsr:@std/path@^1"
   },

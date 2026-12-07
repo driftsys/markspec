@@ -280,7 +280,7 @@ export type {
   InheritedSource,
 } from "./defaults/mod.ts";
 export { classifyDisciplineDefaults } from "./compiler/discipline_classifier.ts";
-export { frontMatterDefaults } from "./parser/frontmatter.ts";
+export { frontMatterDefaults, stripFrontMatter } from "./parser/frontmatter.ts";
 export {
   findIdLikeIndex,
   findIdLikeLine,

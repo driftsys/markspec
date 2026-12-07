@@ -7,7 +7,7 @@
 import { Command } from "@cliffy/command";
 import { dirname, fromFileUrl, parse, resolve } from "@std/path";
 import { copy } from "@std/fs/copy";
-import { compileProject, requireProjectConfig } from "../helpers.ts";
+import { compileProject } from "../helpers.ts";
 
 export const docCmd = new Command()
   .description("Document generation")
@@ -15,12 +15,25 @@ export const docCmd = new Command()
   .description("Generate document PDF")
   .option("-o, --output <path:string>", "Output file path")
   .action(async (options: { output?: string }, file: string) => {
-    const { config } = await requireProjectConfig();
-    const { result: compiled, chain } = await compileProject([file], {
-      projectWide: false,
-    });
+    const { result: compiled, chain, config, toolConfig } =
+      await compileProject([file], { projectWide: false });
+    // Profile loading already rejects invalid .markspec.yaml. The compiler
+    // prints front-matter diagnostics, so only the exit is needed here.
+    if (
+      compiled.diagnostics.some((diag) =>
+        diag.code === "MSL-D001" && diag.location?.file === file &&
+        /^front matter: (?:unknown )?'render(?:\.hide-attributes)?' /.test(
+          diag.message,
+        )
+      )
+    ) {
+      Deno.exit(1);
+    }
     const { renderPdf } = await import("../../render/mod.ts");
 
+    const hideAttributes =
+      compiled.documents.get(file)?.attributes.render?.["hide-attributes"] ??
+        toolConfig?.renderOptions.hideAttributes;
     const markdown = await Deno.readTextFile(file);
     const bundledTypstPackagePath = fromFileUrl(
       new URL("../../../markspec-typst/", import.meta.url),
@@ -38,6 +51,7 @@ export const docCmd = new Command()
         typstPackagePath,
         sourceFilePath,
         profile: chain?.effective,
+        hideAttributes,
       });
 
       for (const d of result.diagnostics) {

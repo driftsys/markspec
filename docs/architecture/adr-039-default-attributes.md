@@ -94,10 +94,10 @@ the default at its source.
 
 ## Rendered views (#1100)
 
-Amended by #1100 and #1122. Rendered views show the authored values followed by
-the inherited values. An inherited value names its source with the same label as
-the traceability report (`formatInheritedSource(source, true)`). For a
-front-matter default, this label names the file. `markspec show` prints
+Amended by #1100, #1122, and #1134. Rendered views show the authored values
+followed by the inherited values. An inherited value names its source with the
+same label as the traceability report (`formatInheritedSource(source, true)`).
+For a front-matter default, this label names the file. `markspec show` prints
 `front matter`.
 
 - **One core helper.** `effectiveAttributeRows(entry)` in `core/defaults`
@@ -125,13 +125,15 @@ front-matter default, this label names the file. `markspec show` prints
   `DESK_API_VERSION` is 4 (see [ADR-035](adr-035-markdesk.md)). The MCP entry
   resource writes an inherited item as
   `- **Key**: value (inherited from <source>)`.
-- **PDF.** Pills come from every `Labels` row, split on commas and deduplicated
-  in first occurrence order. An inherited pill has an outline. The metadata line
-  shows inherited values with `(inherited from <source>)`. Inherited `Labels`
-  metadata lists only labels whose pills first appear in that row. The source is
-  written out in the text because a PDF has no tooltip. The Typst `req-block`
-  and `pill` helpers accept both the new argument forms (label pairs, attribute
-  triples) and the old plain strings.
+- **PDF.** `markspec doc build` filters effective attribute rows using
+  `render.hide-attributes` before rendering rows or creating label pills. Pills
+  come from the visible `Labels` rows, split on commas and deduplicated in first
+  occurrence order. An inherited pill has an outline. The metadata line shows
+  inherited values with `(inherited from <source>)`. Inherited `Labels` metadata
+  lists only labels whose pills first appear in that row. The source is written
+  out in the text because a PDF has no tooltip. The Typst `req-block` and `pill`
+  helpers accept both the new argument forms (label pairs, attribute triples)
+  and the old plain strings.
 - **Include renderer writes authored trailers only.** `render/includes/mod.ts`
   writes only authored trailers to Markdown, so an included entry shows its
   authored values. `processIncludes` has no CLI caller today.
@@ -288,3 +290,42 @@ placeholder value (hides the gap), and a profile-declared trailer template
 
 Satisfies: issue #1097 and issue #1104 acceptance criteria, and issue #1131.
 Amends ADR-007, ADR-017, and ADR-025.
+
+## Amendment (2026-12-07, #1134)
+
+`markspec doc build` can leave chosen attributes out of the PDF. A `render:`
+mapping with one key, `hide-attributes:`, lists the attribute keys to hide. It
+changes only the rendered entry.
+
+- **D1. Two places.** `render.hide-attributes` is set in the project
+  `.markspec.yaml` and in the YAML front matter of the Markdown file being
+  rendered. It is a core front matter key, so it does not raise `MSL-D001` as an
+  unknown key (see [ADR-007](adr-007-document-structure.md)).
+- **D2. Most specific wins.** A front matter list replaces the project list for
+  that document. It is not merged with it. An empty list (`[]`) in front matter
+  shows every attribute.
+- **D3. Exact matching.** A key matches the attribute key as written in the
+  trailer (`Owner-team`, not `owner-team`).
+- **D4. Inherited values and pills.** A hidden key is left out whether the row
+  is authored or inherited from a default. Hiding `Labels` removes the Labels
+  row and the label pills.
+- **D5. Only `doc build` reads it.** The source, the compiled model, validation,
+  `book build`, the MarkDesk views and MCP are unchanged.
+- **D6. Validation.** `render` must be a mapping. `hide-attributes` must be a
+  list of strings that match the attribute key grammar `[A-Z][A-Za-z0-9-]*`. An
+  unknown key under `render:` is invalid. An invalid value in `.markspec.yaml`
+  is `MARKSPEC-YAML-003` (error). An invalid value in front matter is `MSL-D001`
+  (error). For either error, `doc build` prints the diagnostic to stderr and
+  exits with status 1 without writing a PDF. Falling back could expose
+  attributes the author intended to hide. `schemas/markspec/v1.json` declares
+  `render`.
+- **D7. Front matter is not printed.** `doc build` no longer prints YAML front
+  matter in the PDF. TOML (`+++`) front matter is not stripped.
+
+Alternatives considered: a `--hide-attribute` CLI flag was rejected because the
+setting must stay with the document, so every build gives the same PDF. The
+union of the project and document lists was rejected because a document could
+then never show an attribute that the project hides. Case-insensitive matching
+was rejected because attribute keys are case-sensitive everywhere else.
+
+Satisfies: issue #1134. Related: #1122.

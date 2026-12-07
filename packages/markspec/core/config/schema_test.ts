@@ -149,6 +149,21 @@ Deno.test("markspec schema and loader: tool config value parity", async (t) => {
       [{ "default-attributes": [] }, false],
       [{ "default-attributes": { Status: {} } }, false],
       [{ "default-attributes": { Labels: ["one", 2] } }, false],
+      [{ render: {} }, true],
+      [{ render: { "hide-attributes": [] } }, true],
+      [
+        { render: { "hide-attributes": ["Id", "Owner-team", "Safety2"] } },
+        true,
+      ],
+      [{ render: null }, false],
+      [{ render: [] }, false],
+      [{ render: "Id" }, false],
+      [{ render: { "show-attributes": [] } }, false],
+      [{ render: { "hide-attributes": null } }, false],
+      [{ render: { "hide-attributes": "Id" } }, false],
+      [{ render: { "hide-attributes": ["Id", 1] } }, false],
+      [{ render: { "hide-attributes": ["owner-team"] } }, false],
+      [{ render: { "hide-attributes": ["Owner_team"] } }, false],
     ] as const
   ) {
     await t.step(JSON.stringify(input), () => {

@@ -1,6 +1,12 @@
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { fromFileUrl } from "@std/path";
-import { markspec } from "./helpers.ts";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
+import { fromFileUrl, join } from "@std/path";
+import { extractText } from "unpdf";
+import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
 
 const PROJECT_YAML = `\
 name: io.test.project
@@ -165,4 +171,129 @@ profile:
   });
   assertEquals(code, 0, stderr);
   assertEquals(stderr.includes("MSL-L006"), false, stderr);
+});
+
+const ENTRY_ID = "01HGW2Q8MNP3RSTVWXYZABCDEF";
+const ENTRY_DOC = `# Command log
+
+- [REQ-0001] Record commands
+
+  The system shall record each command.
+
+      Id: ${ENTRY_ID}
+      Labels: authored-label
+`;
+
+const HIDE_ATTRIBUTES_CONFIG = `default-profile: false
+default-attributes:
+  Labels: inherited-label
+render:
+  hide-attributes: [Id]
+`;
+
+for (
+  const [name, render, showId, showLabels] of [
+    ["project settings hide Id", undefined, false, true],
+    ["an empty list restores Id", "render:\n  hide-attributes: []", true, true],
+    [
+      "a replacement list hides authored and inherited labels",
+      "render:\n  hide-attributes:\n    - Labels",
+      true,
+      false,
+    ],
+    ["an empty mapping keeps the project list", "render: {}", false, true],
+  ] as const
+) {
+  Deno.test(`doc build: ${name}`, async () => {
+    const markdown = render === undefined
+      ? ENTRY_DOC
+      : `---\n${render}\n---\n\n${ENTRY_DOC}`;
+    const run = await markspecPersist(["doc", "build", "doc.md"], {
+      files: {
+        "project.yaml": PROJECT_YAML,
+        ".markspec.yaml": HIDE_ATTRIBUTES_CONFIG,
+        "doc.md": markdown,
+      },
+      permissions: ["--allow-env", "--allow-ffi"],
+    });
+    try {
+      assertEquals(run.code, 0, run.stderr);
+      const { text } = await extractText(
+        await Deno.readFile(join(run.dir, "doc.pdf")),
+        { mergePages: true },
+      );
+      assertStringIncludes(text, "REQ-0001");
+      assertEquals(text.includes("render:"), false, text);
+      assertEquals(text.includes("hide-attributes"), false, text);
+      assertEquals(text.includes("Id:"), showId, text);
+      assertEquals(text.includes(ENTRY_ID), showId, text);
+      assertEquals(text.includes("authored-label"), showLabels, text);
+      assertEquals(text.includes("inherited-label"), showLabels, text);
+      assertEquals(text.includes("Labels:"), showLabels, text);
+      assertEquals(await Deno.readTextFile(join(run.dir, "doc.md")), markdown);
+
+      const check = await markspecInDir(run.dir, ["check"]);
+      assertEquals(check.code, 0, check.stderr);
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+for (
+  const [location, files, code] of [
+    [
+      "front matter",
+      {
+        ".markspec.yaml": HIDE_ATTRIBUTES_CONFIG,
+        "doc.md": `---\nrender:\n  hide-attributes: Id\n---\n\n${ENTRY_DOC}`,
+      },
+      "MSL-D001",
+    ],
+    [
+      ".markspec.yaml",
+      {
+        ".markspec.yaml": "render:\n  hide-attributes: Id\n",
+        "doc.md": ENTRY_DOC,
+      },
+      "MARKSPEC-YAML-003",
+    ],
+  ] as const
+) {
+  Deno.test(`doc build: rejects invalid render settings in ${location}`, async () => {
+    const run = await markspecPersist(["doc", "build", "doc.md"], {
+      files: { "project.yaml": PROJECT_YAML, ...files },
+      permissions: ["--allow-env", "--allow-ffi"],
+    });
+    try {
+      assertEquals(run.code, 1, run.stderr);
+      assertStringIncludes(run.stderr, `error[${code}]`);
+      assertStringIncludes(run.stderr, "hide-attributes");
+      await assertRejects(
+        () => Deno.stat(join(run.dir, "doc.pdf")),
+        Deno.errors.NotFound,
+      );
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test("check: reports invalid PDF attribute visibility settings", async () => {
+  const project = await markspec(["check", "doc.md"], {
+    "project.yaml": PROJECT_YAML,
+    ".markspec.yaml": "render:\n  hide-attributes: Id\n",
+    "doc.md": ENTRY_DOC,
+  });
+  assert(project.code !== 0);
+  assertStringIncludes(project.stderr, "error[MARKSPEC-YAML-003]");
+  assertStringIncludes(project.stderr, "hide-attributes");
+
+  const document = await markspec(["check"], {
+    "project.yaml": PROJECT_YAML,
+    "doc.md": `---\nrender:\n  hide-attributes: Id\n---\n\n${ENTRY_DOC}`,
+  });
+  assert(document.code !== 0);
+  assertStringIncludes(document.stderr, "error[MSL-D001]");
+  assertStringIncludes(document.stderr, "hide-attributes");
 });

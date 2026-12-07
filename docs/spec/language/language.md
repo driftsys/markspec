@@ -763,6 +763,8 @@ Front matter carries:
 - **Entry defaults** under `default-attributes:`. Document labels also apply to
   every authored entry in the file. See
   [Default attributes](#26-default-attributes).
+- **PDF rendering settings** under `render:`. See
+  [Document attributes and properties](#62-document-attributes-and-properties).
 - A reserved **`metadata:` map** for org-specific free-form fields.
 - Optional **profile-declared keys** (e.g., automotive `asil:`).
 - Optional **allowlisted ecosystem keys** declared in `.markspec.yaml` (for Hugo
@@ -1411,12 +1413,13 @@ hints and hover. The traceability report lists `Allocated-to` links alongside
 `Satisfies` and `Satisfied-by`. It shows an inherited allocation as
 `<target> (inherited from <source>)`.
 
-The HTML book, MarkDesk and the `doc build` PDF show inherited attribute values
-alongside authored values. Each inherited value shows its source in the
-attribute text. A label shows its source in the pill tooltip in the book and
-MarkDesk, and in the attribute line of the PDF, where an inherited label pill is
-outlined. The MarkDesk entry API and the MCP entry resource also report the
-source of each inherited value.
+The HTML book, MarkDesk and, by default, the `doc build` PDF show inherited
+attribute values alongside authored values. The PDF can omit selected attributes
+using `render.hide-attributes` (§6.2). Each visible inherited value shows its
+source in the attribute text. A label shows its source in the pill tooltip in
+the book and MarkDesk, and in the attribute line of the PDF, where an inherited
+label pill is outlined. The MarkDesk entry API and the MCP entry resource also
+report the source of each inherited value.
 
 ---
 
@@ -1938,11 +1941,24 @@ Per-file metadata splits into two tiers (mirroring the entry model):
 | `document-type`      | `enum`                | no       | Overrides filename/directive detection (see §6.3)                                                                                                           |
 | `labels`             | string or string list | no       | Classification tags, including `DRAFT`, for the document and every authored entry in the file. Shorthand for the entry default `default-attributes.Labels`. |
 | `default-attributes` | map                   | no       | Entry attribute defaults for the file. See [Default attributes](#26-default-attributes).                                                                    |
+| `render`             | map                   | no       | Options for entry blocks in the document's PDF.                                                                                                             |
 | `external-id`        | `external-id`         | no       | Cross-system identifier (`scheme:value`)                                                                                                                    |
 | `supersedes`         | `id`                  | no       | `document-id` of a document this one replaces                                                                                                               |
 | `deprecated`         | `string`              | no       | Retirement reason (non-replacement case)                                                                                                                    |
 | `references`         | `citation`            | no       | External reference citations with optional locator                                                                                                          |
 | `metadata`           | map                   | no       | Org free-form metadata, never validated                                                                                                                     |
+
+The `render` mapping supports one optional key, `hide-attributes`. Its value is
+a list of strings matching `[A-Z][A-Za-z0-9-]*`. A list in front matter replaces
+the list in `.markspec.yaml`. An empty list shows all attributes. If neither
+location supplies a list, the default is an empty list.
+
+`markspec doc build` omits authored and inherited attribute rows whose keys
+exactly match a name in the effective list. Hiding `Labels` also omits label
+pills. A malformed `render` mapping, an unknown key in it, or an invalid
+`hide-attributes` value produces `MSL-D001` in front matter or
+`MARKSPEC-YAML-003` in `.markspec.yaml`. The value is invalid if it has the
+wrong type or contains an attribute key that fails `[A-Z][A-Za-z0-9-]*`.
 
 Document lifecycle mirrors entry lifecycle: `DRAFT` label for work in progress;
 `supersedes:` for replacement retirement; `deprecated:` for non-replacement
@@ -2096,8 +2112,8 @@ attribute. Glossary listing files are checked by the listing-directive codes
   forbidden keys removed with an info diagnostic (MSL-D001). See §6.
 
   The `default-attributes:` mapping stays in front matter and inherited values
-  stay out of entry trailers. Malformed default mappings and malformed `labels:`
-  values are preserved for correction.
+  stay out of entry trailers. Malformed default mappings, malformed `labels:`
+  values, and invalid `render` settings are preserved for correction.
 
 ---
 
@@ -2237,10 +2253,10 @@ that follow. The modal-keyword codes `MSL-M060` to `MSL-M062` are described in
 
 ### 8.6 Document structure (MSL-D)
 
-| ID         | Severity | Rule                                                                                                                                                                                                                                                                                                                                              |
-| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-D001` | error    | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors with auto-fix to remove. This code also covers malformed `labels` and `default-attributes` values. |
-| `MSL-D002` | warning  | Footnotes must not contain requirement IDs.                                                                                                                                                                                                                                                                                                       |
+| ID         | Severity | Rule                                                                                                                                                                                                                                                                                                                                                         |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MSL-D001` | error    | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors with auto-fix to remove. This code also covers malformed `labels`, `default-attributes`, and `render` values. |
+| `MSL-D002` | warning  | Footnotes must not contain requirement IDs.                                                                                                                                                                                                                                                                                                                  |
 
 ### 8.7 Glossary (MSL-G)
 
@@ -2413,6 +2429,11 @@ allowedKeys = ["layout", "permalink", "sidebar_position", "draft", "aliases"]
 In `.markspec.yaml`, `default-attributes:` maps entry attribute keys to strings
 or lists of strings. A malformed mapping produces `MARKSPEC-YAML-003`. See
 [Default attributes](#26-default-attributes).
+
+In `.markspec.yaml`, `render.hide-attributes` sets the project list of entry
+attribute keys to omit from PDFs. See
+[Document attributes and properties](#62-document-attributes-and-properties) for
+validation and front matter precedence.
 
 All formatting rules are fixed, with one exception: the effective profile
 convention `modal-keywords.casing` changes the casing of modal and EARS keywords

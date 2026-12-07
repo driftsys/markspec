@@ -8,7 +8,18 @@ import {
   assertExists,
   assertStringIncludes,
 } from "@std/assert";
-import { extractFrontMatter, frontMatterDefaults } from "./frontmatter.ts";
+import {
+  extractFrontMatter,
+  frontMatterDefaults,
+  stripFrontMatter,
+} from "./frontmatter.ts";
+
+Deno.test("stripFrontMatter: normalizes CRLF while preserving source line numbers", () => {
+  const md = "---\r\nrender: {}\r\n---\r\n\r\n# Title\r\n\r\nBody.\r\n";
+  const stripped = stripFrontMatter(md);
+  assertEquals(stripped, "\n\n\n\n# Title\n\nBody.\n");
+  assertEquals(stripped.split("\n").length, md.split("\r\n").length);
+});
 
 Deno.test("extractFrontMatter: no front matter returns input unchanged", () => {
   const md = "# Title\n\nBody.\n";
@@ -17,6 +28,65 @@ Deno.test("extractFrontMatter: no front matter returns input unchanged", () => {
   assertEquals(result.markdown, md);
   assertEquals(result.attributes, {});
   assertEquals(result.diagnostics.length, 0);
+});
+
+Deno.test("extractFrontMatter: retains the authored PDF attribute visibility list", async (t) => {
+  for (
+    const [render, expected] of [
+      ["{hide-attributes: [Id, Owner-team, Safety2]}", {
+        "hide-attributes": ["Id", "Owner-team", "Safety2"],
+      }],
+      ["{hide-attributes: []}", { "hide-attributes": [] }],
+      ["{}", {}],
+    ] as const
+  ) {
+    await t.step(render, () => {
+      const result = extractFrontMatter(
+        `---\nrender: ${render}\n---\n\n# Title\n`,
+      );
+      assertEquals(result.diagnostics, []);
+      assertEquals(result.attributes.render, expected);
+    });
+  }
+});
+
+Deno.test("extractFrontMatter: rejects invalid render settings", async (t) => {
+  for (
+    const render of [
+      "null",
+      "[]",
+      "Id",
+      "{show-attributes: []}",
+      "{hide-attributes: null}",
+      "{hide-attributes: Id}",
+      "{hide-attributes: [Id, 1]}",
+      "{hide-attributes: [owner-team]}",
+      "{hide-attributes: [Owner_team]}",
+    ]
+  ) {
+    await t.step(render, () => {
+      const result = extractFrontMatter(
+        `---\nrender: ${render}\n---\n\n# Title\n`,
+        {
+          file: "doc.md",
+          allowedKeys: ["render"],
+        },
+      );
+      assertEquals(result.attributes.render, undefined);
+      assertEquals(
+        result.diagnostics.map(({ code, severity, location }) => ({
+          code,
+          severity,
+          location,
+        })),
+        [{
+          code: "MSL-D001",
+          severity: "error",
+          location: { file: "doc.md", line: 1, column: 1 },
+        }],
+      );
+    });
+  }
 });
 
 Deno.test("extractFrontMatter: extracts core keys", () => {

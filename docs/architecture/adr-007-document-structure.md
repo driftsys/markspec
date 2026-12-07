@@ -112,6 +112,7 @@ repurposed).
 | `external-id`   | `external-id` | core (universal) | Cross-system identifier                           |
 | `supersedes`    | `id`          | core (universal) | Replacement link to another document              |
 | `references`    | `citation`    | core (universal) | External reference citations                      |
+| `render`        | `map`         | core (rendering) | Entry attributes to hide in PDF builds (#1134)    |
 | `metadata`      | `map`         | core (reserved)  | Org free-form metadata                            |
 
 Core keys mirror the universal attribute set from ADR-002 Part 1, plus two
@@ -282,3 +283,10 @@ Setting both forms in one block reports `MSL-A065` and omits the file's entry
 label default. The core front-matter key table gains `default-attributes:`, a
 mapping from entry attribute keys to strings or lists of strings. See
 [ADR-039](adr-039-default-attributes.md) for precedence and merge rules.
+
+## Amendment (#1134)
+
+The core front matter key table gains `render`, a mapping with an optional
+`hide-attributes` list for `markspec doc build`. See
+[ADR-039](adr-039-default-attributes.md#amendment-2026-12-07-1134) for
+precedence and validation.
