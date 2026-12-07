@@ -42,6 +42,7 @@ export interface DocumentMetadata {
  * @param imageBasePrefix - Workspace-absolute image path prefix
  * @param profile - Effective profile for resolving entry colors
  * @param effectiveEntry - Lookup for the compiled entry matching a parsed entry
+ * @param hideAttributes - Exact attribute keys to omit from entry blocks
  */
 export function generateTypstDocument(
   markdown: string,
@@ -51,6 +52,7 @@ export function generateTypstDocument(
   imageBasePrefix: string = "",
   profile: EffectiveProfile | undefined = undefined,
   effectiveEntry?: (parsed: Entry) => Entry | undefined,
+  hideAttributes?: readonly string[],
 ): string {
   const metaArgs = buildMetaArgs(metadata);
   const prefix = escapeTypstString(typstPackageImportPrefix);
@@ -83,6 +85,7 @@ export function generateTypstDocument(
   }
 
   const segments = spliceEntries(markdown, entries);
+  const hidden = new Set(hideAttributes);
   const body = segments.map((seg) => {
     if (seg.kind === "prose") {
       if (seg.content.trim() === "") return "";
@@ -93,6 +96,7 @@ export function generateTypstDocument(
       resolveEntryColor(seg.entry, profile),
       scopeArg,
       effectiveEntry?.(seg.entry),
+      hidden,
     );
   }).filter((s) => s !== "").join("\n\n");
 
@@ -199,12 +203,17 @@ function findEntryEnd(lines: readonly string[], start: number): number {
   return i;
 }
 
-/** Render a single entry as a Typst `req-block` call. */
+/**
+ * Render a single entry as a Typst `req-block` call.
+ *
+ * Skip hidden attribute rows, including any label pills they would create.
+ */
 export function renderEntryTypst(
   entry: Entry,
   color: string | null,
   scopeArg: string,
   effectiveEntry = entry,
+  hidden?: ReadonlySet<string>,
 ): string {
   const labels = new Set<string>();
   const pills: string[] = [];
@@ -212,6 +221,7 @@ export function renderEntryTypst(
   for (
     const { key, value, inherited } of effectiveAttributeRows(effectiveEntry)
   ) {
+    if (hidden?.has(key)) continue;
     let renderedValue = value;
     if (key === "Labels") {
       const newLabels: string[] = [];

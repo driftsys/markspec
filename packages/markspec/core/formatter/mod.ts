@@ -119,6 +119,7 @@ const FRONT_MATTER_CORE_ORDER: readonly string[] = [
   "external-id",
   "supersedes",
   "references",
+  "render",
 ];
 
 /**

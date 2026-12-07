@@ -588,7 +588,11 @@ Entry blocks in PDF output are rendered by `req-block()` in
 - **Border**: `stroke: (left: 2pt + color)` — left side only.
 - **Inset**: `left: 12pt, top: 0pt, bottom: 4pt, right: 0pt`.
 
-The metadata line writes an inherited attribute as
+The PDF omits authored and inherited metadata for keys listed in
+`render.hide-attributes`. If the list includes `Labels`, the PDF also omits
+label pills.
+
+The metadata line writes a visible inherited attribute as
 `Key: value (inherited from <source>)`. An inherited `Labels` row appears in the
 metadata line with its source, listing only the labels that first get a pill
 from that row; a row whose labels all have a pill already is left out. Authored

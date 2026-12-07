@@ -169,13 +169,15 @@ collides.
 ### .markspec.yaml
 
 `.markspec.yaml` carries profile binding, file discovery, caption conventions,
-and entry defaults. See the [Profile guide](profiles.md) for profile binding.
+entry defaults, and PDF rendering settings. See the [Profile guide](profiles.md)
+for profile binding.
 
 | Field                 | Type                      | Default | Description                                                                                                                                                      |
 | --------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `exclude`             | string[]                  | `[]`    | Gitignore-syntax patterns excluded from project-wide file discovery (bare `check`/`lint`/`fmt`), anchored at the project root. Applied after `.gitignore` rules. |
 | `caption-conventions` | map<string, above\|below> | `{}`    | Per-keyword caption-position convention (`Figure`, `Table`, `Listing`, `Feature`, `Equation`, `List`) enforced by `MSL-C072`.                                    |
 | `default-attributes`  | map                       | `{}`    | Maps entry attribute keys to strings or lists of strings for project-wide defaults. See [Configuration](configuration.md).                                       |
+| `render`              | map                       | `{}`    | Configures which attributes appear in PDF entry blocks. See [Hide entry attributes in PDFs](configuration.md#hide-entry-attributes-in-pdfs).                     |
 
 Each `exclude:` pattern must be a non-empty string. Editor validation and
 autocomplete use the
@@ -1311,10 +1313,14 @@ markspec sync show STK_BRK_0001
 
 Generate a single-document PDF via Typst.
 
-Entry blocks show authored and inherited attribute values, and label pills from
-every `Labels` trailer. Inherited values show their source next to the value; an
-inherited label is an outlined pill, and its source is listed in the attribute
-line.
+By default, entry blocks show authored and inherited attribute values and label
+pills. Inherited values show their source next to the value. Inherited label
+pills have an outline, with their source listed in the attribute line.
+
+Set `render.hide-attributes` in `.markspec.yaml` to omit specific attribute keys
+from entry blocks. A list in Markdown front matter replaces the project list for
+that PDF. See
+[Hide entry attributes in PDFs](configuration.md#hide-entry-attributes-in-pdfs).
 
 ```sh
 markspec doc build <file>

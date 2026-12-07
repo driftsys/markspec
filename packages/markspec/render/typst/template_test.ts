@@ -264,3 +264,63 @@ Deno.test("generateTypstDocument: inherited label metadata includes only new pil
     'labels: (("authored", false), ("project", true), ("document", true),),',
   );
 });
+
+Deno.test("generateTypstDocument: hides only the chosen authored attribute keys", () => {
+  const markdown = `- [STK_0001] Requirement
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+      Owner-team: Flight
+      Owner-Team: Ground
+`;
+  const result = generateTypstDocument(
+    markdown,
+    {},
+    parse(markdown),
+    "",
+    "",
+    undefined,
+    undefined,
+    ["Id", "Owner-team"],
+  );
+
+  assertStringIncludes(result, 'display-id: "STK_0001"');
+  assertStringIncludes(result, 'attrs: (("Owner-Team", "Ground", none),)');
+  assertNotMatch(result, /"Id"|"Owner-team"|01HGW2Q8MNP3RSTVWXYZABCDEF|Flight/);
+});
+
+Deno.test("generateTypstDocument: hides inherited rows and both kinds of label pills", () => {
+  const markdown = `- [STK_0001] Requirement
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+      Labels: authored
+`;
+  const [entry] = parse(markdown);
+  const result = generateTypstDocument(
+    markdown,
+    {},
+    [entry],
+    "",
+    "",
+    undefined,
+    () => ({
+      ...entry,
+      rawAttributes: [
+        ...entry.rawAttributes,
+        { key: "Status", value: "ready" },
+        { key: "Labels", value: "inherited" },
+      ],
+      inheritedAttributes: [
+        { key: "Status", values: ["ready"], source: { kind: "config" } },
+        { key: "Labels", values: ["inherited"], source: { kind: "config" } },
+      ],
+    }),
+    ["Status", "Labels"],
+  );
+
+  assertStringIncludes(
+    result,
+    'attrs: (("Id", "01HGW2Q8MNP3RSTVWXYZABCDEF", none),)',
+  );
+  assertStringIncludes(result, "labels: (),");
+  assertNotMatch(result, /"Status"|"Labels"|"ready"|"authored"|"inherited"/);
+});

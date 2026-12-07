@@ -29,6 +29,7 @@ import type {
   ProjectConfig,
   ProjectRootResolver,
   ReadFile,
+  ToolConfig,
 } from "../core/mod.ts";
 import { dirname, join, relative, resolve, SEPARATOR } from "@std/path";
 
@@ -405,6 +406,8 @@ export async function compileProject(
   config: ProjectConfig;
   /** Project defaults available to callers, even when compilation skips them. */
   defaults: Omit<DefaultAttributeSources, "documents"> | undefined;
+  /** Tool settings for the project used in this compile. */
+  toolConfig: ToolConfig | undefined;
   /** The files that were compiled, after directory arguments expanded. */
   files: string[];
 }> {
@@ -555,6 +558,7 @@ export async function compileProject(
     corpusEntries,
     config: configResult.config,
     defaults,
+    toolConfig,
     files,
   };
 }

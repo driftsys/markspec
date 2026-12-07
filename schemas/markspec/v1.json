@@ -38,6 +38,18 @@
       },
       "additionalProperties": { "enum": ["above", "below"] }
     },
+    "render": {
+      "type": "object",
+      "description": "Settings for PDF document builds.",
+      "additionalProperties": false,
+      "properties": {
+        "hide-attributes": {
+          "type": "array",
+          "description": "Exact entry attribute keys to omit from PDF entry blocks.",
+          "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9-]*$" }
+        }
+      }
+    },
     "default-attributes": {
       "type": "object",
       "description": "Mapping of entry attribute keys to default values for the project.",

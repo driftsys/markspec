@@ -489,8 +489,58 @@ Deno.test("loadToolConfig: defaults when .markspec.yaml is absent", async () => 
     () => Promise.resolve(undefined),
   );
   assertEquals(result.config, DEFAULT_TOOL_CONFIG);
+  assertEquals(result.config.renderOptions.hideAttributes, []);
   assertEquals(result.config.defaultAttributes, new Map());
   assertEquals(result.diagnostics, []);
+});
+
+Deno.test("loadToolConfig: reads PDF attribute visibility settings", async () => {
+  const project = resolve("/project");
+  const { config, diagnostics } = await loadToolConfig(
+    project,
+    mockReadFile({
+      [join(project, MARKSPEC_YAML_FILENAME)]:
+        "render:\n  hide-attributes: [Id, Owner-team, Safety2]\n",
+    }),
+  );
+  assertEquals(diagnostics, []);
+  assertEquals(config.renderOptions.hideAttributes, [
+    "Id",
+    "Owner-team",
+    "Safety2",
+  ]);
+});
+
+Deno.test("parseMarkspecYaml: absent render list defaults to empty", () => {
+  for (const yaml of ["", "profiles: []", "render: {}"]) {
+    const { config, diagnostics } = parseMarkspecYaml(yaml, ".markspec.yaml");
+    assertEquals(diagnostics, []);
+    assertEquals(config?.renderOptions.hideAttributes, []);
+  }
+});
+
+Deno.test("parseMarkspecYaml: rejects invalid render settings", async (t) => {
+  for (
+    const yaml of [
+      "render: null",
+      "render: []",
+      "render: Id",
+      "render: {show-attributes: []}",
+      "render: {hide-attributes: null}",
+      "render: {hide-attributes: Id}",
+      "render: {hide-attributes: [Id, 1]}",
+      "render: {hide-attributes: [owner-team]}",
+      "render: {hide-attributes: [Owner_team]}",
+    ]
+  ) {
+    await t.step(yaml, () => {
+      const { config, diagnostics } = parseMarkspecYaml(yaml, ".markspec.yaml");
+      assertEquals(config, null);
+      assertEquals(diagnostics.map(({ code, severity }) => [code, severity]), [
+        ["MARKSPEC-YAML-003", "error"],
+      ]);
+    });
+  }
 });
 
 Deno.test("loadToolConfig: exposes default attributes from .markspec.yaml", async () => {
