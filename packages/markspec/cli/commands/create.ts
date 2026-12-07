@@ -7,16 +7,15 @@
 
 import { Command } from "@cliffy/command";
 import {
-  collectProjectEntries,
   type EffectiveProfile,
   extendsTransitively,
   parse,
 } from "../../core/mod.ts";
 import {
+  collectProjectEntriesOrExit,
   compileProject,
   denoDiscoveryIO,
   projectCollectOptions,
-  readFile,
   resolvePathProject,
 } from "../helpers.ts";
 import { nextDisplayId, resolveTypePattern } from "./id_helpers.ts";
@@ -74,14 +73,10 @@ export const createCmd = new Command()
     const id = ulid();
 
     const block = buildScaffold(displayId, typeName, id, chain.effective);
-    // The extra project files provide default targets. Only unreadable
-    // input paths fail create, as enforced by compileProject above.
-    const projectEntries = await collectProjectEntries(
+    // The other project files provide default targets.
+    const projectEntries = await collectProjectEntriesOrExit(
       projectRoot,
-      {
-        ...denoDiscoveryIO(),
-        readFile: async (file) => await readFile(file) ?? "",
-      },
+      denoDiscoveryIO(),
       await projectCollectOptions(projectRoot, resolver),
     );
     const missingAttributes = missingScaffoldAttributes(
