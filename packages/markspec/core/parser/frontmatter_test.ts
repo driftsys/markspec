@@ -250,6 +250,15 @@ Deno.test("extractFrontMatter: retains invalid metadata for correction", () => {
   assertEquals(result.preserveFrontMatter, true);
 });
 
+Deno.test("extractFrontMatter: allowlisting metadata still requires a mapping", () => {
+  const result = extractFrontMatter("---\nmetadata: [one]\n---\n", {
+    allowedKeys: ["metadata"],
+  });
+  assertEquals(result.attributes, {});
+  assertEquals(result.diagnostics.map(({ code }) => code), ["MSL-D001"]);
+  assertEquals(result.preserveFrontMatter, true);
+});
+
 Deno.test("extractFrontMatter: rejects forbidden keys", () => {
   const md = `---
 title: My Document
@@ -297,17 +306,6 @@ sidebar_position: 3
     layout: "page",
     sidebar_position: 3,
   });
-});
-
-Deno.test("extractFrontMatter: accepts profile keys into extra", () => {
-  const md = `---
-document-id: 01HGW...
-asil: B
----
-`;
-  const result = extractFrontMatter(md, { profileKeys: ["asil"] });
-  assertEquals(result.diagnostics.length, 0);
-  assertEquals(result.attributes.extra, { asil: "B" });
 });
 
 Deno.test("extractFrontMatter: CRLF line endings work", () => {
@@ -508,4 +506,38 @@ Deno.test("extractFrontMatter: rejects labels that are not strings", () => {
     );
     assertEquals(frontMatterDefaults(result.attributes), new Map());
   }
+});
+
+Deno.test("extractFrontMatter: preserves a block with accepted extra keys", () => {
+  const result = extractFrontMatter(
+    "---\nlayout: 1.10\npermalink: {nested: true}\n---\n\n# Document\n",
+    { allowedKeys: ["layout", "permalink"] },
+  );
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.attributes.extra, {
+    layout: 1.1,
+    permalink: { nested: true },
+  });
+  assertEquals(result.preserveFrontMatter, true);
+});
+
+Deno.test("extractFrontMatter: an allowlist alone does not preserve a block", () => {
+  const result = extractFrontMatter("---\ndocument-id: DOC\n---\n", {
+    allowedKeys: ["layout"],
+  });
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.preserveFrontMatter, false);
+});
+
+Deno.test("extractFrontMatter: extra key declarations cannot permit title, author or status", () => {
+  const result = extractFrontMatter(
+    "---\ntitle: Example\nauthor: Author\nstatus: draft\n---\n",
+    { allowedKeys: ["title", "author", "status"] },
+  );
+  assertEquals(result.attributes.extra, undefined);
+  assertEquals(result.diagnostics.map(({ code }) => code), [
+    "MSL-D001",
+    "MSL-D001",
+    "MSL-D002",
+  ]);
 });

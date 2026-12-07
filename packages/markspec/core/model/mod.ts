@@ -1083,11 +1083,10 @@ export interface Link {
 /**
  * Document-level attributes authored in YAML front matter.
  *
- * Keys use kebab-case (YAML-ecosystem convention). Core keys below; profiles
- * declare additional keys; `.markspec.yaml` → `frontMatter.allowedKeys`
- * allowlists ecosystem keys (Hugo, Jekyll, Docusaurus). Keys forbidden by
- * the language spec (`title`, `description`, `date`, `authors`, …) are
- * rejected by MSL-D001 and never reach this map.
+ * Keys use kebab-case. The list of accepted extra keys merges the project's
+ * `frontMatter.allowedKeys` in `.markspec.yaml` with keys declared by the
+ * effective profile. MSL-D001 rejects keys forbidden by the language spec
+ * (`title`, `description`, `date`, `authors`, …).
  */
 export interface DocumentAttributes {
   /**
@@ -1119,7 +1118,7 @@ export interface DocumentAttributes {
   readonly references?: readonly string[];
   /** Org free-form metadata, never validated. */
   readonly metadata?: Readonly<Record<string, unknown>>;
-  /** Allowlisted ecosystem keys (preserved verbatim, not validated). */
+  /** Values of accepted extra keys. The formatter preserves their source text verbatim. */
   readonly extra?: Readonly<Record<string, unknown>>;
 }
 

@@ -27,6 +27,7 @@ import { disciplineDefaultForEntry } from "../model/default_attributes.ts";
 import { buildCriteria, isCriteriaBearing } from "../criteria/scenarios.ts";
 import { parseTraceValue, splitTraceValues } from "../refs/split.ts";
 import { parseFile } from "../parser/mod.ts";
+import { effectiveFrontMatterKeys } from "../config/markspec.ts";
 import { frontMatterDefaults } from "../parser/frontmatter.ts";
 import {
   applyDefaultAttributes,
@@ -104,6 +105,10 @@ export interface CompileOptions {
    * for MSL-C072. Optional — absent means the rule is inactive.
    */
   readonly captionConventions?: CaptionConventions;
+  /** Effective extra front matter keys, optionally resolved per file. */
+  readonly frontMatterKeys?:
+    | readonly string[]
+    | ((file: string) => readonly string[]);
   /**
    * Upstream ids declared in `project.yaml` `dependencies:` and
    * `references:` (derived with `deriveUpstreamId`). Passed to the
@@ -271,6 +276,8 @@ export async function compile(
   options: CompileOptions,
 ): Promise<CompileResult> {
   const read = options.readFile;
+  const frontMatterKeys = options.frontMatterKeys ??
+    effectiveFrontMatterKeys(undefined, options.profile);
   const allEntries: Entry[] = [...(options.corpusEntries ?? [])];
   const parseDiagnostics: Diagnostic[] = [];
   const documents = new Map<string, Document>();
@@ -310,6 +317,9 @@ export async function compile(
         const result = await parseFile(content, {
           file: filePath,
           readDefaultAttributes: options.defaults !== false,
+          frontMatterKeys: typeof frontMatterKeys === "function"
+            ? frontMatterKeys(filePath)
+            : frontMatterKeys,
         });
         const stat = options.statFile
           ? await options.statFile(filePath)

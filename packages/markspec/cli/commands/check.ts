@@ -8,6 +8,7 @@ import { extname, join, resolve as resolvePath } from "@std/path";
 import { Command } from "@cliffy/command";
 import {
   deriveUpstreamId,
+  effectiveFrontMatterKeys,
   FEATURE_EXTENSIONS,
   loadConfig,
   loadToolConfig,
@@ -22,6 +23,7 @@ import type {
   DeliveredDocument,
   Diagnostic,
   ListingFileContext,
+  ToolConfig,
 } from "../../core/mod.ts";
 import {
   loadActiveProfile,
@@ -113,6 +115,7 @@ async function checkGroup(
   // a bad caption-conventions block silently disabling MSL-C072 would be
   // invisible debt (M-1 fix).
   let captionConventions: CaptionConventions = {};
+  let toolConfig: ToolConfig | undefined;
   let projectDefaults: DefaultAttributeSources["project"];
   if (projectRoot !== undefined) {
     const toolConfigResult = await loadToolConfig(projectRoot, readFile);
@@ -125,7 +128,8 @@ async function checkGroup(
       }
       Deno.exit(1);
     }
-    captionConventions = toolConfigResult.config.captionConventions;
+    toolConfig = toolConfigResult.config;
+    captionConventions = toolConfig.captionConventions;
     projectDefaults = {
       file: join(projectRoot, MARKSPEC_YAML_FILENAME),
       values: toolConfigResult.config.defaultAttributes,
@@ -159,8 +163,13 @@ async function checkGroup(
   // could, so the corpus stays out of scope there. `loadProjectCorpus`
   // is the same load + index `compileProject` uses (a `null` chain yields
   // an empty corpus + index), so the two surfaces stay in lockstep.
+  const frontMatterKeys = effectiveFrontMatterKeys(
+    toolConfig,
+    chain?.effective,
+  );
   const corpus = await loadProjectCorpus(
     projectWide ? chain : null,
+    frontMatterKeys,
   );
   const corpusIndex = corpus.corpusIndex;
 
@@ -236,7 +245,10 @@ async function checkGroup(
     ) {
       mdContents.set(filePath, content);
     }
-    const result = await parseFile(content, { file: filePath });
+    const result = await parseFile(content, {
+      file: filePath,
+      frontMatterKeys,
+    });
     const start = allEntries.length;
     allEntries.push(...result.entries);
     if (result.document) {
@@ -383,6 +395,7 @@ async function checkGroup(
       chain?.effective.conventions,
       // Profile typed values are trimmed, as `markspec fmt` trims them.
       chain ? profileTypedKeys(chain.effective) : undefined,
+      frontMatterKeys,
     );
 
     if (

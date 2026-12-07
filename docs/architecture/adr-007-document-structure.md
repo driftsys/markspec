@@ -92,8 +92,8 @@ front matter.
 
 Front matter keys fall into three categories:
 
-1. **Core / profile keys** — defined by this ADR (core) or by the loaded
-   profile. Normative, type-validated.
+1. **Core and profile keys** — defined by this ADR or declared in the effective
+   profile. MarkSpec uses profile declarations to accept extra key names.
 2. **Reserved `metadata:` map** — free-form map for org-specific metadata. Never
    validated, always preserved.
 3. **Allowlisted ecosystem keys** — declared in `.markspec.yaml`, typically for
@@ -140,8 +140,10 @@ There is no separate `status:` front-matter key. There is no `DEPRECATED` /
 
 ### Profile extensibility
 
-Profiles declare additional front matter keys, their types, and whether they are
-required or optional. Profile keys are type-validated like core keys.
+Profiles declare additional front matter keys in
+`profile.documents.frontMatter`. MarkSpec accepts the names from every tier of
+the effective profile chain. It ignores the declared type and `required` flag
+when reading document front matter.
 
 Example — an automotive profile adding ASIL:
 
@@ -154,8 +156,8 @@ safety-goal: SG-BRK-001  # profile key
 ---
 ```
 
-The profile declares `asil: enum [A, B, C, D, QM]` and `safety-goal: id`;
-MarkSpec validates these during `markspec fmt` and `markspec check`.
+The profile declares the names `asil` and `safety-goal`. `markspec check` and
+`markspec fmt` accept both names. Formatting preserves the full block.
 
 ### The `metadata:` map
 
@@ -230,12 +232,11 @@ nothing, and no conflict is reported. This replaces the paragraph above and the
 
 ## Consequences
 
-### Integration with SSGs becomes frictionless
+### Integration with static site generators
 
-A MarkSpec document drops into Hugo, Jekyll, Docusaurus, or MkDocs without
-conversion. The SSG reads the front matter fields it knows (allowlisted in
-`.markspec.yaml`); MarkSpec reads the fields it knows (core + profile +
-`metadata`). No adapter layer needed.
+A static site generator reads the fields it supports. MarkSpec accepts the
+generator's extra keys when the project lists them in `.markspec.yaml` and keeps
+their front matter blocks unchanged during formatting.
 
 ### Document-level compliance tracking becomes first-class
 
@@ -267,10 +268,6 @@ the auto-fix to a block that `markspec fmt` rewrites.
 
 ## Open questions (deferred)
 
-- **Profile document format** — how profiles declare their front-matter keys,
-  types, and validation rules — specified in
-  [ADR-008 — Profile System](./adr-008-profile-system.md), specifically the
-  `profile.documents.frontMatter` schema.
 - **TOML support details** — exact normalization behavior, whether TOML is
   first-class input or conversion-only. Leaning YAML-canonical. _Closed by the
   [Amendment (2026-12-07, #1152)](#amendment-2026-12-07-1152): TOML is not
@@ -326,3 +323,20 @@ formatter removes forbidden keys only when it rewrites the block. It still
 formats the Markdown body and emits the existing diagnostics. A preserved block
 keeps its own line endings, whatever `end_of_line` says, and does not cause
 format drift on its own.
+
+## Amendment (2026-12-08, #1161, extra front matter keys)
+
+A file accepts the extra key names from its owning project's
+`frontMatter.allowedKeys` list in `.markspec.yaml` and from
+`profile.documents.frontMatter` across the effective profile chain. The project
+list defaults to empty. An invalid mapping or list, a null value, or an unknown
+nested setting produces `MARKSPEC-YAML-003`.
+
+MarkSpec parses extra values as YAML and performs no type or required-key checks
+on them. Forbidden keys still produce `MSL-D001`, and the retired `status:` key
+still produces `MSL-D002`, even if either source declares them.
+
+When a block contains an accepted extra key, `markspec fmt` keeps the whole
+block byte for byte. This preserves values such as `1.10`, which could change to
+`1.1` in a YAML round trip. Canonical ordering applies only when the formatter
+rewrites the block.

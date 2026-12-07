@@ -144,6 +144,7 @@ async function locate(
   text: string,
   file: string,
   displayId: string,
+  frontMatterKeys?: readonly string[],
 ): Promise<
   {
     entries: readonly Entry[];
@@ -152,7 +153,10 @@ async function locate(
     trailerInvalid: boolean;
   }
 > {
-  const { entries, diagnostics } = await parseFile(text, { file });
+  const { entries, diagnostics } = await parseFile(text, {
+    file,
+    frontMatterKeys,
+  });
   const entry = entries.find((e) => e.displayId === displayId);
   const trailerInvalid = diagnostics.some((d) =>
     TRAILER_PARSE_CODES.has(d.code) && d.message.startsWith(`${displayId}:`)
@@ -187,8 +191,9 @@ export async function readEntryBody(
   text: string,
   file: string,
   displayId: string,
+  frontMatterKeys?: readonly string[],
 ): Promise<string | undefined> {
-  const { entry } = await locate(text, file, displayId);
+  const { entry } = await locate(text, file, displayId, frontMatterKeys);
   if (!entry) return undefined;
   const { lines } = splitText(text);
   const span = bodySpan(lines, entry);
@@ -248,8 +253,9 @@ export async function replaceEntryBody(
   file: string,
   displayId: string,
   body: string,
+  frontMatterKeys?: readonly string[],
 ): Promise<EntryBodyEdit> {
-  const before = await locate(text, file, displayId);
+  const before = await locate(text, file, displayId, frontMatterKeys);
   const entry = before.entry;
   if (!entry) return { ok: false, refusal: "entry-not-found" };
   if (before.trailerInvalid) return { ok: false, refusal: "trailer-invalid" };
@@ -290,7 +296,7 @@ export async function replaceEntryBody(
   const edited = keep(0, span.start) + inserted.join("") +
     keep(span.end, lines.length);
 
-  const after = await locate(edited, file, displayId);
+  const after = await locate(edited, file, displayId, frontMatterKeys);
   if (
     !sameEntries(before.entries, after.entries, entry, after.entry) ||
     addsParseDiagnostic(before.diagnosticCodes, after.diagnosticCodes) ||

@@ -976,6 +976,24 @@ Deno.test("WorkspaceIndex: parseAndUpdateFile stores parse diagnostics per file 
   assertEquals(index.getAllParseDiagnostics(), []);
 });
 
+Deno.test("WorkspaceIndex: a parse started with old front matter keys retries with the new keys", async () => {
+  const index = new WorkspaceIndex();
+  const path = "doc.md";
+  const text = "---\nlayout: page\n---\n\n# Document\n";
+  assertEquals(
+    (await index.parseAndUpdateFile(path, text)).map((d) => d.code),
+    [
+      "MSL-D001",
+    ],
+  );
+
+  // parseOnly has captured the old keys and is awaiting parseFile.
+  const pending = index.parseAndUpdateFile(path, text);
+  index.frontMatterKeys = ["layout"];
+  assertEquals(await pending, []);
+  assertEquals(index.getParseDiagnostics(path), []);
+});
+
 // --- Traceability diagnostics from the pipeline (#938) ---
 
 /** A profile whose `requirement` type may cite other requirements with `Satisfies:`. */

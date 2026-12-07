@@ -38,6 +38,18 @@
       },
       "additionalProperties": { "enum": ["above", "below"] }
     },
+    "frontMatter": {
+      "type": "object",
+      "description": "Settings for Markdown front matter.",
+      "additionalProperties": false,
+      "properties": {
+        "allowedKeys": {
+          "type": "array",
+          "description": "Additional top-level front matter keys accepted by the project.",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "render": {
       "type": "object",
       "description": "Settings for PDF document builds.",

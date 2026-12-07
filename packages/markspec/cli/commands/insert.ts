@@ -6,9 +6,10 @@
  */
 
 import { Command } from "@cliffy/command";
-import { resolve } from "@std/path";
+import { dirname, resolve } from "@std/path";
 import {
   discoverProjectRoot,
+  effectiveFrontMatterKeys,
   frontMatterDefaults,
   loadProfileForCommand,
   parseFile,
@@ -71,13 +72,14 @@ export const insertCmd = new Command()
         assertNotDeliveredTarget([filePath], [chain]);
       }
 
-      const { result, chain, defaults, corpusEntries } = await compileProject([
-        filePath,
-      ], {
-        ...project,
-        projectWide: false,
-        applyDefaults: false,
-      });
+      const { result, chain, defaults, corpusEntries, toolConfig } =
+        await compileProject([
+          filePath,
+        ], {
+          ...project,
+          projectWide: false,
+          applyDefaults: false,
+        });
       if (!chain) {
         console.error(`error: insert requires a profile; none configured`);
         Deno.exit(1);
@@ -92,6 +94,7 @@ export const insertCmd = new Command()
       const projectEntries = await owningProjectEntries(
         filePath,
         project.resolver,
+        chain.effective,
       );
       const displayId = nextDisplayId(
         pattern,
@@ -119,7 +122,12 @@ export const insertCmd = new Command()
         file,
       );
       const updated = original + separator + block;
-      const { entries, document } = await parseFile(updated, { file });
+      const { entries, document } = await parseFile(updated, {
+        file,
+        frontMatterKeys: await project.resolver.ownerOf(dirname(resolve(file)))
+          ? effectiveFrontMatterKeys(toolConfig, chain.effective)
+          : [],
+      });
       const documents = document
         ? new Map([[file, frontMatterDefaults(document.attributes)]])
         : undefined;

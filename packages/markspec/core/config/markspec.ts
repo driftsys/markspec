@@ -14,6 +14,7 @@ import type {
   CaptionConventions,
   CaptionPosition,
   Diagnostic,
+  EffectiveProfile,
   ProfileSpecifier,
 } from "../model/mod.ts";
 import type { ReadFile } from "./mod.ts";
@@ -101,6 +102,7 @@ export const ALLOWED_MARKSPEC_YAML_KEYS = new Set([
   "caption-conventions",
   "default-attributes",
   "render",
+  "frontMatter",
 ]);
 
 /** Valid `caption-conventions` keywords (spec §4.7 MSL-C072). */
@@ -338,6 +340,45 @@ export function parseMarkspecYaml(
     }
   }
 
+  let frontMatterAllowedKeys = DEFAULT_TOOL_CONFIG.frontMatterAllowedKeys;
+  if (Object.hasOwn(root, "frontMatter")) {
+    const raw = root.frontMatter;
+    let error: string | undefined;
+    if (
+      raw === null || typeof raw !== "object" ||
+      Object.getPrototypeOf(raw) !== Object.prototype
+    ) {
+      error = "'frontMatter' must be a mapping";
+    } else {
+      const mapping = raw as Record<string, unknown>;
+      const unknownKey = Object.keys(mapping).find((key) =>
+        key !== "allowedKeys"
+      );
+      if (unknownKey !== undefined) {
+        error = `unknown key 'frontMatter.${unknownKey}'`;
+      } else if (Object.hasOwn(mapping, "allowedKeys")) {
+        const keys = mapping.allowedKeys;
+        if (
+          !Array.isArray(keys) ||
+          keys.some((key) => typeof key !== "string" || key.length === 0)
+        ) {
+          error =
+            "'frontMatter.allowedKeys' must be a list of non-empty strings";
+        } else {
+          frontMatterAllowedKeys = keys;
+        }
+      }
+    }
+    if (error !== undefined) {
+      diagnostics.push({
+        code: "MARKSPEC-YAML-003",
+        severity: "error",
+        message: `.markspec.yaml: ${error}`,
+        location: { file: sourcePath, line: 1, column: 1 },
+      });
+    }
+  }
+
   // Treat the whole file as invalid if any field failed to parse.
   const hasErrors = diagnostics.some((d) => d.severity === "error");
   if (hasErrors) {
@@ -352,6 +393,7 @@ export function parseMarkspecYaml(
       captionConventions,
       defaultAttributes,
       renderOptions,
+      frontMatterAllowedKeys,
     },
     diagnostics,
   };
@@ -528,6 +570,8 @@ export interface ToolConfig {
   readonly captionConventions: CaptionConventions;
   /** Entry attribute defaults in their authored YAML shape. */
   readonly defaultAttributes: DefaultAttributeValues;
+  /** Additional top-level keys accepted in document front matter. */
+  readonly frontMatterAllowedKeys: readonly string[];
   /** Project-wide settings for PDF document builds. */
   readonly renderOptions: {
     /** Exact attribute keys to omit from PDF entry blocks. Defaults to `[]`. */
@@ -541,7 +585,21 @@ export const DEFAULT_TOOL_CONFIG: ToolConfig = {
   captionConventions: {},
   defaultAttributes: new Map(),
   renderOptions: { hideAttributes: [] },
+  frontMatterAllowedKeys: [],
 };
+
+/** Combine the project allowlist with the declarations in the merged profile. */
+export function effectiveFrontMatterKeys(
+  config?: Pick<ToolConfig, "frontMatterAllowedKeys">,
+  profile?: EffectiveProfile | null,
+): readonly string[] {
+  return [
+    ...new Set([
+      ...config?.frontMatterAllowedKeys ?? [],
+      ...profile?.documents.frontMatter.keys() ?? [],
+    ]),
+  ].sort();
+}
 
 /**
  * Load the MarkSpec tool config from `.markspec.yaml` at `projectRoot`.
@@ -571,6 +629,7 @@ export async function loadToolConfig(
       captionConventions: config.captionConventions,
       defaultAttributes: config.defaultAttributes,
       renderOptions: config.renderOptions,
+      frontMatterAllowedKeys: config.frontMatterAllowedKeys,
     },
     diagnostics,
   };

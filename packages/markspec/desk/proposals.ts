@@ -122,6 +122,7 @@ export type DocumentFormatter = (
     readonly formatMarkdownProse: ProseFormatter;
     readonly lineWidth?: number;
     readonly conventions?: EffectiveProfile["conventions"];
+    readonly frontMatterKeys?: readonly string[];
   },
 ) => { readonly output: string; readonly diagnostics: readonly Diagnostic[] };
 
@@ -137,12 +138,14 @@ function formatText(
   formatDocument: DocumentFormatter,
   lineWidth: number | undefined,
   conventions: EffectiveProfile["conventions"] | undefined,
+  frontMatterKeys: readonly string[] | undefined,
 ): { output: string; diagnostics: readonly Diagnostic[] } | undefined {
   try {
     const result = formatDocument(text, {
       file,
       formatMarkdownProse: formatProse,
       lineWidth,
+      frontMatterKeys,
       ...(conventions === undefined ? {} : { conventions }),
     });
     return { output: result.output, diagnostics: result.diagnostics };
@@ -212,15 +215,22 @@ async function checkProposal(
   formatDocument: DocumentFormatter,
   lineWidth: number | undefined,
   conventions: EffectiveProfile["conventions"] | undefined,
+  frontMatterKeys: readonly string[] | undefined,
 ): Promise<ProposalOutcome<CheckedProposal>> {
   if (proposed.length > MAX_PROPOSAL_CHARS) {
     return refuse("proposal-too-large");
   }
-  const current = await readEntryBody(text, file, displayId);
+  const current = await readEntryBody(text, file, displayId, frontMatterKeys);
   if (current === undefined) return refuse("entry-not-found");
   if (current === "") return refuse("entry-body-empty");
 
-  const edit = await replaceEntryBody(text, file, displayId, proposed);
+  const edit = await replaceEntryBody(
+    text,
+    file,
+    displayId,
+    proposed,
+    frontMatterKeys,
+  );
   if (!edit.ok) return refuse(fromEditRefusal(edit.refusal));
 
   const formattedCandidate = formatText(
@@ -230,6 +240,7 @@ async function checkProposal(
     formatDocument,
     lineWidth,
     conventions,
+    frontMatterKeys,
   );
   if (
     formattedCandidate === undefined ||
@@ -237,7 +248,12 @@ async function checkProposal(
   ) {
     return refuse("format-failed");
   }
-  const body = await readEntryBody(formattedCandidate.output, file, displayId);
+  const body = await readEntryBody(
+    formattedCandidate.output,
+    file,
+    displayId,
+    frontMatterKeys,
+  );
   if (body === undefined) return refuse("format-failed");
   // Formatting can make a body longer (an indented code block becomes a
   // fenced one). Refuse here, so a body from a preview passes the length
@@ -253,12 +269,14 @@ async function checkProposal(
       formatDocument,
       lineWidth,
       conventions,
+      frontMatterKeys,
     );
     if (formattedCurrent === undefined) return refuse("format-failed");
     const formattedBody = await readEntryBody(
       formattedCurrent.output,
       file,
       displayId,
+      frontMatterKeys,
     );
     if (formattedBody === undefined) return refuse("format-failed");
     currentBody = words(formattedBody) === words(current)
@@ -266,7 +284,13 @@ async function checkProposal(
       : current;
   }
 
-  const spliced = await replaceEntryBody(text, file, displayId, body);
+  const spliced = await replaceEntryBody(
+    text,
+    file,
+    displayId,
+    body,
+    frontMatterKeys,
+  );
   if (!spliced.ok) return refuse(fromEditRefusal(spliced.refusal));
   return { ok: true, value: { body, currentBody, text: spliced.text } };
 }
@@ -296,6 +320,7 @@ export async function previewBody(
   formatDocument: DocumentFormatter = format,
   lineWidth?: number,
   conventions?: EffectiveProfile["conventions"],
+  frontMatterKeys?: readonly string[],
 ): Promise<ProposalOutcome<BodyPreview>> {
   const checked = await checkProposal(
     text,
@@ -307,6 +332,7 @@ export async function previewBody(
     formatDocument,
     lineWidth,
     conventions,
+    frontMatterKeys,
   );
   if (!checked.ok) return checked;
   const { body, currentBody } = checked.value;
@@ -339,6 +365,7 @@ export async function applyBody(
   formatDocument: DocumentFormatter = format,
   lineWidth?: number,
   conventions?: EffectiveProfile["conventions"],
+  frontMatterKeys?: readonly string[],
 ): Promise<ProposalOutcome<string>> {
   const checked = await checkProposal(
     text,
@@ -350,6 +377,7 @@ export async function applyBody(
     formatDocument,
     lineWidth,
     conventions,
+    frontMatterKeys,
   );
   if (!checked.ok) return checked;
   return { ok: true, value: checked.value.text };

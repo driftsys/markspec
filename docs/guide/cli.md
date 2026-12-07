@@ -169,8 +169,8 @@ collides.
 ### .markspec.yaml
 
 `.markspec.yaml` carries profile binding, file discovery, caption conventions,
-entry defaults, and PDF rendering settings. See the [Profile guide](profiles.md)
-for profile binding.
+entry defaults, allowed front matter keys, and PDF rendering settings. See the
+[Profile guide](profiles.md) for profile binding.
 
 | Field                 | Type                      | Default | Description                                                                                                                                                      |
 | --------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -178,6 +178,7 @@ for profile binding.
 | `caption-conventions` | map<string, above\|below> | `{}`    | Per-keyword caption-position convention (`Figure`, `Table`, `Listing`, `Feature`, `Equation`, `List`) enforced by `MSL-C072`.                                    |
 | `default-attributes`  | map                       | `{}`    | Maps entry attribute keys to strings or lists of strings for project-wide defaults. See [Configuration](configuration.md).                                       |
 | `render`              | map                       | `{}`    | Configures which attributes appear in PDF entry blocks. See [Hide entry attributes in PDFs](configuration.md#hide-entry-attributes-in-pdfs).                     |
+| `frontMatter`         | map                       | `{}`    | Allows extra keys in Markdown front matter through `allowedKeys`. See [Accept extra front matter keys](configuration.md#accept-extra-front-matter-keys).         |
 
 Each `exclude:` pattern must be a non-empty string. Editor validation and
 autocomplete use the
@@ -1918,7 +1919,9 @@ The server validates each document against the project that owns it:
   project's configuration, profile, lockfile, and corpora. A change to
   `markspec.lock` alone reloads the lockfile and upstream corpus. Creating or
   deleting `project.yaml` or `.markspec.yaml`, or changing an `exclude:` list,
-  re-discovers and indexes all projects.
+  re-discovers and indexes all projects. When the accepted front matter keys
+  change, the server reparses the affected project's Markdown files and
+  publishes their diagnostics again. Open files use the editor buffer.
 - **Profile manifests.** Creating, editing, or deleting a watched
   `markspec.yaml` reloads each project that read the manifest during its last
   profile load or has a configuration diagnostic on it. Manifest changes keep

@@ -24,6 +24,7 @@ import {
   type Diagnostic,
   discoverFiles,
   type DiscoveryDirEntry,
+  effectiveFrontMatterKeys,
   type EffectiveProfile,
   type Entry,
   loadConfig,
@@ -720,17 +721,21 @@ function buildProject(
     return parts.join("|") !== current.mtimeKey;
   }
 
-  /** Read caption conventions and attribute defaults from `.markspec.yaml`
-   * and upstream IDs from `project.yaml`. */
+  /** Read tool settings from `.markspec.yaml` and upstream IDs from `project.yaml`. */
   async function readValidatorInputs(): Promise<{
     captionConventions: CaptionConventions;
+    frontMatterAllowedKeys: readonly string[];
     projectDefaults?: DefaultAttributeSources["project"];
     declaredUpstreamIds: string[];
     config?: ProjectConfig;
     configMtime?: string;
   }> {
     if (!projectRoot) {
-      return { captionConventions: {}, declaredUpstreamIds: [] };
+      return {
+        captionConventions: {},
+        declaredUpstreamIds: [],
+        frontMatterAllowedKeys: [],
+      };
     }
     const configMtime = await mtimePart(env, join(projectRoot, "project.yaml"));
     const { config: toolConfig } = await loadToolConfig(
@@ -746,6 +751,7 @@ function buildProject(
       .filter((id): id is string => id !== undefined);
     return {
       captionConventions: toolConfig.captionConventions,
+      frontMatterAllowedKeys: toolConfig.frontMatterAllowedKeys,
       projectDefaults: {
         file: join(projectRoot, MARKSPEC_YAML_FILENAME),
         values: toolConfig.defaultAttributes,
@@ -775,6 +781,10 @@ function buildProject(
       profile = nextProfile;
       profileReloadPending = false;
       const profileChain = profile?.chain;
+      const frontMatterKeys = effectiveFrontMatterKeys(
+        inputs,
+        profileChain?.effective,
+      );
       // Refresh the walk scope for this profile, including when a previous
       // attempt failed after loading it.
       const paths = await discoverTracked(profile !== compiledProfile);
@@ -783,6 +793,7 @@ function buildProject(
           profileChain.effective.delivers,
           env.readFile,
           env.realPath,
+          frontMatterKeys,
         )
         : { entries: [], diagnostics: [] };
       const upstream = await loadLockedUpstreams();
@@ -791,6 +802,7 @@ function buildProject(
       const compiledFiles = new Map<string, TrackedFile>();
       const result = await compile(paths, {
         captionConventions,
+        frontMatterKeys,
         defaults: { project: projectDefaults, projectRoot },
         declaredUpstreamIds,
         readFile: async (path: string) => {

@@ -2,7 +2,8 @@
 
 > **Status: Draft** — This document specifies the planned static site generator
 > and JSON API. The `markspec site build` command and related features are not
-> yet implemented. See issue #134 for tracking.
+> yet implemented. See issue #134 for tracking. The `.markspec.toml`
+> configuration is a draft design. MarkSpec does not read this file.
 
 This document specifies the static site generator (`markspec site build`) and
 its JSON API. It defines the output file tree, JSON schemas, HTML page types,

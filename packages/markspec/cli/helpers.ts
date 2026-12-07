@@ -14,6 +14,7 @@ import {
   CORE_SCHEMA_VERSION,
   corpusOriginLabel,
   discoverProjectRoot,
+  effectiveFrontMatterKeys,
   resolveConfigRoot,
   UnreadableProjectFileError,
   VERSION,
@@ -26,6 +27,7 @@ import type {
   DeliveredText,
   Diagnostic,
   DiscoveryIO,
+  EffectiveProfile,
   Entry,
   ProfileChain,
   ProjectConfig,
@@ -324,13 +326,19 @@ export interface ProjectCorpus {
  */
 export async function loadProjectCorpus(
   chain: ProfileChain | null,
+  frontMatterKeys: readonly string[],
 ): Promise<ProjectCorpus> {
   const { loadDeliveredCorpus, buildCorpusIndex } = await import(
     "../core/mod.ts"
   );
   const delivers = chain?.effective.delivers ?? [];
   const corpus = chain
-    ? await loadDeliveredCorpus(delivers, readFile, (p) => Deno.realPath(p))
+    ? await loadDeliveredCorpus(
+      delivers,
+      readFile,
+      (p) => Deno.realPath(p),
+      frontMatterKeys,
+    )
     : { entries: [], documents: [], diagnostics: [] };
   return {
     entries: corpus.entries,
@@ -432,21 +440,27 @@ export async function compileProject(
   const chain = projectRoot !== undefined
     ? await loadActiveProfile(projectRoot)
     : null;
+  const resolver = opts.resolver ?? await cliProjectRootResolver();
   const files = await expandPathArguments(
     paths,
     projectRoot,
     opts.printDiagnostics !== false,
-    opts.resolver,
+    resolver,
   );
   const {
     compile,
     deriveUpstreamId,
+    loadProfileForCommand,
     loadProjectUpstreams,
     loadToolConfig,
     MARKSPEC_YAML_FILENAME,
     parseLockfile,
   } = await import("../core/mod.ts");
-  const corpus = await loadProjectCorpus(chain);
+  const toolConfig = projectRoot !== undefined
+    ? (await loadToolConfig(projectRoot, readFile)).config
+    : undefined;
+  const projectKeys = effectiveFrontMatterKeys(toolConfig, chain?.effective);
+  const corpus = await loadProjectCorpus(chain, projectKeys);
   const corpusIndex = corpus.corpusIndex;
   let corpusError = false;
   for (const diag of corpus.diagnostics) {
@@ -481,9 +495,6 @@ export async function compileProject(
   // Validator inputs, loaded the way bare `check` loads them. A malformed
   // `.markspec.yaml` yields the default tool config here (caption
   // conventions inactive); `check` is the command that reports it.
-  const toolConfig = projectRoot !== undefined
-    ? (await loadToolConfig(projectRoot, readFile)).config
-    : undefined;
   const defaults = toolConfig && projectRoot !== undefined
     ? {
       projectRoot,
@@ -501,10 +512,38 @@ export async function compileProject(
     .map((ref) => deriveUpstreamId(ref))
     .filter((id): id is string => id !== undefined);
 
+  // Explicit file arguments can name files of another project even when
+  // directory expansion is restricted to the compilation project.
+  const keysByRoot = new Map<string, readonly string[]>();
+  if (projectRoot !== undefined) {
+    keysByRoot.set(resolve(projectRoot), projectKeys);
+  }
+  const keysByFile = new Map<string, readonly string[]>();
+  for (const file of files) {
+    const root = await resolver.ownerOf(dirname(resolve(file)));
+    if (root === undefined) continue;
+    let keys = keysByRoot.get(root);
+    if (keys === undefined) {
+      // Profile diagnostics belong to commands run for that project.
+      const profile = await loadProfileForCommand(root, readFile).catch(() =>
+        undefined
+      );
+      keys = effectiveFrontMatterKeys(
+        (await loadToolConfig(root, readFile)).config,
+        profile?.diagnostics.some(({ severity }) => severity === "error")
+          ? undefined
+          : profile?.chain?.effective,
+      );
+      keysByRoot.set(root, keys);
+    }
+    keysByFile.set(file, keys);
+  }
+
   const withContributors = opts.withContributors ?? false;
   const corpusEntries = [...corpus.entries, ...upstreams.entries];
   const result = await compile(files, {
     captionConventions: toolConfig?.captionConventions,
+    frontMatterKeys: (file) => keysByFile.get(file) ?? [],
     defaults: opts.applyDefaults === false ? false : defaults,
     declaredUpstreamIds,
     projectWide: opts.projectWide,
@@ -717,9 +756,8 @@ export interface ResolvedScope {
   readonly projectWide: boolean;
 }
 
-/** Load the `.markspec.yaml` `exclude:` list of `root`; on a malformed
- * `.markspec.yaml`, print its errors and exit 1. */
-async function loadExcludeOrExit(root: string): Promise<readonly string[]> {
+/** Load the tool settings of `root`, or print its configuration errors and exit. */
+async function loadToolConfigOrExit(root: string): Promise<ToolConfig> {
   const { loadToolConfig } = await import("../core/mod.ts");
   // A malformed .markspec.yaml IS surfaced — silently falling back to "no
   // excludes" would widen file discovery in a way the author never
@@ -734,7 +772,7 @@ async function loadExcludeOrExit(root: string): Promise<readonly string[]> {
     }
     Deno.exit(1);
   }
-  return toolConfigResult.config.exclude;
+  return toolConfigResult.config;
 }
 
 /** The user's home folder, or `undefined` when it is unknown or the
@@ -873,11 +911,14 @@ export async function syncMappingFolders(
 export async function projectCollectOptions(
   root: string,
   resolver?: ProjectRootResolver,
+  profile?: EffectiveProfile | null,
 ): Promise<CollectOptions> {
   const projectResolver = resolver ?? await cliProjectRootResolver();
   const outermost = await projectResolver.outermostOf(root);
+  const toolConfig = await loadToolConfigOrExit(root);
   return {
-    exclude: await loadExcludeOrExit(root),
+    exclude: toolConfig.exclude,
+    frontMatterKeys: effectiveFrontMatterKeys(toolConfig, profile),
     inheritGitignoreFrom: outermost !== undefined && outermost !== root
       ? outermost
       : undefined,
@@ -898,6 +939,7 @@ export async function projectCollectOptions(
 export async function owningProjectEntries(
   filePath: string,
   resolver?: ProjectRootResolver,
+  profile?: EffectiveProfile,
 ): Promise<Entry[]> {
   const projectResolver = resolver ?? await cliProjectRootResolver();
   const root = await projectResolver.ownerOf(dirname(resolve(filePath)));
@@ -905,7 +947,7 @@ export async function owningProjectEntries(
   return await collectProjectEntriesOrExit(
     root,
     denoDiscoveryIO(),
-    await projectCollectOptions(root, projectResolver),
+    await projectCollectOptions(root, projectResolver, profile),
   );
 }
 
@@ -932,7 +974,7 @@ async function walkProjects(
   const outermost = await resolver.outermostOf(root) ?? root;
   const groups: ScopeGroup[] = [];
   for (const projectRoot of roots) {
-    const exclude = await loadExcludeOrExit(projectRoot);
+    const { exclude } = await loadToolConfigOrExit(projectRoot);
     const files: string[] = [];
     // A nested project's walk also applies the `.gitignore` files between
     // the outermost root and its own root (not the enclosing `exclude:`

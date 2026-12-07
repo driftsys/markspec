@@ -67,6 +67,7 @@ import { normalizeLineEndings } from "../util/line_endings.ts";
  * @param typedProfileKeys The profile typed keys (`profileTypedKeys`) that
  *   `markspec fmt` passes to `format()`: their values are trimmed of all
  *   whitespace (#990).
+ * @param frontMatterKeys Extra front matter keys accepted by the project.
  */
 export async function fmtDriftGate(
   mdContents: ReadonlyMap<string, string>,
@@ -76,6 +77,7 @@ export async function fmtDriftGate(
   resolveStyle?: EditorConfigResolver,
   conventions?: EffectiveProfile["conventions"],
   typedProfileKeys?: ReadonlySet<string>,
+  frontMatterKeys?: readonly string[],
 ): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
   // Corpus-blind by design (ADR-030): `markspec fmt` never loads the delivered
@@ -112,6 +114,7 @@ export async function fmtDriftGate(
       endOfLine: style?.endOfLine,
       conventions,
       typedProfileKeys,
+      frontMatterKeys,
     });
     if (formatted.changed) {
       // Say so when only the line endings differ: the file looks formatted
@@ -131,7 +134,10 @@ export async function fmtDriftGate(
         location: { file: filePath, line: 1, column: 1 },
       });
     }
-    const parsed = await parseFile(formatted.output, { file: filePath });
+    const parsed = await parseFile(formatted.output, {
+      file: filePath,
+      frontMatterKeys,
+    });
     const refResult = canonicalizeRefs(
       formatted.output,
       parsed.entries,

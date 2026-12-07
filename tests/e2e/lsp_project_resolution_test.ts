@@ -814,3 +814,66 @@ Deno.test("lsp project resolution: a buffer closed during the startup index does
     await client.shutdown();
   }
 });
+
+for (const source of ["allowed keys", "profile keys"]) {
+  Deno.test(`lsp front matter: rechecks open and closed files when ${source} change`, async () => {
+    const activation = source === "allowed keys"
+      ? "{}\n"
+      : "profiles: [./profile]\n";
+    const manifest = "id: local\nversion: 1.0.0\nmarkspec-schema: '1'\n";
+    const watched = source === "allowed keys"
+      ? ".markspec.yaml"
+      : "profile/markspec.yaml";
+    const accepted = source === "allowed keys"
+      ? "frontMatter: {allowedKeys: [layout]}\n"
+      : manifest + "profile:\n  documents:\n    frontMatter:\n" +
+        "      - {name: layout, type: text}\n";
+    const block = "---\nlayout: 1.10\n---\n\n";
+    const client = await LspTestClient.create({
+      ".markspec.yaml": activation,
+      "profile/markspec.yaml": manifest,
+      "open.md": "# Saved heading\n",
+      "closed.md": block + "# Closed heading\n",
+    });
+    try {
+      await client.initialize();
+      await client.waitForNotification("markspec/indexed", 15000);
+      const open = uriOf(client, "open.md");
+      const closed = uriOf(client, "closed.md");
+      const unsaved = block + "# Unsaved heading\n";
+      const hasUnknownKey = (uri: string) =>
+        client.latestDiagnosticsFor(uri)?.some((d) => d.code === "MSL-D001") ??
+          false;
+      await openDocument(client, open, unsaved);
+      await client.waitUntil(
+        () => hasUnknownKey(open) && hasUnknownKey(closed),
+        "both files to report the unknown key",
+      );
+
+      const save = async (content: string) => {
+        await Deno.writeTextFile(join(client.workDir, watched), content);
+        await client.notify("workspace/didChangeWatchedFiles", {
+          changes: [{ uri: uriOf(client, watched), type: 2 }],
+        });
+      };
+      await save(accepted);
+      await client.waitUntil(
+        () => !hasUnknownKey(open) && !hasUnknownKey(closed),
+        "both files to accept the key",
+      );
+      const edits = await client.request("textDocument/formatting", {
+        textDocument: { uri: open },
+        options: { tabSize: 4, insertSpaces: true },
+      });
+      assertEquals(edits, []);
+
+      await save(source === "allowed keys" ? activation : manifest);
+      await client.waitUntil(
+        () => hasUnknownKey(open) && hasUnknownKey(closed),
+        "both files to report the removed key, including the unsaved buffer",
+      );
+    } finally {
+      await client.shutdown();
+    }
+  });
+}

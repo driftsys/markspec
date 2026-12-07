@@ -145,6 +145,7 @@ export {
   addProfileSpecifier,
   DEFAULT_TOOL_CONFIG,
   discoverMarkspecRoot,
+  effectiveFrontMatterKeys,
   loadToolConfig,
   MARKSPEC_YAML_FILENAME,
   parseMarkspecYaml,
