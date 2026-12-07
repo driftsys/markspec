@@ -59,7 +59,9 @@ body. Neither platform requires special configuration.
 
 **TOML parity** — GitLab's GLFM accepts `+++`-delimited TOML front matter. The
 core language **may accept TOML** as an alternative input syntax; the formatter
-normalizes to YAML. JSON front matter (`;;;`) is not required.
+normalizes to YAML. JSON front matter (`;;;`) is not required. _Superseded by
+the [Amendment (2026-12-07, #1152)](#amendment-2026-12-07-1152) below: TOML
+front matter is not supported._
 
 ### Markdown-native concepts stay in Markdown
 
@@ -263,7 +265,9 @@ etc.) are errors with auto-fix to remove."
   [ADR-008 — Profile System](./adr-008-profile-system.md), specifically the
   `profile.documents.frontMatter` schema.
 - **TOML support details** — exact normalization behavior, whether TOML is
-  first-class input or conversion-only. Leaning YAML-canonical.
+  first-class input or conversion-only. Leaning YAML-canonical. _Closed by the
+  [Amendment (2026-12-07, #1152)](#amendment-2026-12-07-1152): TOML is not
+  supported._
 - **Front-matter inline references** — whether `{{document.document-id}}` syntax
   resolves within front matter values, or only in body prose.
 - **Document-level generated attributes** — inverse relations at document level
@@ -290,3 +294,14 @@ The core front matter key table gains `render`, a mapping with an optional
 `hide-attributes` list for `markspec doc build`. See
 [ADR-039](adr-039-default-attributes.md#amendment-2026-12-07-1134) for
 precedence and validation.
+
+## Amendment (2026-12-07, #1152)
+
+YAML is the only front matter syntax. The TOML parity paragraph above allowed
+TOML (`+++`) front matter as input, but it was never implemented. The keys of a
+`+++` block have no effect, and `markspec doc build` prints the block in the PDF
+as ordinary text. `markspec fmt` leaves the block unchanged.
+
+Alternative considered: parse TOML front matter and convert it to YAML in
+`markspec fmt`. Rejected, because it adds a second syntax for the same metadata,
+with its own parsing and conversion rules to maintain.
