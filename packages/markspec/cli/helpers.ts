@@ -450,6 +450,7 @@ export async function compileProject(
   const {
     compile,
     deriveUpstreamId,
+    loadProfileForCommand,
     loadProjectUpstreams,
     loadToolConfig,
     MARKSPEC_YAML_FILENAME,
@@ -523,9 +524,15 @@ export async function compileProject(
     if (root === undefined) continue;
     let keys = keysByRoot.get(root);
     if (keys === undefined) {
+      // Profile diagnostics belong to commands run for that project.
+      const profile = await loadProfileForCommand(root, readFile).catch(() =>
+        undefined
+      );
       keys = effectiveFrontMatterKeys(
         (await loadToolConfig(root, readFile)).config,
-        (await loadActiveProfile(root))?.effective,
+        profile?.diagnostics.some(({ severity }) => severity === "error")
+          ? undefined
+          : profile?.chain?.effective,
       );
       keysByRoot.set(root, keys);
     }

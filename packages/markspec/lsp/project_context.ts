@@ -160,6 +160,7 @@ export class ProjectContext {
   private profileSources = new Set<string>();
   /** Exclusions used by the last project walk. */
   private indexedExclude: readonly string[] | undefined;
+  /** The index replaces its key list only when the contents change, so reference comparison is safe. */
   private indexedFrontMatterKeys = this.index.frontMatterKeys;
   /** `true` once {@linkcode indexProject} has run. */
   indexed = false;
@@ -924,7 +925,8 @@ export class ProjectContext {
    * Run the reload for the watched-file changes recorded since the last
    * run. A window that saw any profile-file change runs the full
    * {@linkcode reloadProfile} (which also reloads the lockfile and
-   * re-seeds both corpora). A `markspec.lock`-only window (#771: a bare
+   * re-seeds both corpora and reparses indexed Markdown when the front
+   * matter keys change). A `markspec.lock`-only window (#771: a bare
    * `markspec lock` re-run) skips the profile re-resolve, the
    * delivered-corpus re-seed, and the `markspec/profileChanged` push — it
    * refreshes the lockfile, re-seeds the upstream corpus, and republishes
@@ -960,8 +962,8 @@ export class ProjectContext {
   /**
    * Re-load `project.yaml` and the `.markspec.yaml` tool config,
    * re-resolve the profile, push `markspec/profileChanged`, reload the
-   * lockfile, re-seed the delivered and upstream corpora, and republish
-   * diagnostics.
+   * lockfile, re-seed the delivered and upstream corpora, reparse indexed
+   * project Markdown when the front matter keys change, and republish diagnostics.
    *
    * @returns `ok: true` on success; `ok: false` when the reload failed
    *   and the caller should keep the profile-change flag pending so the

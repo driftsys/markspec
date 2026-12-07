@@ -83,6 +83,9 @@ preserves the whole block byte for byte.
 A declaration cannot permit a forbidden key such as `title` or `author`. The
 retired `status` key still produces a warning.
 
+When a block also contains an accepted extra key, `markspec fmt` keeps any
+forbidden key in that block. `markspec check` still reports the forbidden key.
+
 ## Hide entry attributes in PDFs
 
 Set `render.hide-attributes` in `.markspec.yaml` to omit entry attributes from

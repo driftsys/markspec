@@ -4,7 +4,7 @@
  * YAML front-matter parser per ADR-007.
  *
  * Extracts a `---`-delimited YAML block at the top of a Markdown file,
- * classifies keys into core / `metadata` / allowlisted ecosystem, and rejects
+ * classifies keys into core, `metadata`, and accepted extra keys, and rejects
  * forbidden keys (MSL-D001). Returns a {@linkcode DocumentAttributes} record
  * and the markdown content with the front matter stripped.
  *
@@ -121,13 +121,8 @@ export interface ExtractFrontMatterOptions {
   /** File path used in diagnostic source locations. */
   readonly file?: string;
   /**
-   * Profile-declared keys. Accepted alongside core keys, passed through on
-   * {@linkcode FrontMatterResult.attributes.extra}.
-   */
-  readonly profileKeys?: readonly string[];
-  /**
-   * Allowlisted ecosystem keys from `.markspec.yaml`
-   * (`frontMatter.allowedKeys`). Accepted and passed through on
+   * The merged list of project `frontMatter.allowedKeys` and keys declared
+   * by the effective profile. Accepted extra keys are passed through on
    * {@linkcode FrontMatterResult.attributes.extra}.
    */
   readonly allowedKeys?: readonly string[];
@@ -225,7 +220,6 @@ export function extractFrontMatter(
   }
 
   const entries = raw as Record<string, unknown>;
-  const profileKeys = new Set(options?.profileKeys ?? []);
   const allowedKeys = new Set(options?.allowedKeys ?? []);
 
   const core: Record<string, unknown> = {};
@@ -327,7 +321,7 @@ export function extractFrontMatter(
       continue;
     }
 
-    if (profileKeys.has(key) || allowedKeys.has(key)) {
+    if (allowedKeys.has(key)) {
       extra[key] = value;
       // A YAML round trip can change the spelling of an extra value.
       preserveFrontMatter = true;

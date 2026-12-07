@@ -1,4 +1,4 @@
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
 
@@ -89,32 +89,87 @@ Deno.test("front matter: a nested project has its own allowed keys", async () =>
   assertStringIncludes(run.stderr, "unknown front matter key 'layout'");
 });
 
-Deno.test("front matter: compile resolves the owner of each explicit file", async () => {
-  const run = await markspec(["compile", "parent.md", "nested/child.md"], {
-    "project.yaml": project,
-    ...sources.allowed,
-    "parent.md": block + "# Document\n",
-    "nested/project.yaml": "name: child\nversion: 1.0.0\n",
-    "nested/.markspec.yaml": "frontMatter: {allowedKeys: [permalink]}\n",
-    "nested/child.md": "---\npermalink: /child\n---\n\n# Child\n",
-  });
-  assertEquals(run.stderr.includes("MSL-D001"), false, run.stderr);
+const nestedFiles = {
+  "project.yaml": project,
+  ...sources.allowed,
+  "parent.md": block + "# Document\n",
+  "nested/project.yaml": "name: child\nversion: 1.0.0\n",
+  "nested/.markspec.yaml": "profiles: [./profile]\n",
+  "nested/profile/markspec.yaml":
+    "id: child\nversion: 1.0.0\nmarkspec-schema: '1'\nprofile:\n" +
+    "  documents:\n    frontMatter: [{name: permalink, type: text}]\n",
+  "nested/child.md": "---\npermalink: /child\n---\n\n# Child\n",
+};
+
+Deno.test("front matter: compile uses each explicit file's project keys without pooling them", async () => {
+  const run = await markspec(
+    ["compile", "parent.md", "nested/child.md", "nested/rejected.md"],
+    { ...nestedFiles, "nested/rejected.md": block + "# Rejected\n" },
+  );
   assertEquals(run.code, 0, run.stderr);
+  assertEquals(run.stderr.match(/MSL-D001/g)?.length, 1, run.stderr);
+  assertMatch(
+    run.stderr,
+    /nested[/\\]rejected\.md.*unknown front matter key 'layout'/,
+  );
 });
 
-Deno.test("front matter: delivered corpus accepts project and profile keys", async () => {
-  const run = await markspec(["check"], {
-    "project.yaml": project,
-    ".markspec.yaml": "profiles: [./profile]\nexclude: [profile/]\n" +
-      "frontMatter: {allowedKeys: [layout]}\n",
-    "doc.md": "# Document\n",
-    "profile/markspec.yaml":
-      "id: local\nversion: 1.0.0\nmarkspec-schema: '1'\nprofile:\n" +
-      "  documents:\n    frontMatter: [{name: permalink, type: text}]\n" +
-      "  delivers: [{path: corpus.md, corpus: true}]\n",
-    "profile/corpus.md": "---\nlayout: 1.10\npermalink: /reference\n---\n\n" +
-      "# Reference\n",
-  });
+Deno.test("front matter: fmt uses each explicit file's project keys", async () => {
+  const run = await markspec(
+    ["fmt", "parent.md", "nested/child.md"],
+    nestedFiles,
+  );
   assertEquals(run.code, 0, run.stderr);
   assertEquals(run.stderr.includes("MSL-D001"), false, run.stderr);
 });
+
+Deno.test("front matter: compile uses only allowed keys when an explicit file's other project has an invalid profile", async () => {
+  const run = await markspec(["compile", "nested/child.md"], {
+    ...nestedFiles,
+    "nested/.markspec.yaml": nestedFiles["nested/.markspec.yaml"] +
+      "frontMatter: {allowedKeys: [layout]}\n",
+    "nested/profile/markspec.yaml":
+      nestedFiles["nested/profile/markspec.yaml"] +
+      "  attributes: [{name: Id, type: text}]\n",
+    "nested/child.md": "---\nlayout: page\npermalink: /child\n---\n\n# Child\n",
+  });
+  assertEquals(run.code, 0, run.stderr);
+  assertMatch(
+    run.stderr.trim(),
+    /^error\[MSL-D001\]: [^\n]*unknown front matter key 'permalink'[^\n]*$/,
+  );
+});
+
+Deno.test("front matter: compile keeps allowed keys when another project's profile loader throws", async () => {
+  // The CLI helper withholds environment access, which npm cache lookup needs.
+  const run = await markspec(["compile", "nested/child.md"], {
+    "project.yaml": project,
+    "nested/project.yaml": nestedFiles["nested/project.yaml"],
+    "nested/.markspec.yaml": "profiles: ['npm:@example/profile@1.0.0']\n" +
+      "frontMatter: {allowedKeys: [layout]}\n",
+    "nested/child.md": block + "# Child\n",
+  });
+  assertEquals(run.code, 0, run.stderr);
+  assertEquals(run.stderr, "");
+});
+
+const bothKeys = "---\nlayout: 1.10\npermalink: /reference\n---\n\n";
+const deliveredFiles = {
+  "project.yaml": project,
+  ".markspec.yaml": "profiles: [./profile]\nexclude: [profile/]\n" +
+    "frontMatter: {allowedKeys: [layout]}\n",
+  "doc.md": bothKeys + "# Document\n",
+  "profile/markspec.yaml":
+    "id: local\nversion: 1.0.0\nmarkspec-schema: '1'\nprofile:\n" +
+    "  documents:\n    frontMatter: [{name: permalink, type: text}]\n" +
+    "  delivers: [{path: corpus.md, corpus: true}]\n",
+  "profile/corpus.md": bothKeys + "# Reference\n",
+};
+
+for (const args of [["check"], ["compile", "doc.md"], ["lint", "doc.md"]]) {
+  Deno.test(`front matter: ${args[0]} accepts project and profile keys in local and delivered documents`, async () => {
+    const run = await markspec(args, deliveredFiles);
+    assertEquals(run.code, 0, run.stderr);
+    assertEquals(run.stderr.includes("MSL-D001"), false, run.stderr);
+  });
+}

@@ -1175,6 +1175,36 @@ Deno.test("getCompiled: injects the delivered corpus alongside project entries",
   assertExists(result.entries.get(makeDisplayId("PLT_0001")));
 });
 
+Deno.test("getCompiled: delivered corpus accepts project and profile front matter keys", async () => {
+  const { env } = makeEnv({
+    [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+    [MARKSPEC_YAML_PATH]: {
+      content: "profiles: [./profile]\nexclude: [profile/]\n" +
+        "frontMatter: {allowedKeys: [layout]}\n",
+      mtime: 1,
+    },
+    [PROFILE_MANIFEST_PATH]: {
+      content: PROFILE_MANIFEST +
+        "  documents:\n    frontMatter: [{name: permalink, type: text}]\n",
+      mtime: 1,
+    },
+    [CORPUS_MD_PATH]: {
+      content: "---\nlayout: page\npermalink: /platform\n---\n\n" + CORPUS_MD,
+      mtime: 1,
+    },
+  });
+  const proj = await createProject(env);
+  const result = await proj.getCompiled();
+  assertEquals(
+    result.entries.get(makeDisplayId("PLT_0001"))?.origin?.kind,
+    "profile",
+  );
+  assertEquals(
+    result.diagnostics.filter(({ code }) => code === "MSL-D001"),
+    [],
+  );
+});
+
 Deno.test("forceRefresh: still injects the delivered corpus after a forced recompile", async () => {
   const proj = await createProject(makeCorpusEnv());
   await proj.getCompiled();

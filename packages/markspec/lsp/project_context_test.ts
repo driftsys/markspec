@@ -74,7 +74,10 @@ interface Fixture {
   readonly warnings: string[];
   /** Called on every directory listing, so a test can act while the
    * project walk or the discovery check lists directories. */
-  readonly hooks: { onReadDir?: (dir: string) => void };
+  readonly hooks: {
+    onReadDir?: (dir: string) => void;
+    readFile?: (path: string) => Promise<string | undefined> | undefined;
+  };
 }
 
 /** Build a loaded context. `readDir` lists the in-memory files, so
@@ -90,7 +93,8 @@ async function fixture(
     Object.entries(files).map(([path, text]) => [key(path), text]),
   );
   const host: ProjectContextHost = {
-    readFile: (path) => Promise.resolve(byKey.get(key(path))),
+    readFile: (path) =>
+      hooks.readFile?.(path) ?? Promise.resolve(byKey.get(key(path))),
     realPath: (path) => Promise.resolve(path),
     readDir: async function* (dir) {
       hooks.onReadDir?.(dir);
@@ -142,6 +146,74 @@ const PROFILE_FILES = {
   [`${ROOT}/.markspec.yaml`]: "profiles:\n  - ./profiles/p\n",
   [`${ROOT}/profiles/p/markspec.yaml`]: PROFILE_YAML,
 };
+
+Deno.test("ProjectContext: opening a newer buffer during a front matter reparse keeps the edit indexed", async () => {
+  const configPath = join(ROOT, ".markspec.yaml");
+  const docPath = join(ROOT, "doc.md");
+  const disk = "---\nlayout: page\n---\n\n" + CAPTION_MD;
+  const { ctx, files, hooks } = await fixture({ [docPath]: disk });
+  await ctx.indexProject(() => true);
+  files.set(key(configPath), "frontMatter: {allowedKeys: [layout]}\n");
+
+  const reading = Promise.withResolvers<void>();
+  const finishRead = Promise.withResolvers<string>();
+  hooks.readFile = (path) => {
+    if (path !== docPath) return;
+    reading.resolve();
+    return finishRead.promise;
+  };
+  let buffer: string | undefined;
+  const reload = ctx.reloadProfile((path) =>
+    path === docPath ? buffer : undefined
+  );
+  try {
+    await Promise.race([
+      reading.promise,
+      reload.then(() => {
+        throw new Error("Reload finished before reading the document");
+      }),
+    ]);
+    buffer = disk.replace("System diagram requirement", "Unsaved title");
+    await ctx.index.parseAndUpdateFile(docPath, buffer);
+  } finally {
+    finishRead.resolve(disk);
+  }
+
+  assertEquals((await reload).ok, true);
+  assertEquals(
+    ctx.index.getEntriesForFile(docPath).map((entry) => entry.title),
+    ["Unsaved title"],
+  );
+});
+
+Deno.test("ProjectContext: a front matter key change preserves delivered entry origin", async () => {
+  const configPath = join(ROOT, ".markspec.yaml");
+  const corpusPath = join(ROOT, "profile", "corpus.md");
+  const activation = "profiles: [./profile]\nexclude: [profile/]\n";
+  const { ctx, files } = await fixture({
+    [configPath]: activation,
+    [join(ROOT, "profile", "markspec.yaml")]:
+      "id: local\nversion: 1.0.0\nmarkspec-schema: '1'\nprofile:\n" +
+      "  delivers: [{path: corpus.md, corpus: true}]\n",
+    [corpusPath]: CAPTION_MD,
+  });
+  await ctx.indexProject(() => true);
+  const origin = {
+    kind: "profile",
+    profileId: "local",
+    profileVersion: "1.0.0",
+  } as const;
+  const origins = () =>
+    ctx.index.getEntriesForFile(corpusPath).map((entry) => entry.origin);
+  assertEquals(origins(), [origin]);
+
+  files.set(
+    key(configPath),
+    activation + "frontMatter: {allowedKeys: [layout]}\n",
+  );
+  assertEquals((await ctx.reloadProfile()).ok, true);
+  assertEquals(origins(), [origin]);
+});
 
 Deno.test("ProjectContext: publishes one .markspec.yaml parse error and clears it on repair", async () => {
   const path = join(ROOT, ".markspec.yaml");
