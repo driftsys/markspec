@@ -905,11 +905,12 @@ The command:
 
 After reporting the append, the command lists any required attributes still
 missing on stderr, for example
-`insert: REQ-0001 needs required attributes: Owner`. It accounts for active
-profile defaults, the active project's `.markspec.yaml` defaults, and the target
-file's front-matter defaults. Fill in the listed attributes before running
-`markspec check`. The command leaves defaults in their declarations, omits
-missing attributes from the block, and exits 0 after a successful append.
+`insert: REQ-0001 needs required attributes: Owner`. It uses project-wide
+validation with the target project's entries and the target file's front-matter
+defaults. The profile and `.markspec.yaml` defaults come from the project
+resolved from the working directory. The command keeps default-resolution
+diagnostics silent, leaves defaults in their declarations, omits missing
+attributes from the block, and exits 0 after a successful append.
 
 **Example:**
 
@@ -958,12 +959,13 @@ markspec create <type> <paths...>
 | --------- | ------ | ------- | ------------------------------------------------------------ |
 | `--scope` | string | —       | Value for the `{scope}` placeholder of the type's ID pattern |
 
-The command uses profile and project defaults to determine which required
+The command uses the profile, `.markspec.yaml` defaults, and entries of the
+project resolved from the working directory to determine which required
 attributes are missing. It prints
 `create: <ID> needs required attributes: <names>` on stderr when values are
 still needed. The input paths supply entries for ID allocation. `create` has no
-target file, so front-matter defaults from those paths do not count. It omits
-missing attributes from the block and exits 0 after printing it.
+target file. `check` reports default-resolution diagnostics. `create` keeps them
+silent, omits missing attributes from the block, and exits 0 after printing it.
 
 **Example:**
 

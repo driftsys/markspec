@@ -3,50 +3,55 @@ import {
   classifyEntry,
   type DefaultAttributeSources,
   type EffectiveProfile,
+  type Entry,
   parse,
-  validateAttributesForEntry,
+  profileTypedKeys,
+  runPipeline,
+  trimProfileTypedValues,
 } from "../../core/mod.ts";
 
-/** Build an entry block and list the required attributes its defaults leave missing. */
+/** Build an entry block with an explicit Type only when inference needs it. */
 export function buildScaffold(
   displayId: string,
   typeName: string,
   id: string,
   profile: EffectiveProfile,
-  { file, defaults = {} }: {
-    file?: string;
-    defaults?: DefaultAttributeSources;
-  } = {},
-): { block: string; missingAttributes: string[] } {
+  file?: string,
+): string {
   const title = typeName[0].toUpperCase() + typeName.slice(1) + " title";
   let block = `- [${displayId}] ${title}\n\n  Body text.\n\n      Id: ${id}\n`;
-  let [entry] = parse(block, { file });
+  const [entry] = parse(block, { file });
   if (!entry || classifyEntry(entry, profile).type !== typeName) {
     block += `      Type: ${typeName}\n`;
-    [entry] = parse(block, { file });
   }
-  if (!entry) return { block, missingAttributes: [] };
+  return block;
+}
 
+/** Return the draft's required-attribute findings from project-wide validation. */
+export function missingScaffoldAttributes(
+  id: string,
+  projectEntries: readonly Entry[],
+  profile: EffectiveProfile,
+  defaults: DefaultAttributeSources = {},
+): string[] {
+  const draft = projectEntries.find((entry) => entry.id === id);
+  if (!draft) return [];
   const { entries, disciplineDefaults } = applyDefaultAttributes(
-    [{ ...entry, type: typeName }],
+    trimProfileTypedValues(projectEntries, profileTypedKeys(profile)),
     profile,
     defaults,
-    { projectWide: false },
   );
   const missingAttributes = new Set<string>();
-  for (
-    const { code, message } of validateAttributesForEntry(
-      entries[0],
-      profile,
-      disciplineDefaults.size > 0,
-    )
-  ) {
-    if (code !== "MSL-A001") continue;
+  const { diagnostics } = runPipeline(entries, profile, {}, {
+    disciplineDefaults,
+  });
+  for (const { code, message, location } of diagnostics) {
+    if (code !== "MSL-A001" || location !== draft.location) continue;
     // MSL-A001 carries the attribute name in its message.
     const match = /: required attribute '(.+)' is missing$/.exec(message);
     if (match) missingAttributes.add(match[1]);
   }
-  return { block, missingAttributes: [...missingAttributes] };
+  return [...missingAttributes];
 }
 
 /** Report outstanding required attributes after printing or writing the scaffold. */

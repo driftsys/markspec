@@ -1,7 +1,7 @@
 import { assertEquals, assertExists } from "@std/assert";
 import { join, resolve } from "@std/path";
-import { loadChain } from "../../core/mod.ts";
-import { buildScaffold } from "./scaffold.ts";
+import { loadChain, parse } from "../../core/mod.ts";
+import { buildScaffold, missingScaffoldAttributes } from "./scaffold.ts";
 
 const ID = "01HGW2Q8MNP3RSTVWXYZABCDEF";
 const BLOCK =
@@ -39,7 +39,7 @@ async function loadProfile(manifest = PROFILE) {
 Deno.test("buildScaffold: omits Type when the profile infers the requested type", async () => {
   const profile = await loadProfile();
   assertEquals(
-    buildScaffold("REQ-0001", "requirement", ID, profile).block,
+    buildScaffold("REQ-0001", "requirement", ID, profile),
     BLOCK,
   );
 });
@@ -51,32 +51,46 @@ Deno.test("buildScaffold: keeps explicit Type and validates that type when the p
       display-id-pattern: "REQ-{n:04d}"
 `,
   );
-  assertEquals(buildScaffold("REQ-0001", "requirement", ID, profile), {
-    block: BLOCK + "      Type: requirement\n",
-    missingAttributes: ["Owner", "Team", "Discipline"],
-  });
+  const block = buildScaffold("REQ-0001", "requirement", ID, profile);
+  assertEquals(block, BLOCK + "      Type: requirement\n");
+  assertEquals(missingScaffoldAttributes(ID, parse(block), profile), [
+    "Owner",
+    "Team",
+    "Discipline",
+  ]);
 });
 
-Deno.test("buildScaffold: lists all required attributes missing from an inferred entry", async () => {
+Deno.test("buildScaffold: writes Type when the display ID infers a different type", async () => {
+  const profile = await loadProfile(
+    PROFILE + `    request:
+      extends: Requirement
+      display-id-pattern: "ALT-{n:04d}"
+`,
+  );
+  assertEquals(
+    buildScaffold("ALT-0001", "requirement", ID, profile),
+    BLOCK.replace("REQ-0001", "ALT-0001") + "      Type: requirement\n",
+  );
+});
+
+Deno.test("missingScaffoldAttributes: lists all required attributes missing from an inferred entry", async () => {
   const profile = await loadProfile();
   assertEquals(
-    buildScaffold("REQ-0001", "requirement", ID, profile).missingAttributes,
+    missingScaffoldAttributes(ID, parse(BLOCK), profile),
     ["Owner", "Team", "Discipline"],
   );
 });
 
-Deno.test("buildScaffold: applies profile and Discipline defaults without writing trailers", async () => {
+Deno.test("missingScaffoldAttributes: applies profile and Discipline defaults", async () => {
   const profile = await loadProfile(PROFILE.replace(
     "- name: Owner\n          type: text",
     "- name: Owner\n          type: text\n          default: Alex",
   ));
-  const scaffold = buildScaffold("REQ-0001", "requirement", ID, profile, {
-    defaults: {
-      project: {
-        file: ".markspec.yaml",
-        values: new Map([["Discipline", "software"]]),
-      },
+  const missing = missingScaffoldAttributes(ID, parse(BLOCK), profile, {
+    project: {
+      file: ".markspec.yaml",
+      values: new Map([["Discipline", "software"]]),
     },
   });
-  assertEquals(scaffold, { block: BLOCK, missingAttributes: ["Team"] });
+  assertEquals(missing, ["Team"]);
 });

@@ -244,11 +244,12 @@ optional `profile` identifies the supplying profile tier.
 A validated `Discipline` default satisfies a profile requirement for that
 attribute. The classifier receives it separately from authored trailers and
 records its provenance when it supplies the fallback kind. `fmt` and `insert`
-leave defaults in their declarations. `insert` skips default resolution and its
-diagnostics while allocating IDs. The traceability matrix has columns for
-`Satisfies`, its reverse, and `Allocated-to`. The allocation column labels
-inherited links with their source. Allocation provenance is also available in
-compiled JSON and JSON or YAML exports.
+leave defaults in their declarations. `insert` allocates IDs before resolving
+defaults. The scaffold resolves defaults to find missing required attributes and
+keeps the default-resolution diagnostics silent. The traceability matrix has
+columns for `Satisfies`, its reverse, and `Allocated-to`. The allocation column
+labels inherited links with their source. Allocation provenance is also
+available in compiled JSON and JSON or YAML exports.
 
 ### 1.5 Reference-shape core attributes (promoted from RefHub)
 

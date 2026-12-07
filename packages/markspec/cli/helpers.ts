@@ -400,6 +400,8 @@ export async function compileProject(
   result: CompileResult;
   chain: ProfileChain | null;
   corpusIndex: ReadonlyMap<string, DeliveredDocument>;
+  /** Delivered and locked upstream entries before compilation. */
+  corpusEntries: readonly Entry[];
   config: ProjectConfig;
   /** Project defaults available to callers, even when compilation skips them. */
   defaults: Omit<DefaultAttributeSources, "documents"> | undefined;
@@ -485,6 +487,7 @@ export async function compileProject(
     .filter((id): id is string => id !== undefined);
 
   const withContributors = opts.withContributors ?? false;
+  const corpusEntries = [...corpus.entries, ...upstreams.entries];
   const result = await compile(files, {
     captionConventions: toolConfig?.captionConventions,
     defaults: opts.applyDefaults === false ? false : defaults,
@@ -496,7 +499,7 @@ export async function compileProject(
       Deno.stat(p).then((s) => ({ mtime: s.mtime })).catch(() => undefined),
     gitFile: makeGitFile(withContributors),
     withContributors,
-    corpusEntries: [...corpus.entries, ...upstreams.entries],
+    corpusEntries,
   });
 
   if (opts.printDiagnostics !== false) {
@@ -549,6 +552,7 @@ export async function compileProject(
     result: merged,
     chain,
     corpusIndex,
+    corpusEntries,
     config: configResult.config,
     defaults,
     files,

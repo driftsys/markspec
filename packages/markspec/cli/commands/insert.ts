@@ -6,6 +6,7 @@
  */
 
 import { Command } from "@cliffy/command";
+import { resolve } from "@std/path";
 import { frontMatterDefaults, parseFile } from "../../core/mod.ts";
 import {
   assertNotDeliveredTarget,
@@ -13,7 +14,11 @@ import {
   owningProjectEntries,
 } from "../helpers.ts";
 import { nextDisplayId, resolveTypePattern } from "./id_helpers.ts";
-import { buildScaffold, reportMissingAttributes } from "./scaffold.ts";
+import {
+  buildScaffold,
+  missingScaffoldAttributes,
+  reportMissingAttributes,
+} from "./scaffold.ts";
 
 export const insertCmd = new Command()
   .description("Append a scaffolded entry block to <file> (agent write path)")
@@ -39,7 +44,9 @@ export const insertCmd = new Command()
         Deno.exit(1);
       }
 
-      const { result, chain, defaults } = await compileProject([filePath], {
+      const { result, chain, defaults, corpusEntries } = await compileProject([
+        filePath,
+      ], {
         projectWide: false,
         applyDefaults: false,
       });
@@ -54,33 +61,15 @@ export const insertCmd = new Command()
       // The compile result holds the target file and the delivered-corpus
       // and locked-upstream entries. The other files of the target file's
       // project count too, so the minted ID is not one of theirs (#1047).
+      const projectEntries = await owningProjectEntries(filePath);
       const displayId = nextDisplayId(
         pattern,
-        [
-          ...result.entries.values(),
-          ...await owningProjectEntries(filePath),
-        ],
+        [...result.entries.values(), ...projectEntries],
         options.scope,
       );
 
       const { ulid } = await import("@std/ulid");
       const id = ulid();
-
-      // ID allocation skips default resolution. Read the target's front-matter
-      // defaults from the same text the scaffold will follow.
-      const document = result.documents.size > 0
-        ? (await parseFile(original, { file: filePath })).document
-        : undefined;
-      const documents = document
-        ? new Map([[filePath, frontMatterDefaults(document.attributes)]])
-        : undefined;
-      const { block, missingAttributes } = buildScaffold(
-        displayId,
-        typeName,
-        id,
-        chain.effective,
-        { file: filePath, defaults: { ...defaults, documents } },
-      );
 
       // Ensure exactly one blank line between existing content and the
       // new block. If the file ends without a trailing newline, add one
@@ -90,7 +79,41 @@ export const insertCmd = new Command()
         : original.endsWith("\n")
         ? "\n"
         : "\n\n";
-      await Deno.writeTextFile(filePath, original + separator + block);
+      const file = resolve(filePath);
+      const block = buildScaffold(
+        displayId,
+        typeName,
+        id,
+        chain.effective,
+        file,
+      );
+      const updated = original + separator + block;
+      const { entries, document } = await parseFile(updated, { file });
+      const documents = document
+        ? new Map([[file, frontMatterDefaults(document.attributes)]])
+        : undefined;
+      // Replace the discovered target entries with the entries check will
+      // parse after the append, including all types sharing its defaults.
+      const targetIndex = projectEntries.findIndex((entry) =>
+        entry.location.file === file
+      );
+      const beforeTarget = targetIndex < 0
+        ? projectEntries.length
+        : targetIndex;
+      const missingAttributes = missingScaffoldAttributes(
+        id,
+        [
+          ...corpusEntries,
+          ...projectEntries.slice(0, beforeTarget),
+          ...entries,
+          ...projectEntries.slice(beforeTarget).filter((entry) =>
+            entry.location.file !== file
+          ),
+        ],
+        chain.effective,
+        { ...defaults, documents },
+      );
+      await Deno.writeTextFile(filePath, updated);
 
       if (options.print) {
         console.log(block);

@@ -6,10 +6,24 @@
  */
 
 import { Command } from "@cliffy/command";
-import { type EffectiveProfile, extendsTransitively } from "../../core/mod.ts";
-import { compileProject } from "../helpers.ts";
+import {
+  collectProjectEntries,
+  type EffectiveProfile,
+  extendsTransitively,
+  parse,
+} from "../../core/mod.ts";
+import {
+  compileProject,
+  denoDiscoveryIO,
+  projectCollectOptions,
+  readFile,
+} from "../helpers.ts";
 import { nextDisplayId, resolveTypePattern } from "./id_helpers.ts";
-import { buildScaffold, reportMissingAttributes } from "./scaffold.ts";
+import {
+  buildScaffold,
+  missingScaffoldAttributes,
+  reportMissingAttributes,
+} from "./scaffold.ts";
 
 export const createCmd = new Command()
   .description("Scaffold a new entry block for a profile-declared type")
@@ -20,9 +34,12 @@ export const createCmd = new Command()
   )
   .arguments("<type:string> <paths...:string>")
   .action(async (options, typeName: string, ...paths: string[]) => {
-    const { result, chain, defaults } = await compileProject(paths, {
-      printDefaultDiagnostics: false,
-    });
+    const { result, chain, defaults, corpusEntries } = await compileProject(
+      paths,
+      {
+        printDefaultDiagnostics: false,
+      },
+    );
     if (!chain) {
       console.error(`error: create requires a profile; none configured`);
       Deno.exit(1);
@@ -44,12 +61,25 @@ export const createCmd = new Command()
     const { ulid } = await import("@std/ulid");
     const id = ulid();
 
-    const { block, missingAttributes } = buildScaffold(
-      displayId,
-      typeName,
+    const block = buildScaffold(displayId, typeName, id, chain.effective);
+    const projectRoot = defaults?.projectRoot;
+    // The extra project files provide default targets. Only unreadable
+    // input paths fail create, as enforced by compileProject above.
+    const projectEntries = projectRoot === undefined
+      ? []
+      : await collectProjectEntries(
+        projectRoot,
+        {
+          ...denoDiscoveryIO(),
+          readFile: async (file) => await readFile(file) ?? "",
+        },
+        await projectCollectOptions(projectRoot),
+      );
+    const missingAttributes = missingScaffoldAttributes(
       id,
+      [...corpusEntries, ...projectEntries, ...parse(block)],
       chain.effective,
-      { defaults },
+      defaults,
     );
     console.log(block);
     reportMissingAttributes("create", displayId, missingAttributes);

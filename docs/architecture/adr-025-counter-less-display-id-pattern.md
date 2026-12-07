@@ -59,6 +59,9 @@ profile:
 `classifyEntry`'s single-match / `MSL-T002` ambiguous logic consumes the relaxed
 recognizer unchanged — overlapping named prefixes still emit `MSL-T002`.
 
+The #1131 amendment applies type inference to `insert` and `create` scaffolds.
+See [ADR-039](adr-039-default-attributes.md#amendment-2026-12-07-1131).
+
 ## Consequences
 
 - Named component / element types classify by prefix with no explicit `Type:`,

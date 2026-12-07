@@ -178,3 +178,64 @@ Deno.test("create: reports Owner when its project default is invalid", async () 
   assertEquals(code, 0, stderr);
   assertEquals(stderr, "create: REQ-0001 needs required attributes: Owner\n");
 });
+
+Deno.test("create: prints authored MSL-L006 while suppressing MSL-L006 from a default", async () => {
+  const { code, stderr } = await markspec(["create", "requirement", "req.md"], {
+    files: {
+      ...BASE_FILES,
+      ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+        "default-attributes:\n  Allocated-to: SWC-0001\n",
+      "profiles/typed/markspec.yaml": PROFILE_YAML +
+        `      required: [Allocated-to]
+      traceability:
+        Allocated-to: {target: [software-component]}
+        Satisfies: {target: [requirement]}
+    software-component:
+      extends: SoftwareComponent
+      display-id-pattern: "SWC-{n:04d}"
+`,
+      "req.md": `- [REQ-0001] First
+
+  The recorder shall retain the event.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+      Satisfies: REQ-0900
+`,
+    },
+  });
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(stderr, "warning[MSL-L006]: req.md:");
+  assertStringIncludes(stderr, "target 'REQ-0900' does not resolve");
+  assertNotMatch(stderr, /default 'Allocated-to'/);
+  assertStringIncludes(
+    stderr,
+    "create: REQ-0002 needs required attributes: Allocated-to\n",
+  );
+});
+
+Deno.test("create: a required allocation can use a default target outside the input paths", async () => {
+  const { code, stderr } = await markspec(["create", "requirement", "req.md"], {
+    files: {
+      ...BASE_FILES,
+      ".markspec.yaml": BASE_FILES[".markspec.yaml"] +
+        "default-attributes:\n  Allocated-to: SWC-0001\n",
+      "profiles/typed/markspec.yaml": PROFILE_YAML +
+        `      required: [Allocated-to]
+      traceability:
+        Allocated-to: {target: [software-component]}
+    software-component:
+      extends: SoftwareComponent
+      display-id-pattern: "SWC-{n:04d}"
+`,
+      "req.md": "# Requirements\n",
+      "components.md": `- [SWC-0001] Recorder
+
+  The recorder retains events.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+    },
+  });
+  assertEquals(code, 0, stderr);
+  assertEquals(stderr, "");
+});
