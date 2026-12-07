@@ -282,53 +282,11 @@ HTML comments: `<!-- markspec:NAME -->`. Invisible on GitHub/GitLab.
   inset: 3pt,
   table.header[*Directive*][*Purpose*],
   [`glossary`], [Term definitions],
-  [`summary`], [Book table of contents],
-  [`deck`], [Slide deck],
-  [`references`], [Standards registry],
-  [`deprecated`], [Mark deprecated],
-  [`paginate`], [Pagination (deck)],
+  [`references`], [References listing],
+  [`components`], [Components listing],
 )
 
-Auto-detected: `glossary` from `GLOSSARY.md`, `summary` from `SUMMARY.md`.
-
-== Inline directives
-
-#table(
-  columns: (auto, 1fr),
-  stroke: 0.4pt + luma(180),
-  inset: 3pt,
-  table.header[*Directive*][*Purpose*],
-  [`break page`], [Page break],
-  [`break column`], [Column break],
-  [`columns 2`], [Multi-column],
-  [`section Name`], [Deck section],
-  [`notes`], [Speaker notes],
-)
-
-Close range directives with `<!-- markspec:end NAME -->`.
-
-== Multi-column
-
-#code[```markdown
-<!-- markspec:columns 2 -->
-
-Left column.
-
-<!-- markspec:break column -->
-
-Right column.
-
-<!-- markspec:end columns -->
-```]
-
-== Speaker notes (deck)
-
-#code[```markdown
-<!--
-markspec:notes
-Mention the 150ms requirement.
--->
-```]
+Auto-detected from `GLOSSARY.md`, `references.md`, `components.md`.
 
 == Lint suppression
 
@@ -342,32 +300,6 @@ Mention the 150ms requirement.
 ```]
 
 #colbreak()
-
-= Deck (presentations)
-
-`---` = slide break. `##` starts each slide.
-
-== Markdown source
-
-#code[```markdown
-# Presentation Title
-
-<!-- markspec:deck -->
-
-## First Slide
-
-Content here.
-
----
-
-## Second Slide
-
-More content.
-
-<!-- markspec:section Demo -->
-
-## Demo Slide
-```]
 
 = Mustache references
 
@@ -473,9 +405,9 @@ Automotive Safety Integrity Level...
   table.header[*Type*][*Detection*][*Description*],
   [`doc`], [default], [Any Markdown file],
   [`glossary`], [name/directive], [Terms],
-  [`summary`], [name/directive], [Book TOC],
+  [`summary`], [name], [Book TOC],
   [`references`], [name/directive], [Standards],
-  [`deck`], [directive only], [Slides],
+  [`components`], [name/directive], [Components],
   [`code`], [extension], [Source + doc comments],
 )
 

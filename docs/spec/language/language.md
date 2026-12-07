@@ -1236,10 +1236,8 @@ Properties of this rule:
 - **Independent of profile** — shape resolution completes without consulting any
   profile.
 
-When a new entry is authored without an `Id:` attribute, `markspec fmt`
-classifies it using a heuristic on the display ID and the document directive
-(see Part 3), then either mints a fresh ULID (Authored) or prompts for a URI
-(Reference). Once `Id:` is assigned, the shape is fixed by the value's format.
+When an entry has no `Id:` attribute, `markspec fmt` mints a ULID for it. The
+author of a Reference entry writes its URI in `Id:`.
 
 ### 2.5 Attribute value types
 
@@ -1440,19 +1438,6 @@ the payload.
 <!-- markspec:glossary -->
 ```
 
-**Example 14 — multiple directives in one comment:**
-
-```markdown
-<!--
-markspec:deck
-markspec:paginate
--->
-```
-
-Each `markspec:` line begins a separate directive; see the parsing rules below
-for how a directive that takes a payload (such as the range directives
-`markspec:columns` or `markspec:section`) extends it onto continuation lines.
-
 **Parsing rules:**
 
 1. Scan each HTML comment for lines starting with `markspec:`.
@@ -1460,7 +1445,6 @@ for how a directive that takes a payload (such as the range directives
 3. Remainder of line is the start of the payload.
 4. Lines not starting with `markspec:` are payload continuation.
 5. A new `markspec:` line or `-->` terminates the payload.
-6. Range directives closed by `<!-- markspec:end NAME -->`.
 
 A `markspec:` directive comment is permitted anywhere inside an entry body and
 is inert there — it is not entry content and never a trailer line, regardless of
@@ -1469,26 +1453,18 @@ non-directive raw HTML in a body is rejected (MSL-B043).
 
 ### 3.2 Document directives
 
-Placed in the first HTML comment after the H1 heading.
+Place the directive in an HTML comment after the H1 heading.
 
-| Directive             | Payload | Context |
-| --------------------- | ------- | ------- |
-| `markspec:glossary`   | none    | doc     |
-| `markspec:summary`    | none    | doc     |
-| `markspec:deck`       | none    | deck    |
-| `markspec:specs`      | none    | doc     |
-| `markspec:tests`      | none    | doc     |
-| `markspec:elements`   | none    | doc     |
-| `markspec:references` | none    | doc     |
-| `markspec:paginate`   | none    | deck    |
+| Directive             | Payload | Marks the document as                            |
+| --------------------- | ------- | ------------------------------------------------ |
+| `markspec:glossary`   | none    | a glossary (§4.3)                                |
+| `markspec:references` | none    | a references listing: Reference citations (§6.5) |
+| `markspec:components` | none    | a components listing: Component entries          |
 
-Type directives (`glossary`, `summary`, `deck`) are mutually exclusive.
-Family-hint directives (`specs`, `tests`, `elements`, `references`) hint at the
-predominant entry family in the document — used by `markspec fmt` to classify
-new entries before they carry an identity attribute. `markspec:references`
-additionally marks the document as a **references listing** whose entries are
-validated as bibliographic Reference citations (§6.5). `doc` is the default — no
-directive for it.
+A document carries at most one of these directives (`MSL-L012`). The file names
+`glossary.md`, `references.md` and `components.md`, in any letter case, have the
+same effect without a directive. Use the directive when the file has a different
+name. MarkSpec ignores a directive with any other name.
 
 Cross-repository federation is **not** declared with a directive. A project
 declares its upstreams in `project.yaml` via the `dependencies:` and
@@ -1498,31 +1474,7 @@ offline from a local snapshot cache. See §6.5.
 Document-level retirement uses the `deprecated:` front-matter key (or
 `supersedes:` for replacement retirement), not a directive. See §6.2.
 
-`glossary` and `summary` are auto-detected from filename (`GLOSSARY.md`,
-`SUMMARY.md`). Family-hint directives are auto-detected from filename:
-`tests.md` implies `markspec:tests`, `elements.md` implies `markspec:elements`,
-`references.md` implies `markspec:references`. The directive is needed when the
-file has a different name. `deck` is never auto-detected — it always requires an
-explicit directive.
-
-**Example 15 — deck with pagination:**
-
-```markdown
-# Architecture Review
-
-<!--
-markspec:deck
-markspec:paginate
--->
-
----
-
-## System Boundaries
-
-...
-```
-
-**Example 16 — deprecated glossary:**
+**Example 14 — deprecated glossary:**
 
 ```markdown
 ---
@@ -1544,7 +1496,7 @@ deprecated: "Archived after platform migration; content no longer maintained."
 # Legacy Terms
 ```
 
-**Example 17 — references listing directive:**
+**Example 15 — references listing directive:**
 
 ```markdown
 # Braking Standards
@@ -1560,85 +1512,17 @@ takes no payload; the filename `references.md` triggers the same listing without
 the directive. Federating against another project's entries is a `project.yaml`
 concern, not a directive — see §6.5.
 
-### 3.3 Inline directives
-
-Placed anywhere in the document body.
-
-| Directive          | Payload          | Closing                | Context |
-| ------------------ | ---------------- | ---------------------- | ------- |
-| `markspec:break`   | `page`, `column` | —                      | both    |
-| `markspec:columns` | count (`2`, `3`) | `markspec:end columns` | both    |
-| `markspec:section` | section name     | —                      | deck    |
-| `markspec:notes`   | free text        | inside comment         | deck    |
-
 No directive suppresses diagnostics or excludes content from MarkSpec
-processing. To silence a prose-lint finding on one entry, see §3.4.
+processing. To silence a prose-lint finding on one entry, see §3.3.
 
-**Example 18 — multi-column layout:**
-
-```markdown
-<!-- markspec:columns 2 -->
-
-Content in the first column.
-
-<!-- markspec:break column -->
-
-Content in the second column.
-
-<!-- markspec:end columns -->
-```
-
-In decks, `markspec:break column` works within a slide without the
-`markspec:columns` range — slide boundaries are the implicit region.
-
-**Example 19 — slide section:**
-
-```markdown
----
-
-<!-- markspec:section Architecture -->
-
-## System Boundaries
-
-A high-level view of the braking subsystem
-
----
-
-## Component Design
-
-...
-```
-
-The section name appears in slide footers until the next `markspec:section`.
-
-**Example 20 — speaker notes:**
-
-```markdown
-<!--
-markspec:notes
-Mention the 150ms response time requirement from
-STK_BRK_0001. The debounce window was determined
-by bench testing with the Bosch sensor module.
--->
-```
-
-Notes are entirely inside an HTML comment. The `-->` closes the payload — no
-`markspec:end notes` needed.
-
-**Example 21 — page break:**
-
-```markdown
-<!-- markspec:break page -->
-```
-
-### 3.4 Lint suppression
+### 3.3 Lint suppression
 
 Two trailer attributes, not a directive, silence prose-lint findings on one
 entry. `Markspec-disable:` holds one or more `MSL-Q` codes, separated by commas.
 `Rationale:` states the reason; without it, nothing is silenced and `MSL-Q900`
 is reported.
 
-**Example 22 — lint suppression:**
+**Example 16 — lint suppression:**
 
 ```markdown
 - [SRS_BRK_0108] Legacy inherited requirement
@@ -1668,7 +1552,7 @@ The book source directory contains the `SUMMARY.md` and all files it references.
 Directory structure is free-form — the `SUMMARY.md` defines the navigation, not
 the file tree.
 
-**Example 23 — book source directory:**
+**Example 17 — book source directory:**
 
 ```text
 src/
@@ -1695,7 +1579,7 @@ decides what appears and in what order.
 The core structure is a nested list of links. Each link is a chapter. Nesting
 creates sub-chapters.
 
-**Example 24 — SUMMARY.md without parts:**
+**Example 18 — SUMMARY.md without parts:**
 
 ```markdown
 # Braking Controller
@@ -1715,7 +1599,7 @@ creates sub-chapters.
   Rendered as unclickable section dividers.
 - **Separators** — `---` separates front matter, body, and back matter.
 
-**Example 25 — SUMMARY.md with front matter, parts, back matter, and annexes:**
+**Example 19 — SUMMARY.md with front matter, parts, back matter, and annexes:**
 
 ```markdown
 # Braking Controller
@@ -1786,7 +1670,7 @@ Both render without numbering.
 The glossary is a `GLOSSARY.md` file (or any file with a `markspec:glossary`
 directive). It uses heading-based structure.
 
-**Example 26 — glossary:**
+**Example 20 — glossary:**
 
 ```markdown
 # Glossary
@@ -1840,19 +1724,19 @@ They use double braces: `{{namespace.id}}`.
 
 ### 5.1 Syntax
 
-**Example 27 — spec and test references:**
+**Example 21 — spec and test references:**
 
 ```markdown
 This module implements {{spec.SRS_BRK_0107}}. Verified by {{test.SWT_BRK_0107}}.
 ```
 
-**Example 28 — reference to a standard:**
+**Example 22 — reference to a standard:**
 
 ```markdown
 Derived from {{ref.ISO-26262-6}}.
 ```
 
-**Example 29 — figure, table, and heading references:**
+**Example 23 — figure, table, and heading references:**
 
 ```markdown
 See {{fig.system-overview}} and {{tbl.sensor-thresholds}}. Refer to
@@ -1998,14 +1882,14 @@ via `labels:` and/or `deprecated:` via front matter. Replacement is via
 
 ### 6.3 Document types
 
-| Type         | Detection                    | Description                       |
-| ------------ | ---------------------------- | --------------------------------- |
-| `doc`        | default                      | Any Markdown file                 |
-| `glossary`   | `GLOSSARY.md` or directive   | Heading-based term definitions    |
-| `summary`    | `SUMMARY.md` or directive    | Book table of contents            |
-| `references` | `references.md` or directive | Reference-entry collection        |
-| `deck`       | directive only               | Slide deck (`---` = slide breaks) |
-| `code`       | file extension               | Source files with doc comments    |
+| Type         | Detection                    | Description                    |
+| ------------ | ---------------------------- | ------------------------------ |
+| `doc`        | default                      | Any Markdown file              |
+| `glossary`   | `GLOSSARY.md` or directive   | Heading-based term definitions |
+| `summary`    | `SUMMARY.md`                 | Book table of contents         |
+| `references` | `references.md` or directive | Reference-entry collection     |
+| `components` | `components.md` or directive | Component-entry collection     |
+| `code`       | file extension               | Source files with doc comments |
 
 Profiles may declare additional document types and bind them to per-type
 collections (e.g., `requirements.md`, `tests.md` mapped to specific
@@ -2017,11 +1901,8 @@ profile-declared Authored types). The core ships only the generic types above.
 - **glossary** — one H1 (title), H2 (letter groups), H3 (terms).
 - **summary** — first H1 is the book title, additional H1s are part headings.
   Exempt from single-H1.
-- **references** and other profile-declared collection types — one H1, standard
-  heading rules.
-- **deck** — one H1 (deck title). `---` creates slide breaks. H2 headings start
-  each slide. Heading hierarchy is per-slide — H3/H4 within a slide are valid
-  regardless of other slides.
+- **references**, **components** and profile-declared collection types — one H1,
+  standard heading rules.
 
 ### 6.4 Content entities
 

@@ -644,6 +644,12 @@ After `Id:` is assigned, the linter verifies:
 
 ## Part 5 — Document Type Directives
 
+Amended 2026-12-08 by #1155: the core acts on three directives, `glossary`,
+`references` and `components`, and on the matching file names. `markspec fmt`
+does not read directives, and profiles cannot declare them. A directive that
+conflicts with the file name is an `MSL-L011` error, not an override. This
+replaces the rest of Part 5 where they differ.
+
 Document directives are **optional hints** used by `markspec fmt` to classify
 new entries that do not yet have an `Id:` attribute, and by the linter to warn
 about organizational conventions.

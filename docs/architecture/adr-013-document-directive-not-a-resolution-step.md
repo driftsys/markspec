@@ -82,6 +82,15 @@ recorded decision, not a code defect.
 - The reviewers' raw "type chain 30% / step 7 missing" framing stands in the
   numbers, but is correctly reclassified as deferred-by-design.
 
+## Amendment (2026-12-08, #1155)
+
+The family-hint directives `markspec:specs`, `markspec:tests` and
+`markspec:elements` were never implemented in `markspec fmt`, and `language.md`
+§3.2 no longer lists them. The text of this ADR that calls them a `markspec fmt`
+aid, including its quotations of §3.2, describes a design that was not built.
+The decision that the validator does not resolve a type from a document
+directive still holds.
+
 ## Dependencies
 
 - [`docs/spec/language/language.md`](../spec/language/language.md) §2.4

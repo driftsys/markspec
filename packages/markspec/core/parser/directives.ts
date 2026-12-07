@@ -3,9 +3,9 @@
  *
  * Extracts MarkSpec directives from HTML comments in Markdown files.
  *
- * Directives use the form `<!-- markspec:<name> <payload> -->` and allow
- * documents to carry processing hints such as output mode, deprecation
- * notices, or slide layout declarations.
+ * Directives use the form `<!-- markspec:<name> <payload> -->` and mark a
+ * document as a listing: `glossary`, `references` or `components`. Other
+ * names are extracted too, but nothing acts on them.
  */
 
 import type { Directive, SourceLocation } from "../model/mod.ts";

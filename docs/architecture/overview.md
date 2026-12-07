@@ -172,9 +172,9 @@ so analysis and formatting are lossless and deterministic.
   CommonMark-semantic equivalence comparator (entry bodies also by body block
   kinds, #1010).
 - **Document directive, not a resolution step**
-  ([ADR-013](./adr-013-document-directive-not-a-resolution-step.md)) — the
-  family-hint document directive is a `fmt` concern, deliberately kept out of
-  the validator's type-resolution chain.
+  ([ADR-013](./adr-013-document-directive-not-a-resolution-step.md)) — a
+  document directive is deliberately kept out of the validator's type-resolution
+  chain.
 
 ## Classification, types, and identifiers
 

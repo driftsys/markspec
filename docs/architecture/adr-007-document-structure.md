@@ -222,6 +222,12 @@ The document-type directive (`<!-- markspec:references -->`,
 equivalent in meaning. When both are present, front matter takes precedence.
 Tooling warns on conflict.
 
+Amended 2026-12-08 by #1155: `markspec:tests` has no effect and is no longer in
+the language specification. The `document-type` key is not compared with the
+directive or the file name: it does not make a document a listing, it overrides
+nothing, and no conflict is reported. This replaces the paragraph above and the
+`document-type` row of the key table.
+
 ## Consequences
 
 ### Integration with SSGs becomes frictionless
