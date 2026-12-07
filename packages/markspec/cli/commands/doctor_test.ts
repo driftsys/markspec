@@ -39,14 +39,14 @@ for (const format of ["text", "json"]) {
         assertEquals(output.lockfile, { present: true });
         assertEquals(output.diagnostics, [{
           severity: "warning",
-          code: "MSL-L001",
+          code: "MSL-L301",
           message,
         }]);
       } else {
         assertEquals(stdout, []);
         assertStringIncludes(
           stderr.join("\n"),
-          `warning[MSL-L001]: ${message}`,
+          `warning[MSL-L301]: ${message}`,
         );
         assertEquals(stderr.join("\n").includes("edges in sync"), false);
       }

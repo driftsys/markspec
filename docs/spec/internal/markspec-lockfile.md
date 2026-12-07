@@ -269,11 +269,11 @@ availability (project choice; the lockfile is the source of truth either way).
 
 The lockfile family is `MSL-L###`. See ADR-012 for the full catalogue.
 
-| Sub-range | Concern                   |
-| --------- | ------------------------- |
-| L0xx      | Lockfile parse + schema   |
-| L1xx      | Upstream resolution       |
-| L2xx      | Drift (locked vs current) |
+| Sub-range | Concern                                                                            |
+| --------- | ---------------------------------------------------------------------------------- |
+| L1xx      | Upstream resolution                                                                |
+| L2xx      | Drift (locked vs current)                                                          |
+| L3xx      | Lockfile parse + schema, identity-only Reference (`L310`), stale lockfile (`L311`) |
 
 ## 10. CLI surface
 

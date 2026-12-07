@@ -23,18 +23,26 @@ edges-count = 0
   assertEquals(result.lockfile.meta.lockedAt, "2026-05-25T12:00:00Z");
 });
 
-Deno.test("parseLockfile: malformed TOML → MSL-L001", () => {
+Deno.test("parseLockfile: malformed TOML → MSL-L301", () => {
   const result = parseLockfile("this is not [[[ valid toml");
   assertEquals(result.lockfile, undefined);
-  assertEquals(result.diagnostics[0].code, "MSL-L001");
+  assertEquals(result.diagnostics[0].code, "MSL-L301");
 });
 
-Deno.test("parseLockfile: schema > supported → MSL-L002", () => {
+Deno.test("parseLockfile: schema > supported → MSL-L302", () => {
   const toml =
     `schema = 99\n\n[meta]\nmarkspec-schema = 1\nlocked-at = "2026-05-25T12:00:00Z"\n\n[generated-cache]\nedges-hash = "sha256:0"\nedges-count = 0\n`;
   const result = parseLockfile(toml);
   assertEquals(result.lockfile, undefined);
-  assertEquals(result.diagnostics[0].code, "MSL-L002");
+  assertEquals(result.diagnostics[0].code, "MSL-L302");
+});
+
+Deno.test("parseLockfile: schema < 1 → MSL-L303", () => {
+  const toml =
+    `schema = 0\n\n[meta]\nmarkspec-schema = 1\nlocked-at = "2026-05-25T12:00:00Z"\n\n[generated-cache]\nedges-hash = "sha256:0"\nedges-count = 0\n`;
+  const result = parseLockfile(toml);
+  assertEquals(result.lockfile, undefined);
+  assertEquals(result.diagnostics[0].code, "MSL-L303");
 });
 
 Deno.test("parseLockfile: parses References array sorted", () => {
@@ -66,7 +74,7 @@ edges-count = 0
   }
 });
 
-Deno.test("parseLockfile: [[upstream.profile]] missing 'specifier' → MSL-L001", () => {
+Deno.test("parseLockfile: [[upstream.profile]] missing 'specifier' → MSL-L301", () => {
   const toml = `
 schema = 1
 [meta]
@@ -85,10 +93,10 @@ edges-count = 0
 `;
   const r = parseLockfile(toml);
   assertEquals(r.lockfile, undefined);
-  assertEquals(r.diagnostics[0].code, "MSL-L001");
+  assertEquals(r.diagnostics[0].code, "MSL-L301");
 });
 
-Deno.test("parseLockfile: [[bound-entry.binding]] bad direction → MSL-L001", () => {
+Deno.test("parseLockfile: [[bound-entry.binding]] bad direction → MSL-L301", () => {
   const toml = `
 schema = 1
 [meta]
@@ -110,10 +118,10 @@ edges-count = 0
 `;
   const r = parseLockfile(toml);
   assertEquals(r.lockfile, undefined);
-  assertEquals(r.diagnostics[0].code, "MSL-L001");
+  assertEquals(r.diagnostics[0].code, "MSL-L301");
 });
 
-Deno.test("parseLockfile: missing [generated-cache] → MSL-L001", () => {
+Deno.test("parseLockfile: missing [generated-cache] → MSL-L301", () => {
   const toml = `
 schema = 1
 [meta]
@@ -122,7 +130,7 @@ locked-at = "2026-05-25T12:00:00Z"
 `;
   const r = parseLockfile(toml);
   assertEquals(r.lockfile, undefined);
-  assertEquals(r.diagnostics[0].code, "MSL-L001");
+  assertEquals(r.diagnostics[0].code, "MSL-L301");
 });
 
 // ---------------------------------------------------------------------------
@@ -182,7 +190,7 @@ edges-count = 0
   assertEquals(lockfile?.meta.toolchain, undefined);
 });
 
-Deno.test("parseLockfile: malformed min-version → MSL-L030", () => {
+Deno.test("parseLockfile: malformed min-version → MSL-L330", () => {
   const cases: readonly string[] = [
     "0.6.1", // three components
     "v0.6", // v prefix
@@ -219,15 +227,15 @@ edges-count = 0
     );
     assertEquals(
       diagnostics[0].code,
-      "MSL-L030",
+      "MSL-L330",
       `wrong code for ${JSON.stringify(bad)}`,
     );
   }
 });
 
-Deno.test("parseLockfile: min-version as TOML number → MSL-L031", () => {
+Deno.test("parseLockfile: min-version as TOML number → MSL-L331", () => {
   // TOML parses `0.6` (unquoted) as a float, not a string. The parser
-  // must reject this with MSL-L031 since min-version must be a string.
+  // must reject this with MSL-L331 since min-version must be a string.
   const toml = `schema = 1
 
 [meta]
@@ -244,13 +252,13 @@ edges-count = 0
   const { lockfile, diagnostics } = parseLockfile(toml);
   assertEquals(lockfile, undefined);
   assertEquals(diagnostics.length, 1);
-  assertEquals(diagnostics[0].code, "MSL-L031");
+  assertEquals(diagnostics[0].code, "MSL-L331");
 });
 
-Deno.test("parseLockfile: meta.toolchain as scalar → MSL-L032", () => {
+Deno.test("parseLockfile: meta.toolchain as scalar → MSL-L332", () => {
   // If the user writes `toolchain = "0.6"` directly under [meta] rather
   // than `[meta.toolchain]` as a table, the value is a string, not a
-  // table. The parser must reject with MSL-L032.
+  // table. The parser must reject with MSL-L332.
   const toml = `schema = 1
 
 [meta]
@@ -265,7 +273,7 @@ edges-count = 0
   const { lockfile, diagnostics } = parseLockfile(toml);
   assertEquals(lockfile, undefined);
   assertEquals(diagnostics.length, 1);
-  assertEquals(diagnostics[0].code, "MSL-L032");
+  assertEquals(diagnostics[0].code, "MSL-L332");
 });
 
 // ---------------------------------------------------------------------------
@@ -323,7 +331,7 @@ edges-count = 0
   assertEquals(parsed.lockfile?.edges, []);
 });
 
-Deno.test("parseLockfile: [[edge]] missing source-ulid → MSL-L001", () => {
+Deno.test("parseLockfile: [[edge]] missing source-ulid → MSL-L301", () => {
   const toml = `schema = 1
 [meta]
 markspec-schema = 1
@@ -340,5 +348,5 @@ edges-count = 0
   const parsed = parseLockfile(toml);
   assertEquals(parsed.lockfile, undefined);
   assertEquals(parsed.diagnostics.length, 1);
-  assertEquals(parsed.diagnostics[0].code, "MSL-L001");
+  assertEquals(parsed.diagnostics[0].code, "MSL-L301");
 });

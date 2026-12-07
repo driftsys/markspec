@@ -2147,11 +2147,6 @@ directions with `scripts/check_diagnostic_docs.sh`.
 | `MSL-DEPRECATED-ATTR-###` | Deprecated attribute keys                    | §1.3                                                                                                          |
 | `MSL-PROFILE-COLOR-###`   | Profile colors                               | [Profile schema §B.7](../model/annex-profile-schema.md)                                                       |
 
-Some `MSL-L` codes have two meanings. `MSL-L001` to `MSL-L003` are both
-link-rule codes (§8.4) and lockfile codes (§8.10). `MSL-L010`, `MSL-L011` and
-`MSL-L030` to `MSL-L032` are both listing-directive codes and lockfile codes
-(§8.10). #1146 tracks giving one group distinct codes.
-
 ### 8.1 Severity
 
 | Severity    | CI behavior                       |
@@ -2218,9 +2213,9 @@ rules; `MSL-L005` is reported by `markspec compile`.
 
 | ID         | Severity | Rule                                                                                                                                                                  |
 | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-L001` | error    | A trace relation that the profile's trace rule requires has no value. Also a lockfile code (§8.10).                                                                   |
-| `MSL-L002` | error    | A trace relation has more values than its trace rule's upper cardinality. Also a lockfile code (§8.10).                                                               |
-| `MSL-L003` | error    | A trace relation has fewer values than its trace rule's lower cardinality. Also a lockfile code (§8.10).                                                              |
+| `MSL-L001` | error    | A trace relation that the profile's trace rule requires has no value.                                                                                                 |
+| `MSL-L002` | error    | A trace relation has more values than its trace rule's upper cardinality.                                                                                             |
+| `MSL-L003` | error    | A trace relation has fewer values than its trace rule's lower cardinality.                                                                                            |
 | `MSL-L004` | error    | A trace target resolves to a local entry (authored or Reference) whose type or shape the trace rule does not accept. Upstream targets are exempt.                     |
 | `MSL-L005` | warning  | An authored inverse attribute (such as `Verified-by:`) differs from the generated inverse values. The compiler replaces it with the union of both.                    |
 | `MSL-L006` | warning  | Profile trace-relation target does not resolve to any entry (resolved by display ID or ULID). Scheme-qualified URIs are exempt.                                       |
@@ -2311,14 +2306,6 @@ The lockfile (`MSL-L###`) and external-sync (`MSL-S###`) diagnostic families
 
 | ID         | Severity | Rule                                                                                                                                                                                                                                                                                           |
 | ---------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MSL-L001` | error    | `markspec.lock` is not valid TOML, or a required field (`schema`, `[meta]`, `locked-at`, `markspec-schema`, `[generated-cache]`) is missing or invalid. Also a link-rule code (§8.4).                                                                                                          |
-| `MSL-L002` | error    | The lockfile `schema` is newer than the schema this `markspec` supports. Also a link-rule code (§8.4).                                                                                                                                                                                         |
-| `MSL-L003` | error    | The lockfile `schema` is below 1. Also a link-rule code (§8.4).                                                                                                                                                                                                                                |
-| `MSL-L010` | info     | A Reference entry has no `Reference-url:`; `markspec lock` records its identity only, with no hash and no drift detection. Also a listing-directive code.                                                                                                                                      |
-| `MSL-L011` | info     | `markspec.lock` is more than 60 days old; `markspec fmt` suggests running `markspec lock`. Also a listing-directive code.                                                                                                                                                                      |
-| `MSL-L030` | error    | `[meta.toolchain].min-version` in `markspec.lock` is not `MAJOR.MINOR`. Also a listing-directive code.                                                                                                                                                                                         |
-| `MSL-L031` | error    | `[meta.toolchain].min-version` in `markspec.lock` is not a string. Also a listing-directive code.                                                                                                                                                                                              |
-| `MSL-L032` | error    | `[meta.toolchain]` in `markspec.lock` is not a table. Also a listing-directive code.                                                                                                                                                                                                           |
 | `MSL-L101` | warning  | The `Reference-url:` fetch of a Reference entry failed; the lockfile records its identity only.                                                                                                                                                                                                |
 | `MSL-L102` | warning  | A profile tier manifest could not be read; its hash is recorded as `sha256:0`.                                                                                                                                                                                                                 |
 | `MSL-L201` | error    | `markspec.lock` is missing under `markspec lock --check` or `markspec compile --frozen`.                                                                                                                                                                                                       |
@@ -2331,18 +2318,24 @@ The lockfile (`MSL-L###`) and external-sync (`MSL-S###`) diagnostic families
 | `MSL-L214` | warning  | Restore-flow snapshot mismatch: a `references:` cache needed restoring, but the re-fetched content's hash no longer matches the pinned snapshot (the published site moved). Emitted during `markspec lock`; run `markspec lock --update=<id>` to move the pin deliberately.                    |
 | `MSL-L215` | warning  | A `dependencies:` pin resolved to a branch or bare sha, not a tag (an unreleased state). Advisory by default; promoted to an error under `markspec check --strict` — release builds require every dependency to be tag-pinned.                                                                 |
 | `MSL-L216` | warning  | An upstream id is claimed by both a `references:` and a `dependencies:` entry. The dependency is skipped (the reference snapshot owns the shared cache); set a distinct `name:` on one of them. Emitted by `markspec lock`, which then exits 2.                                                |
+| `MSL-L301` | error    | `markspec.lock` is not valid TOML, or a required field (`schema`, `[meta]`, `locked-at`, `markspec-schema`, `[generated-cache]`) is missing or invalid.                                                                                                                                        |
+| `MSL-L302` | error    | The lockfile `schema` is newer than the schema this `markspec` supports.                                                                                                                                                                                                                       |
+| `MSL-L303` | error    | The lockfile `schema` is below 1.                                                                                                                                                                                                                                                              |
+| `MSL-L310` | info     | A Reference entry has no `Reference-url:`; `markspec lock` records its identity only, with no hash and no drift detection.                                                                                                                                                                     |
+| `MSL-L311` | info     | `markspec.lock` is more than 60 days old; `markspec fmt` suggests running `markspec lock`.                                                                                                                                                                                                     |
+| `MSL-L330` | error    | `[meta.toolchain].min-version` in `markspec.lock` is not `MAJOR.MINOR`.                                                                                                                                                                                                                        |
+| `MSL-L331` | error    | `[meta.toolchain].min-version` in `markspec.lock` is not a string.                                                                                                                                                                                                                             |
+| `MSL-L332` | error    | `[meta.toolchain]` in `markspec.lock` is not a table.                                                                                                                                                                                                                                          |
 
-> **Prefix overlap (known, pre-existing).** The `MSL-L###` lockfile family
-> shares its prefix with §8.4's link rules and with the listing directives, and
-> some codes have a meaning in both (see the note after the family index, and
-> #1146). Code names are a public interface, so renumbering is a breaking change
-> deferred to the ADR-012 scheme migration.
+> **Shared prefix.** The lockfile codes, §8.4's link rules and the listing
+> directives share the `MSL-L###` prefix. Lockfile codes are `MSL-L1xx` to
+> `MSL-L3xx`; link-rule and listing codes are `MSL-L0xx`.
 
-The lockfile parser reports `MSL-L001` to `MSL-L003` and `MSL-L030` to
-`MSL-L032`; each command that reads `markspec.lock` decides how it shows them.
+The lockfile parser reports `MSL-L301` to `MSL-L303` and `MSL-L330` to
+`MSL-L332`; each command that reads `markspec.lock` decides how it shows them.
 `markspec lock --check` and `markspec compile --frozen` report `MSL-L201`,
 `MSL-L202`, `MSL-L203`, `MSL-L210` and `MSL-L211`. `markspec lock` reports
-`MSL-L010`, `MSL-L101` and `MSL-L102`. `markspec fmt` prints `MSL-L011`.
+`MSL-L310`, `MSL-L101` and `MSL-L102`. `markspec fmt` prints `MSL-L311`.
 
 The external-sync codes `MSL-S001` to `MSL-S004` report errors in a sync mapping
 file. They are described in the external sync model

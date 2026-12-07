@@ -530,7 +530,7 @@ Deno.test("buildCodeActions: MSL-M060 with malformed message yields no action", 
 // Task 27 — MSL-L / MSL-S code actions
 // ─────────────────────────────────────────────────────────────────────
 
-Deno.test("MSL-L010: code action adds Reference-url placeholder", () => {
+Deno.test("MSL-L310: code action adds Reference-url placeholder", () => {
   const docText = `- [@ISO-26262-6] ISO 26262 Part 6
 
       Id: urn:iso:std:iso:26262:-6:ed-2
@@ -538,7 +538,7 @@ Deno.test("MSL-L010: code action adds Reference-url placeholder", () => {
   const actions = buildCodeActions(
     "file:///t.md",
     [diag({
-      code: "MSL-L010",
+      code: "MSL-L310",
       message: "Reference 'ISO-26262-6' has no Reference-url:",
       line: 0,
       character: 0,
@@ -547,6 +547,24 @@ Deno.test("MSL-L010: code action adds Reference-url placeholder", () => {
   );
   assertEquals(actions.length, 1);
   assertEquals(actions[0].title.includes("Reference-url"), true);
+});
+
+Deno.test("MSL-L010: the listing diagnostic gets no Reference-url action (#1146)", () => {
+  const docText = `- [@ISO-26262-6] ISO 26262 Part 6
+
+      Id: urn:iso:std:iso:26262:-6:ed-2
+`;
+  const actions = buildCodeActions(
+    "file:///t.md",
+    [diag({
+      code: "MSL-L010",
+      message: "redundant directive '<!-- markspec:references -->'",
+      line: 0,
+      character: 0,
+    })],
+    docText,
+  );
+  assertEquals(actions, []);
 });
 
 Deno.test("MSL-S003: code action replaces newest-wins with manual", () => {

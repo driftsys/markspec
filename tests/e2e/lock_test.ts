@@ -1,7 +1,7 @@
 /**
  * @module tests/e2e/lock_test
  *
- * E2E tests for `markspec lock`: basic lockfile write and MSL-L010 emission.
+ * E2E tests for `markspec lock`: basic lockfile write and MSL-L310 emission.
  *
  * These tests exercise the blackbox CLI surface only — no imports from
  * source modules. All interaction is through the `markspec()` helper.
@@ -44,12 +44,13 @@ Deno.test("lock: --format json emits structured output to stdout", async () => {
   assertEquals(parsed.wrote, true);
 });
 
-Deno.test("lock: Reference without Reference-url emits MSL-L010 info", async () => {
+Deno.test("lock: Reference without Reference-url emits MSL-L310 info", async () => {
   const { code, stderr } = await markspec(["lock"], {
     "project.yaml": PROJECT_YAML,
     "reqs.md":
       `# Refs\n\n- [serde] Rust serialization\n\n      Id: pkg:cargo/serde@1.0.0\n`,
   });
   assertEquals(code, 0);
-  assertStringIncludes(stderr, "MSL-L010");
+  assertStringIncludes(stderr, "MSL-L310");
+  assertEquals(stderr.includes("MSL-L010"), false, stderr);
 });

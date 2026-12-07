@@ -95,14 +95,14 @@ Deno.test("doctor: a lockfile issue leaves the default issue count at zero", asy
   const report = await markspec(["doctor"], files);
   assertEquals(report.code, 2, report.stderr);
   assertStringIncludes(report.stderr, "Default attributes: ok");
-  assertStringIncludes(report.stderr, "warning[MSL-L001]");
+  assertStringIncludes(report.stderr, "warning[MSL-L301]");
 
   const json = await markspec(["doctor", "--format", "json"], files);
   assertEquals(json.code, 2, json.stderr);
   const output = JSON.parse(json.stdout);
   assertEquals(output.defaults.issues, 0);
   assertEquals(output.diagnostics.length, 1);
-  assertEquals(output.diagnostics[0].code, "MSL-L001");
+  assertEquals(output.diagnostics[0].code, "MSL-L301");
 });
 
 Deno.test("doctor: skips a nested project's defaults without a warning", async () => {
