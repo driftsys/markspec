@@ -23,11 +23,51 @@ import { normalizeLineEndings } from "../util/line_endings.ts";
 import { parseRenderSettings } from "../util/render_settings.ts";
 
 /**
- * YAML front-matter delimiter — `---` at start of file, closing `---`, then
- * any number of trailing newlines so the stripped markdown begins cleanly.
+ * The closing `---` must occupy its own line, with optional spaces or tabs.
+ * Consume trailing blank lines so the stripped Markdown begins cleanly.
  * Empty YAML body (`---\n---\n`) is accepted.
  */
-const FRONT_MATTER_RE = /^---\r?\n([\s\S]*?)(?:\r?\n)?---\r?\n?(?:\r?\n)*/;
+const FRONT_MATTER_RE =
+  /^---(?:\r\n?|\n)([\s\S]*?)(?:\r\n?|\n)?(?<=[\r\n])---[ \t]*(?:\r\n?|\n|$)(?:\r\n?|\n)*/;
+
+/**
+ * Ignore hashes in simple scalars. Preserve the block when it contains a hash
+ * and uses syntax this scan cannot classify, such as a multiline quote.
+ */
+function hasPossibleYamlComment(yaml: string): boolean {
+  if (!yaml.includes("#")) return false;
+
+  let blockIndent: number | undefined;
+  let inBlockContent = false;
+  for (const line of yaml.split(/\r\n?|\n/)) {
+    const indent = /^ */.exec(line)![0].length;
+    if (blockIndent !== undefined) {
+      if (!inBlockContent) blockIndent = Math.max(blockIndent, indent);
+      if (indent === line.length) continue;
+      if (indent >= blockIndent) {
+        inBlockContent = true;
+        continue;
+      }
+      blockIndent = undefined;
+    }
+    if (indent === line.length) continue;
+
+    const mapping = /^ *[\w-]+:(?:[ \t]+|$)(.*)$/.exec(line);
+    if (!mapping) return true;
+    const value = mapping[1].trimEnd();
+    if (/^[|>][+-]?$/.test(value)) {
+      blockIndent = indent + 1;
+      inBlockContent = false;
+    } else if (
+      value !== "" &&
+      !/^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')$/.test(value) &&
+      !(/^[\w][^:[\]{}]*$/.test(value) && !/[ \t]#/.test(value))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Normalize line endings and replace the YAML front matter with blank lines.
@@ -103,7 +143,7 @@ export interface FrontMatterResult {
   readonly markdown: string;
   /** Whether front matter was present. */
   readonly hadFrontMatter: boolean;
-  /** Whether the formatter must keep the original block to retain invalid core values. */
+  /** Whether the formatter must keep the original block to avoid losing text. */
   readonly preserveFrontMatter?: boolean;
 }
 
@@ -154,6 +194,7 @@ export function extractFrontMatter(
       diagnostics,
       markdown: remaining,
       hadFrontMatter: true,
+      preserveFrontMatter: true,
     };
   }
 
@@ -163,6 +204,7 @@ export function extractFrontMatter(
       diagnostics,
       markdown: remaining,
       hadFrontMatter: true,
+      preserveFrontMatter: yamlBody.trim() !== "",
     };
   }
 
@@ -178,6 +220,7 @@ export function extractFrontMatter(
       diagnostics,
       markdown: remaining,
       hadFrontMatter: true,
+      preserveFrontMatter: true,
     };
   }
 
@@ -188,7 +231,11 @@ export function extractFrontMatter(
   const core: Record<string, unknown> = {};
   const extra: Record<string, unknown> = {};
   let metadata: Record<string, unknown> | undefined;
-  let preserveFrontMatter = false;
+  // YAML can decode a scalar into an object, such as a timestamp into a Date.
+  // When the whole block or `metadata` is one, preserve the block without
+  // changing how extraction reports or exposes it.
+  let preserveFrontMatter = hasPossibleYamlComment(yamlBody) ||
+    Object.getPrototypeOf(raw) !== Object.prototype;
 
   for (const [key, value] of Object.entries(entries)) {
     if (FORBIDDEN_KEYS.has(key)) {
@@ -212,9 +259,11 @@ export function extractFrontMatter(
           message: "front matter 'metadata' must be a mapping",
           location: { file, line: 1, column: 1 },
         });
+        preserveFrontMatter = true;
         continue;
       }
       metadata = value as Record<string, unknown>;
+      preserveFrontMatter ||= Object.getPrototypeOf(value) !== Object.prototype;
       continue;
     }
 
@@ -227,6 +276,7 @@ export function extractFrontMatter(
           `use 'Labels: DRAFT' for draft state or 'deprecated: "<reason>"' for retirement`,
         location: { file, line: 1, column: 1 },
       });
+      preserveFrontMatter = true;
       continue;
     }
 
@@ -289,6 +339,7 @@ export function extractFrontMatter(
         `unknown front matter key '${key}' — must be core, profile-declared, 'metadata', or allowlisted in .markspec.yaml`,
       location: { file, line: 1, column: 1 },
     });
+    preserveFrontMatter = true;
   }
 
   const attributes: DocumentAttributes = {};

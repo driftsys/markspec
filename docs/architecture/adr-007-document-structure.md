@@ -256,7 +256,8 @@ symmetrizes the extension model.
 Old rule: "No front matter. Auto-fixed."\
 New rule: "Front matter keys must be one of: core, profile, `metadata`,
 allowlisted. Unknown keys are errors. Forbidden keys (`title`, `author`, `date`,
-etc.) are errors with auto-fix to remove."
+etc.) are errors with auto-fix to remove." The amendment of 2026-12-08 limits
+the auto-fix to a block that `markspec fmt` rewrites.
 
 ## Open questions (deferred)
 
@@ -305,3 +306,17 @@ as ordinary text. `markspec fmt` leaves the block unchanged.
 Alternative considered: parse TOML front matter and convert it to YAML in
 `markspec fmt`. Rejected, because it adds a second syntax for the same metadata,
 with its own parsing and conversion rules to maintain.
+
+## Amendment (2026-12-08, #1161)
+
+The closing delimiter is a line containing only `---` and optional trailing
+spaces or tabs. Parsing and PDF rendering use the same boundary.
+
+`markspec fmt` keeps the original block byte for byte when the YAML is invalid
+or a non-empty block is not a mapping, when `metadata:` is not a mapping, or
+when the block contains an unknown key, the retired `status:` key, or a YAML
+comment. Existing preservation for invalid core values also applies. The
+formatter removes forbidden keys only when it rewrites the block. It still
+formats the Markdown body and emits the existing diagnostics. A preserved block
+keeps its own line endings, whatever `end_of_line` says, and does not cause
+format drift on its own.

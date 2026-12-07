@@ -359,6 +359,99 @@ Deno.test("format: unchanged-input does not mutate source", () => {
 // Front matter
 // ---------------------------------------------------------------------------
 
+for (
+  const [name, yaml, codes] of [
+    ["invalid YAML", "labels: [a\n", ["MSL-D001"]],
+    ["non-mapping YAML", "\nProse.\n\n", ["MSL-D001"]],
+    ["non-mapping metadata", "metadata: draft\n", ["MSL-D001"]],
+    ["retired status", "status: draft\n", ["MSL-D002"]],
+    ["a YAML comment", "labels: [a] # Keep this comment\n", []],
+    ["an unknown key", "layout: p\n", ["MSL-D001"]],
+  ] as const
+) {
+  Deno.test(`format: preserves ${name} while formatting the body`, () => {
+    const block = `---\n${yaml}--- \t\n\n`;
+    const options = { file: "doc.md" };
+    const result = format(block + "# Title", options);
+    assertEquals(
+      result.diagnostics.map((d) => [d.code, d.location?.file]),
+      codes.map((code) => [code, "doc.md"]),
+    );
+    assertEquals(result.output, block + "# Title\n");
+    assertEquals(format(result.output, options).changed, false);
+    assertEquals(result.preservedRanges, [
+      { start: 0, end: block.split("\n").length - 1 },
+    ]);
+  });
+}
+
+Deno.test("format: normalizes an entry trailer below preserved front matter", () => {
+  const block = "---\nlayout: p\n---\n\n";
+  const result = format(
+    `${block}- [REQ-001] Title\n\n  Body.\n\n      Labels: A, B\n`,
+    { file: "doc.md", generateUlid: mockUlid() },
+  );
+  assertEquals(result.output.slice(0, block.length), block);
+  assertStringIncludes(result.output, `      Id: ${MOCK_ULID}\n`);
+  assertStringIncludes(result.output, "      Labels: A\n      Labels: B\n");
+});
+
+Deno.test("format: removes forbidden keys only from a block it rewrites", () => {
+  const yaml = "title: In YAML\nauthor: Alice\nlabels: [a]\n";
+  const body = "# In Markdown\n";
+  const result = format(`---\n${yaml}---\n\n${body}`);
+  assertEquals(result.output, `---\nlabels:\n  - a\n---\n\n${body}`);
+  assertEquals(result.diagnostics.map((d) => d.code), ["MSL-D001", "MSL-D001"]);
+
+  const preserved = `---\n${yaml}layout: p\n---\n\n${body}`;
+  assertEquals(format(preserved).output, preserved);
+});
+
+Deno.test("format: keeps inline dashes inside a front-matter value", () => {
+  const input = "---\ndocument-id: A---B\n---\n\n# Title\n";
+  assertEquals(format(input).output, input);
+});
+
+Deno.test("format: preserves front-matter bytes with mixed and configured line endings", () => {
+  const block = "---\r\nlabels: [a] # Comment\n--- \t\r\n\r\n";
+  const result = format(block + "# Title\r\n", { endOfLine: "lf" });
+  assertEquals(result.output, block + "# Title\n");
+  assertEquals(format(result.output, { endOfLine: "lf" }).changed, false);
+});
+
+Deno.test("format: keeps a tab marker inside preserved front matter", () => {
+  const input = "---\n\n-\t[REQ-001] Title\n---\n\n# Title\n";
+  assertEquals(format(input, { file: "doc.md" }).output, input);
+});
+
+Deno.test("format: a rewritten block keeps the line ending of the file", () => {
+  const result = format("---\r\nlabels: [a]\r\n---\r\n\r\n# Title\r\n");
+  assertEquals(
+    result.output,
+    "---\r\nlabels:\r\n  - a\r\n---\r\n\r\n# Title\r\n",
+  );
+  assertEquals(format(result.output).changed, false);
+});
+
+Deno.test("format: the unread Id diagnostic counts front matter lines", () => {
+  for (const eol of ["\n", "\r\n", "\r"]) {
+    const input =
+      "---\nlayout: p\n---\n\n- [REQ-001] Unread\nId: original\n\n  Body.\n"
+        .replaceAll("\n", eol);
+    const result = format(input, { file: "a.md", generateUlid: mockUlid() });
+    assertEquals(
+      result.diagnostics.find((d) => d.code === "MSL-F014")?.location?.line,
+      6,
+    );
+  }
+});
+
+Deno.test("format: preserves an invalid block ending at EOF", () => {
+  const input = "---\nlabels: [a\n--- \t";
+  assertEquals(format(input).output, input);
+  assertEquals(format(input).changed, false);
+});
+
 Deno.test("format: preserves YAML front matter", () => {
   const md = `---
 document-id: 01HGW2D0DOCPQ4FGHIJKLMNOPQR

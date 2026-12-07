@@ -21,6 +21,12 @@ Deno.test("stripFrontMatter: normalizes CRLF while preserving source line number
   assertEquals(stripped.split("\n").length, md.split("\r\n").length);
 });
 
+Deno.test("stripFrontMatter: strips through the standalone closing delimiter", () => {
+  const md = "---\r\ndocument-id: A---B\r\nmetadata:\r\n  text: |-\r\n" +
+    "    ---\r\n--- \t\r\n# Title\r\n";
+  assertEquals(stripFrontMatter(md), "\n\n\n\n\n\n# Title\n");
+});
+
 Deno.test("extractFrontMatter: no front matter returns input unchanged", () => {
   const md = "# Title\n\nBody.\n";
   const result = extractFrontMatter(md);
@@ -232,6 +238,18 @@ metadata:
   });
 });
 
+Deno.test("extractFrontMatter: retains invalid metadata for correction", () => {
+  const result = extractFrontMatter("---\nmetadata: [one]\n---\n");
+  assertEquals(result.attributes, {});
+  assertEquals(
+    result.diagnostics.map(({ code, severity }) => [code, severity]),
+    [
+      ["MSL-D001", "error"],
+    ],
+  );
+  assertEquals(result.preserveFrontMatter, true);
+});
+
 Deno.test("extractFrontMatter: rejects forbidden keys", () => {
   const md = `---
 title: My Document
@@ -248,6 +266,7 @@ date: 2026-04-18
     assertEquals(diag.severity, "error");
   }
   assertEquals(result.attributes, {});
+  assert(!result.preserveFrontMatter);
 });
 
 Deno.test("extractFrontMatter: rejects unknown keys", () => {
@@ -260,6 +279,7 @@ bogus: something
   assertEquals(result.diagnostics.length, 1);
   assertEquals(result.diagnostics[0].code, "MSL-D001");
   assert(result.diagnostics[0].message.includes("bogus"));
+  assertEquals(result.preserveFrontMatter, true);
 });
 
 Deno.test("extractFrontMatter: accepts allowlisted ecosystem keys into extra", () => {
@@ -309,6 +329,7 @@ document-id: [unclosed
   assertEquals(result.diagnostics[0].code, "MSL-D001");
   assertEquals(result.diagnostics[0].severity, "error");
   assertEquals(result.attributes, {});
+  assertEquals(result.preserveFrontMatter, true);
 });
 
 Deno.test("extractFrontMatter: non-mapping YAML is rejected", () => {
@@ -324,6 +345,99 @@ Deno.test("extractFrontMatter: non-mapping YAML is rejected", () => {
   assertEquals(result.diagnostics.length, 1);
   assertEquals(result.diagnostics[0].code, "MSL-D001");
   assert(result.diagnostics[0].message.includes("mapping"));
+  assertEquals(result.preserveFrontMatter, true);
+});
+
+Deno.test("extractFrontMatter: retains explicit null even without a diagnostic", () => {
+  const result = extractFrontMatter("---\nnull\n---\n");
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.preserveFrontMatter, true);
+});
+
+Deno.test("extractFrontMatter: retains tagged scalars where a mapping is expected", () => {
+  for (const yaml of ["!!timestamp 2026-12-08", "metadata: !!binary YQ=="]) {
+    const result = extractFrontMatter(`---\n${yaml}\n---\n`);
+    assertEquals(result.diagnostics, [], yaml);
+    assertEquals(result.preserveFrontMatter, true, yaml);
+  }
+});
+
+Deno.test("extractFrontMatter: retains YAML comments", () => {
+  for (
+    const yaml of [
+      "# Comment only",
+      "# Document comment\nlabels: [a]",
+      "labels: [a] # Inline comment",
+      "labels: a # Comment after a plain scalar",
+      "labels: a\t# Comment after a tab",
+      "labels:\n  - a # Comment after a list item",
+      "# TODO: comment that looks like a mapping\nlabels: a",
+      "metadata: # Comment after a key\n  a: b",
+      'metadata:\n  text: "x" # Comment with "quotes"',
+      'metadata:\n  text: "first\n    fake: " # Comment after a multiline quote "',
+      "deprecated: |\n# Comment after an empty scalar\nlabels: a",
+      "metadata:\n  a: |\n    x\n  b: |\n      \n    # Comment in a second scalar",
+      'metadata:\n  color: "#fff" # Inline comment',
+      "metadata:\n  text: |\n    # Scalar content\n  # Mapping comment",
+      "metadata:\n  text: |\n      \n    # Comment below the inferred indentation",
+      'metadata: { text: "first\n  fake: ", # Real comment"\n  color: blue }',
+    ]
+  ) {
+    const result = extractFrontMatter(`---\n${yaml}\n---\n`);
+    assertEquals(result.diagnostics, [], yaml);
+    assertEquals(result.preserveFrontMatter, true, yaml);
+  }
+});
+
+Deno.test("extractFrontMatter: an empty block is not preserved", () => {
+  assert(!extractFrontMatter("---\n---\n\n# Title\n").preserveFrontMatter);
+});
+
+Deno.test("extractFrontMatter: accepts lone CR line endings", () => {
+  const result = extractFrontMatter("---\rlabels: a\r---\r\r# Title\r");
+  assertEquals(result.hadFrontMatter, true);
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.markdown, "# Title\r");
+});
+
+Deno.test("extractFrontMatter: scalar hashes do not require preservation", () => {
+  const result = extractFrontMatter(`---
+metadata:
+  color: "#fff"
+  code: a#b
+  quote: 'It''s # text'
+  note: |-
+    # Scalar content
+    More text
+---
+`);
+  assertEquals(result.diagnostics, []);
+  assert(!result.preserveFrontMatter);
+});
+
+Deno.test("extractFrontMatter: ignores delimiter text inside a line", () => {
+  const result = extractFrontMatter(
+    "---\ndocument-id: A---B\nmetadata:\n  text: |\n    ---\n---suffix\n",
+  );
+  assertEquals(result.hadFrontMatter, false);
+  const closed = extractFrontMatter(
+    "---\ndocument-id: A---B\nmetadata:\n  text: |\n    ---\n--- \t\n# Title\n",
+  );
+  assertEquals(closed.diagnostics, []);
+  assertEquals(closed.attributes["document-id"], "A---B");
+  assertEquals(closed.attributes.metadata, { text: "---\n" });
+  assertEquals(closed.markdown, "# Title\n");
+});
+
+Deno.test("extractFrontMatter: accepts a standalone closing delimiter at EOF", () => {
+  for (
+    const input of ["---\n---", "---\r\n--- \t", "---\r\nlabels: a\r\n--- "]
+  ) {
+    const result = extractFrontMatter(input);
+    assertEquals(result.hadFrontMatter, true, input);
+    assertEquals(result.diagnostics, [], input);
+    assertEquals(result.markdown, "", input);
+  }
 });
 
 Deno.test("extractFrontMatter: non-leading --- is not front matter", () => {
@@ -371,6 +485,7 @@ status: draft
   assertEquals(d002.severity, "warning");
   assert(d002.message.includes("status"));
   assert(d002.message.includes("Labels: DRAFT"));
+  assertEquals(result.preserveFrontMatter, true);
 });
 
 Deno.test("extractFrontMatter: rejects labels that are not strings", () => {

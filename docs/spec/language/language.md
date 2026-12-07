@@ -735,7 +735,8 @@ Markdown-authored entries.
 #### §6 Front matter
 
 Document-level metadata is authored in **YAML front matter** — a `---`-delimited
-block at the very top of the file, before the H1.
+block at the very top of the file, before the H1. The closing `---` must be on
+its own line and may be followed by spaces or tabs on that line.
 
 **Example 8b — document with front matter:**
 
@@ -2108,9 +2109,16 @@ attribute. Glossary listing files are checked by the listing-directive codes
 - **Reference definitions** — moved to end of file, sorted alphabetically within
   groups.
 - **Alerts** — markers uppercased, spacing normalized.
-- **Front matter** — YAML form; keys sorted to canonical order (core keys, then
-  profile-declared, then `metadata:`, then allowlisted ecosystem keys);
-  forbidden keys removed with an info diagnostic (MSL-D001). See §6.
+- **Front matter** — When `fmt` rewrites the block, it removes forbidden keys
+  (MSL-D001) and writes YAML in canonical order (core keys, then
+  profile-declared keys, then `metadata:`, then allowlisted ecosystem keys). It
+  keeps the original block byte for byte if the YAML is invalid, a non-empty
+  block is not a mapping, `metadata:` is not a mapping, a key is unknown, the
+  retired `status:` key is present, or the YAML contains a comment. The
+  formatter may also keep a block if it cannot tell whether a hash is part of a
+  scalar or starts a comment. A preserved block retains any forbidden keys and
+  does not cause MSL-F010 on its own. It also keeps its own line endings,
+  whatever `end_of_line` says. The body is still formatted. See §6.
 
   The `default-attributes:` mapping stays in front matter and inherited values
   stay out of entry trailers. Malformed default mappings, malformed `labels:`
@@ -2125,27 +2133,27 @@ and every code in the tables of this part is emitted. The family index below
 gives the section or file that describes each family. CI enforces both
 directions with `scripts/check_diagnostic_docs.sh`.
 
-| Family                    | Concern                                      | Described in                                                                                                  |
-| ------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `MSL-P###`                | Parse                                        | [Core data model §4.1](../internal/markspec-core-data-model.md)                                               |
-| `MSL-I###`                | Identity                                     | [Core data model §4.2](../internal/markspec-core-data-model.md)                                               |
-| `MSL-R###`                | Entry format                                 | §8.2, [Core data model §4.8](../internal/markspec-core-data-model.md)                                         |
-| `MSL-T###`                | Traceability and type resolution             | §8.3                                                                                                          |
-| `MSL-A###`                | Attributes                                   | [Core data model §4.4](../internal/markspec-core-data-model.md)                                               |
-| `MSL-L###` (link rules)   | Trace-link existence and cardinality         | §8.4                                                                                                          |
-| `MSL-L###` (listings)     | Listing directives (`L010` to `L050`)        | [Listing directives](../internal/markspec-listing-directives.md)                                              |
-| `MSL-L###` (lockfile)     | `markspec.lock` and upstream resolution      | §8.10                                                                                                         |
-| `MSL-M###`                | Modal keywords                               | [Core data model §4.6](../internal/markspec-core-data-model.md), §9.1                                         |
-| `MSL-Q###`                | Prose lint                                   | [Prose analysis](../model/prose-analysis.md), [prose analysis design](../internal/markspec-prose-analysis.md) |
-| `MSL-D###`                | Document structure (front matter, footnotes) | §8.6                                                                                                          |
-| `MSL-F###`                | Formatting                                   | §8.9, [Core data model §4.9](../internal/markspec-core-data-model.md)                                         |
-| `MSL-S###`                | External sync mappings                       | §8.10, [External sync model](../internal/markspec-external-sync-model.md)                                     |
-| `MSL-K###`                | Book build                                   | §8.11                                                                                                         |
-| `MSL-B###`                | Entry body                                   | §8.12                                                                                                         |
-| `MSL-C###`                | Captions                                     | [Core data model §4.7](../internal/markspec-core-data-model.md)                                               |
-| `MSL-E###`                | Compile input                                | §8.13                                                                                                         |
-| `MSL-DEPRECATED-ATTR-###` | Deprecated attribute keys                    | §1.3                                                                                                          |
-| `MSL-PROFILE-COLOR-###`   | Profile colors                               | [Profile schema §B.7](../model/annex-profile-schema.md)                                                       |
+| Family                    | Concern                                 | Described in                                                                                                  |
+| ------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `MSL-P###`                | Parse                                   | [Core data model §4.1](../internal/markspec-core-data-model.md)                                               |
+| `MSL-I###`                | Identity                                | [Core data model §4.2](../internal/markspec-core-data-model.md)                                               |
+| `MSL-R###`                | Entry format                            | §8.2, [Core data model §4.8](../internal/markspec-core-data-model.md)                                         |
+| `MSL-T###`                | Traceability and type resolution        | §8.3                                                                                                          |
+| `MSL-A###`                | Attributes                              | [Core data model §4.4](../internal/markspec-core-data-model.md)                                               |
+| `MSL-L###` (link rules)   | Trace-link existence and cardinality    | §8.4                                                                                                          |
+| `MSL-L###` (listings)     | Listing directives (`L010` to `L050`)   | [Listing directives](../internal/markspec-listing-directives.md)                                              |
+| `MSL-L###` (lockfile)     | `markspec.lock` and upstream resolution | §8.10                                                                                                         |
+| `MSL-M###`                | Modal keywords                          | [Core data model §4.6](../internal/markspec-core-data-model.md), §9.1                                         |
+| `MSL-Q###`                | Prose lint                              | [Prose analysis](../model/prose-analysis.md), [prose analysis design](../internal/markspec-prose-analysis.md) |
+| `MSL-D###`                | Document structure (front matter)       | §8.6                                                                                                          |
+| `MSL-F###`                | Formatting                              | §8.9, [Core data model §4.9](../internal/markspec-core-data-model.md)                                         |
+| `MSL-S###`                | External sync mappings                  | §8.10, [External sync model](../internal/markspec-external-sync-model.md)                                     |
+| `MSL-K###`                | Book build                              | §8.11                                                                                                         |
+| `MSL-B###`                | Entry body                              | §8.12                                                                                                         |
+| `MSL-C###`                | Captions                                | [Core data model §4.7](../internal/markspec-core-data-model.md)                                               |
+| `MSL-E###`                | Compile input                           | §8.13                                                                                                         |
+| `MSL-DEPRECATED-ATTR-###` | Deprecated attribute keys               | §1.3                                                                                                          |
+| `MSL-PROFILE-COLOR-###`   | Profile colors                          | [Profile schema §B.7](../model/annex-profile-schema.md)                                                       |
 
 ### 8.1 Severity
 
@@ -2249,10 +2257,10 @@ that follow. The modal-keyword codes `MSL-M060` to `MSL-M062` are described in
 
 ### 8.6 Document structure (MSL-D)
 
-| ID         | Severity | Rule                                                                                                                                                                                                                                                                                                                                                         |
-| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `MSL-D001` | error    | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors with auto-fix to remove. This code also covers malformed `labels`, `default-attributes`, and `render` values. |
-| `MSL-D002` | warning  | Footnotes must not contain requirement IDs.                                                                                                                                                                                                                                                                                                                  |
+| ID         | Severity | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MSL-D001` | error    | Front matter keys must be core, profile-declared, `metadata`, or allowlisted in `.markspec.yaml`. Forbidden keys (`title`, `description`, `toc`, `authors`, `author`, `date`, `created`, `modified`, `cover`, `images`, `sections`) are errors. `fmt` removes them when it rewrites the block. This code also covers invalid YAML, non-mapping front matter, and malformed `metadata`, `labels`, `default-attributes`, and `render` values. |
+| `MSL-D002` | warning  | The front matter contains the retired `status:` key. Use `labels: DRAFT` for a draft or `deprecated: "<reason>"` for retirement.                                                                                                                                                                                                                                                                                                            |
 
 ### 8.7 Glossary (MSL-G)
 
