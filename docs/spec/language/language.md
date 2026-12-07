@@ -1954,8 +1954,10 @@ location supplies a list, the default is an empty list.
 
 `markspec doc build` omits authored and inherited attribute rows whose keys
 exactly match a name in the effective list. Hiding `Labels` also omits label
-pills. A malformed `render` mapping or an unknown key in it produces `MSL-D001`
-in front matter or `MARKSPEC-YAML-003` in `.markspec.yaml`.
+pills. A malformed `render` mapping, an unknown key in it, or an invalid
+`hide-attributes` value produces `MSL-D001` in front matter or
+`MARKSPEC-YAML-003` in `.markspec.yaml`. The value is invalid if it has the
+wrong type or contains an attribute key that fails `[A-Z][A-Za-z0-9-]*`.
 
 Document lifecycle mirrors entry lifecycle: `DRAFT` label for work in progress;
 `supersedes:` for replacement retirement; `deprecated:` for non-replacement
@@ -2109,8 +2111,8 @@ attribute. Glossary listing files are checked by the listing-directive codes
   forbidden keys removed with an info diagnostic (MSL-D001). See §6.
 
   The `default-attributes:` mapping stays in front matter and inherited values
-  stay out of entry trailers. Malformed default mappings and malformed `labels:`
-  values are preserved for correction.
+  stay out of entry trailers. Malformed default mappings, malformed `labels:`
+  values, and invalid `render` settings are preserved for correction.
 
 ---
 

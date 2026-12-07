@@ -8,7 +8,18 @@ import {
   assertExists,
   assertStringIncludes,
 } from "@std/assert";
-import { extractFrontMatter, frontMatterDefaults } from "./frontmatter.ts";
+import {
+  extractFrontMatter,
+  frontMatterDefaults,
+  stripFrontMatter,
+} from "./frontmatter.ts";
+
+Deno.test("stripFrontMatter: normalizes CRLF while preserving source line numbers", () => {
+  const md = "---\r\nrender: {}\r\n---\r\n\r\n# Title\r\n\r\nBody.\r\n";
+  const stripped = stripFrontMatter(md);
+  assertEquals(stripped, "\n\n\n\n# Title\n\nBody.\n");
+  assertEquals(stripped.split("\n").length, md.split("\r\n").length);
+});
 
 Deno.test("extractFrontMatter: no front matter returns input unchanged", () => {
   const md = "# Title\n\nBody.\n";

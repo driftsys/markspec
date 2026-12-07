@@ -405,6 +405,46 @@ Deno.test("format: keeps malformed front-matter defaults available for correctio
   assertEquals(result.output, md);
 });
 
+Deno.test("format: keeps invalid front-matter render settings available for correction", () => {
+  const md = "---\nrender:\n  hide-attributes: Id\n---\n\n# Title\n";
+  const result = format(md);
+  assertEquals(result.diagnostics.map((d) => d.code), ["MSL-D001"]);
+  assertEquals(result.output, md);
+});
+
+Deno.test("format: places render last among core front-matter keys", () => {
+  const md = `---
+metadata:
+  audience: external
+render:
+  hide-attributes: [Id, Labels]
+references: REF-001
+document-type: requirements
+---
+
+# Title
+`;
+  const expected = `---
+document-type: requirements
+references: REF-001
+render:
+  hide-attributes:
+    - Id
+    - Labels
+metadata:
+  audience: external
+---
+
+# Title
+`;
+  const result = format(md);
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.output, expected);
+  const roundTrip = format(result.output);
+  assertEquals(roundTrip.diagnostics, []);
+  assertEquals(roundTrip.output, expected);
+});
+
 // ---------------------------------------------------------------------------
 // Multiple entries
 // ---------------------------------------------------------------------------

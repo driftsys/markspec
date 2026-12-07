@@ -17,6 +17,18 @@ export const docCmd = new Command()
   .action(async (options: { output?: string }, file: string) => {
     const { result: compiled, chain, config, toolConfig } =
       await compileProject([file], { projectWide: false });
+    // Profile loading already rejects invalid .markspec.yaml. The compiler
+    // prints front-matter diagnostics, so only the exit is needed here.
+    if (
+      compiled.diagnostics.some((diag) =>
+        diag.code === "MSL-D001" && diag.location?.file === file &&
+        /^front matter: (?:unknown )?'render(?:\.hide-attributes)?' /.test(
+          diag.message,
+        )
+      )
+    ) {
+      Deno.exit(1);
+    }
     const { renderPdf } = await import("../../render/mod.ts");
 
     const hideAttributes =

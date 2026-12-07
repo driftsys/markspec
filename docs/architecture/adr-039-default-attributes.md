@@ -91,10 +91,10 @@ the default at its source.
 
 ## Rendered views (#1100)
 
-Amended by #1100 and #1122. Rendered views show the authored values followed by
-the inherited values. An inherited value names its source with the same label as
-the traceability report (`formatInheritedSource(source, true)`). For a
-front-matter default, this label names the file. `markspec show` prints
+Amended by #1100, #1122, and #1134. Rendered views show the authored values
+followed by the inherited values. An inherited value names its source with the
+same label as the traceability report (`formatInheritedSource(source, true)`).
+For a front-matter default, this label names the file. `markspec show` prints
 `front matter`.
 
 - **One core helper.** `effectiveAttributeRows(entry)` in `core/defaults`
@@ -285,7 +285,10 @@ changes only the rendered entry.
   list of strings that match the attribute key grammar `[A-Z][A-Za-z0-9-]*`. An
   unknown key under `render:` is invalid. An invalid value in `.markspec.yaml`
   is `MARKSPEC-YAML-003` (error). An invalid value in front matter is `MSL-D001`
-  (error). `schemas/markspec/v1.json` declares `render`.
+  (error). For either error, `doc build` prints the diagnostic to stderr and
+  exits with status 1 without writing a PDF. Falling back could expose
+  attributes the author intended to hide. `schemas/markspec/v1.json` declares
+  `render`.
 - **D7. Front matter is not printed.** `doc build` no longer prints YAML front
   matter in the PDF. TOML (`+++`) front matter is not stripped.
 
