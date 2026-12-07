@@ -388,3 +388,49 @@ for (
     }
   });
 }
+
+Deno.test("doc build: uses the cwd project's settings for an unowned document", async () => {
+  const run = await markspecPersist(["doc", "build", "../../outside/doc.md"], {
+    cwd: "project/subdir",
+    files: {
+      "project/project.yaml": "name: fallback-project\nversion: 7.8.9\n",
+      "project/.markspec.yaml": HIDE_ATTRIBUTES_CONFIG,
+      "outside/doc.md": ENTRY_DOC,
+    },
+    permissions: ["--allow-env", "--allow-ffi"],
+  });
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    const { text } = await extractText(
+      await Deno.readFile(join(run.dir, "outside", "doc.pdf")),
+      { mergePages: true },
+    );
+    assertStringIncludes(text, "fallback-project 7.8.9");
+    assertStringIncludes(text, "inherited-label");
+    assertEquals(text.includes(ENTRY_ID), false, text);
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("doc build: warns about a hidden project config unless quiet", async () => {
+  const files = {
+    "project.yaml": PROJECT_YAML,
+    ".markspec.yaml": "exclude: [nested/]\n",
+    "nested/project.yaml": PROJECT_YAML,
+    "nested/doc.md": SIMPLE_DOC,
+  };
+  for (const flags of [[], ["-q"]]) {
+    const { code, stderr } = await markspec(
+      ["doc", "build", ...flags, "nested/doc.md"],
+      { files, permissions: ["--allow-env", "--allow-ffi"] },
+    );
+    assertEquals(code, 0, stderr);
+    assertEquals(
+      stderr.includes("the project config in nested/ is ignored"),
+      flags.length === 0,
+      stderr,
+    );
+    assertStringIncludes(stderr, "wrote nested/doc.pdf");
+  }
+});

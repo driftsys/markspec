@@ -937,14 +937,14 @@ Its files are the files that a bare `markspec check` of that project reads:
 `.gitignore` entries, `.markspec.yaml` `exclude:` patterns and the files of
 nested projects are skipped, so an ID that exists only in an excluded file can
 be minted again. `insert` parses every one of these files, as a bare `check`
-does. When no `project.yaml` or `.markspec.yaml` is at or above the folder of
-`<file>`, only the entries of `<file>`, the delivered-corpus entries and the
-locked upstream entries count. The profile, the corpus that it delivers and the
-locked upstreams still come from the `project.yaml` found from the current
-directory. `insert` exits 1 when a discovered file of the project of `<file>`
-cannot be read, or when the `.markspec.yaml` of that project is malformed, as
-`check`, `fmt`, `lock` and `compile --frozen` do; a file whose content does not
-parse does not stop it. Only `<file>` is written.
+does. For a `<file>` with no `project.yaml` or `.markspec.yaml` in its folder or
+above it, `insert` uses the profile, delivered corpus and locked upstreams of
+the project whose `project.yaml` it finds from the current directory. In that
+case, only the entries of `<file>`, the delivered corpus and the locked
+upstreams count. `insert` exits 1 when a discovered file of the project of
+`<file>` cannot be read, or when the `.markspec.yaml` of that project is
+malformed, as `check`, `fmt`, `lock` and `compile --frozen` do; a file whose
+content does not parse does not stop it. Only `<file>` is written.
 
 Follow with `markspec fmt` to normalize indentation and `markspec check` to
 confirm no broken references.
@@ -1880,12 +1880,13 @@ The server validates each document against the project that owns it:
   the CLI use the same order, so `project.yaml`, `markspec.lock`, and the
   upstream cache are read from the same folder in every surface. A workspace
   opened on a subfolder such as `docs/` therefore still loads the profile
-  declared above it. In the CLI, `check`, `fmt`, and `lint` resolve the project
-  of each file argument from the file's own directory, and a bare invocation
-  resolves it from the current directory (see
-  [Which project a file belongs to](#which-project-a-file-belongs-to)). The CLI,
-  the LSP server, and the MCP server therefore load the same profile for the
-  same file.
+  declared above it. In the CLI, `check`, `fmt`, `lint`, `doc build`, `insert`,
+  `create`, and `next-id` resolve the project from each explicit path argument.
+  Lookup starts in the directory argument itself or in the parent of a file
+  argument. Bare `check`, `fmt`, and `lint` resolve the project from the current
+  directory. The CLI, the LSP server, and the MCP server therefore load the same
+  profile for a file with an owning project. See
+  [Which project a file belongs to](#which-project-a-file-belongs-to).
 - **Nested projects.** Every directory below the primary project that a document
   walk-up would resolve to — a directory with a `project.yaml`, or a directory
   with a `.markspec.yaml` and no `project.yaml` between it and the primary

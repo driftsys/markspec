@@ -248,3 +248,48 @@ Deno.test("create: a nested project's required allocation can use a default targ
   assertStringIncludes(stdout, "- [INNER-001]");
   assertEquals(stderr, "");
 });
+
+Deno.test("create: uses the cwd project's profile for an unowned path", async () => {
+  const { code, stdout, stderr } = await markspec(
+    ["create", "requirement", "../../outside/loose.md"],
+    {
+      cwd: "project/subdir",
+      files: {
+        "project/project.yaml": PROJECT_YAML,
+        "project/.markspec.yaml": BASE_FILES[".markspec.yaml"],
+        "project/profiles/typed/markspec.yaml": PROFILE_YAML,
+        "outside/loose.md": `- [REQ-0004] Fourth requirement
+
+  The recorder shall retain the event.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+      },
+    },
+  );
+  assertEquals(code, 0, stderr);
+  assertStringIncludes(stdout, "- [REQ-0005]");
+});
+
+Deno.test("create: warns about a hidden project config unless quiet", async () => {
+  const files = {
+    ...BASE_FILES,
+    ".markspec.yaml": BASE_FILES[".markspec.yaml"] + "exclude: [nested/]\n",
+    "nested/project.yaml": PROJECT_YAML,
+    "nested/.markspec.yaml": "default-profile: false\n",
+    "nested/doc.md": "# Hidden\n",
+  };
+  for (const flags of [[], ["-q"]]) {
+    const { code, stdout, stderr } = await markspec(
+      ["create", ...flags, "requirement", "nested/doc.md"],
+      files,
+    );
+    assertEquals(code, 0, stderr);
+    assertEquals(
+      stderr.includes("the project config in nested/ is ignored"),
+      flags.length === 0,
+      stderr,
+    );
+    assertStringIncludes(stdout, "- [REQ-0001]");
+  }
+});

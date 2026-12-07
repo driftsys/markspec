@@ -1286,13 +1286,14 @@ The toolchain operates correctly without any profile loaded. In core-only mode:
 
 This is the mode used by `markspec compile` when no `.markspec.yaml` is found by
 walking up from the working directory. `markspec check`, `fmt`, and `lint` use
-it for a file when the project of that file has no profile activated. The
-project of a file is the nearest directory above it that holds a `project.yaml`,
-else the nearest one that holds a `.markspec.yaml` (searched from the directory
-of each file argument, or from the working directory when invoked bare), unless
-an enclosing project hides that config; the profile is activated only by a
-`.markspec.yaml` in that project root. A `.markspec.yaml` in a directory below
-the project root does not activate a profile.
+it for a file when the project of that file has no profile activated. These
+commands, along with `doc build`, `insert`, `create`, and `next-id`, resolve the
+project from each explicit path argument. The search starts in a directory
+argument itself or in the parent of a file argument. Bare `check`, `fmt`, and
+`lint` start from the working directory. The nearest `project.yaml` takes
+precedence, followed by the nearest `.markspec.yaml`. If an enclosing project
+hides that config, the enclosing project owns the path. Only a `.markspec.yaml`
+in the resolved project root can activate a profile.
 
 ---
 

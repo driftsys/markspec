@@ -279,6 +279,73 @@ Deno.test("next-id: an absolute path works from outside any project", async () =
   }
 });
 
+Deno.test("next-id: rejects an unowned path from a .markspec.yaml-only cwd", async () => {
+  const { code, stdout, stderr } = await markspec(
+    ["next-id", "requirement", "../outside/loose.md"],
+    {
+      cwd: "project",
+      files: {
+        "project/.markspec.yaml": BASE_FILES[".markspec.yaml"],
+        "project/profiles/typed/markspec.yaml": PROFILE_YAML,
+        "outside/loose.md": "# No project\n",
+      },
+    },
+  );
+  assertEquals(stdout, "");
+  assertEquals(code, 1, stderr);
+  assertStringIncludes(stderr, "error: no project.yaml found");
+});
+
+for (const command of ["create", "next-id"]) {
+  Deno.test(`${command}: rejects an unowned path when its fallback differs from the nested owner`, async () => {
+    const run = await markspecPersist(
+      [command, "requirement", "../outside/loose.md", "nested/doc.md"],
+      {
+        cwd: "project",
+        files: {
+          ...Object.fromEntries(
+            Object.entries(NESTED_FILES).map(([path, contents]) => [
+              `project/${path}`,
+              contents,
+            ]),
+          ),
+          "outside/loose.md": "# No project\n",
+        },
+      },
+    );
+    try {
+      const root = await Deno.realPath(join(run.dir, "project"));
+      assertEquals(run.stdout, "");
+      assertEquals(run.code, 1, run.stderr);
+      assertStringIncludes(
+        run.stderr,
+        `error: ${command}: paths resolve to different project roots: ` +
+          `${root}, ${join(root, "nested")}`,
+      );
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test("next-id: resolves a missing path from its parent directory", async () => {
+  const file = "../project/missing.md";
+  const { code, stdout, stderr } = await markspec(
+    ["next-id", "requirement", file],
+    {
+      cwd: "outside",
+      files: {
+        "project/project.yaml": PROJECT_YAML,
+        "project/.markspec.yaml": BASE_FILES[".markspec.yaml"],
+        "project/profiles/typed/markspec.yaml": PROFILE_YAML,
+      },
+    },
+  );
+  assertEquals(code, 1, stderr);
+  assertEquals(stdout, "");
+  assertStringIncludes(stderr, `failed to read file: ${file}`);
+});
+
 Deno.test("next-id: matches check's warnings once per hidden config, unless quiet", async () => {
   const files = {
     ...NESTED_FILES,
@@ -313,4 +380,23 @@ Deno.test("next-id: matches check's warnings once per hidden config, unless quie
     assertEquals(run.stdout.trim(), "REQ-0001");
     assertEquals(warnings(run.stderr), []);
   }
+});
+
+Deno.test("next-id: warns for an excluded directory argument that check skips", async () => {
+  const files = {
+    ...NESTED_FILES,
+    ".markspec.yaml": BASE_FILES[".markspec.yaml"] + "exclude: [nested/]\n",
+  };
+  const check = await markspec(["check", "nested"], files);
+  assertEquals(check.code, 0, check.stderr);
+  const warning = "the project config in nested/ is ignored";
+  assertEquals(check.stderr.includes(warning), false, check.stderr);
+
+  const { code, stdout, stderr } = await markspec(
+    ["next-id", "requirement", "nested"],
+    files,
+  );
+  assertEquals(code, 0, stderr);
+  assertEquals(stdout.trim(), "REQ-0001");
+  assertStringIncludes(stderr, warning);
 });

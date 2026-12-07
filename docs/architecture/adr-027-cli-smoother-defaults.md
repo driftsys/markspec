@@ -496,14 +496,19 @@ settings even when the command runs from an enclosing project.
   and its own settings.
 - **D3. Paths without an owner.** Use the `project.yaml` found by walking up
   from the working directory. If it is missing, exit 1 with the existing
-  `no project.yaml found` error.
-- **D4. Paths from several projects.** After applying the fallback, `create` and
-  `next-id` require one project root. With several roots, print one error on
-  stderr that names the command and each root and asks for paths of one project.
-  Exit 1 before writing stdout.
+  `no project.yaml found` error. For an unowned target, `insert` loads that
+  project's profile and counts only entries from the target file, the delivered
+  corpus, and locked upstreams when allocating an ID. This preserves the ID
+  allocation rule from #1047.
+- **D4. Paths from several projects.** After applying the D3 fallback to each
+  unowned path, `create` and `next-id` require one project root. With several
+  roots, print one error on stderr that names the command and each root and asks
+  for paths of one project. Exit 1 before writing stdout.
 - **D5. Hidden configs.** An enclosing project owns paths whose candidate root
   it hides. Use the same warning as `check`, `fmt`, and `lint` once per hidden
-  config. Suppress this warning with `-q` or `--quiet`.
+  config. These commands also warn for a directory argument in a hidden folder.
+  `check` warns for explicit file arguments there and skips excluded directory
+  arguments without that warning. Suppress this warning with `-q` or `--quiet`.
 - **D6. Scope.** The decision applies to these four commands. The
   working-directory lookup still applies to `compile`, `show`, `context`,
   `dependents`, `report`, `export`, and `book build`.
