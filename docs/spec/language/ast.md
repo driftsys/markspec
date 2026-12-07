@@ -388,11 +388,11 @@ interface MsDirectiveEntry {
 
 **Fields:**
 
-| Field        | Source                                               |
-| ------------ | ---------------------------------------------------- |
-| `directives` | One entry per `markspec:` line in the comment        |
-| `name`       | Token after `markspec:` (e.g., `deck`, `references`) |
-| `payload`    | Remainder of line + continuation lines               |
+| Field        | Source                                        |
+| ------------ | --------------------------------------------- |
+| `directives` | One entry per `markspec:` line in the comment |
+| `name`       | Token after `markspec:` (e.g., `glossary`)    |
+| `payload`    | Remainder of line + continuation lines        |
 
 ### Parsing rules
 
@@ -406,8 +406,7 @@ interface MsDirectiveEntry {
 
 ```markdown
 <!--
-markspec:deck
-markspec:section Overview
+markspec:references
 -->
 ```
 
@@ -416,14 +415,8 @@ markspec:section Overview
 ```
 msDirective
   directives:
-    { name: "deck", payload: "" }
-    { name: "section", payload: "Overview" }
+    { name: "references", payload: "" }
 ```
-
-A range directive (`markspec:columns`) produces a start `msDirective` and is
-closed by a separate `msDirective` node containing `markspec:end NAME`. The
-transform does not pair the two into a single range node — range matching is a
-validation concern, not a parse concern.
 
 ---
 

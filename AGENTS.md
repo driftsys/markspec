@@ -542,9 +542,9 @@ docs/
 - `adr-012-diagnostic-code-scheme.md` — phased adoption of the nextgen
   diagnostic-code catalogue (current `language.md` Part 8 scheme stays
   authoritative for `main` until a sequenced migration phase)
-- `adr-013-document-directive-not-a-resolution-step.md` — the family-hint
-  document directive is a `markspec fmt` concern, not a validator
-  type-resolution step (type-chain "step 7" deferred by design)
+- `adr-013-document-directive-not-a-resolution-step.md` — a document directive
+  is not a validator type-resolution step (type-chain "step 7" deferred by
+  design); amended by #1155: the family-hint directives were never implemented
 - `adr-014-canonical-body-ast.md` — canonical body-AST is the load-bearing body
   model; formatter uses a safe string fallback where the build/render inverse
   isn't total; B044/C072 shipped (bounded ADR-012 exception), M050/M051

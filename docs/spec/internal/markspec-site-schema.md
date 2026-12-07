@@ -111,11 +111,8 @@ Authors write entry IDs as usual. Resolution order:
 1. Current project.
 2. Each dependency in declared order.
 3. Each reference in declared order.
-4. `markspec:references` directives (per-file additions).
 
 ```markdown
-<!-- markspec:references io.acme.braking-features -->
-
 - [SRS_ABS_0001] Wheel speed sampling rate
 
       Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
@@ -137,8 +134,8 @@ Satisfies: ABS/SYS_BRK_001
 
 Ambiguous unqualified references produce a warning diagnostic.
 
-`markspec:references` directives add resolution sources per-file, narrowing or
-extending the project-level `references` scope.
+No directive adds resolution sources; `markspec:references` only marks a file as
+a references listing (ADR-031).
 
 ### 1.3 Machine Output (API JSON)
 

@@ -910,7 +910,7 @@ export class ConfigError extends Error {
  *
  * Directives use the form `<!-- markspec:<name> <payload> -->` inside
  * Markdown files to annotate documents with processing hints (e.g.,
- * `markspec:deck`, `markspec:deprecated`).
+ * `markspec:glossary`, `markspec:references`).
  */
 export interface Directive {
   readonly name: string;

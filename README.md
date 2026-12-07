@@ -87,13 +87,13 @@ markspec deck dev           # live slide preview
 core/      ← parser, validator, compiler, reporter, formatter
 render/    ← Typst WASM, entry block rendering, Mustache substitution, captions
 book/      ← multi-file PDF + HTML book builder
-deck/      ← Touying-based slide deck builder
+deck/      ← slide deck builder (not yet implemented)
 cli/       ← subcommand handlers
 lsp/       ← LSP server
 mcp/       ← MCP server
 ```
 
-One binary. One install. Three rendering targets (document, book, deck).
+One binary. One install. Two rendering targets (document, book).
 
 ## Markdown extensions
 
