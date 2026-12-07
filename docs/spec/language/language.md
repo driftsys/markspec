@@ -774,7 +774,8 @@ Front matter carries:
 **Forbidden keys** (Markdown-native concepts; duplication creates drift):
 `title`, `description`, `toc`, `sections`, `authors`, `author`, `date`,
 `created`, `modified`, `cover`, `images`. These live in H1, body paragraphs, or
-git history — never in front matter.
+git history. These keys remain errors even when a project or profile declares
+them. The retired `status:` key still produces warning `MSL-D002`.
 
 **Casing convention**: front matter keys use **kebab-case** (`document-id`),
 matching YAML ecosystem convention. Entry trailers keep Title-Case (`Id:`,
@@ -1851,9 +1852,11 @@ Document lifecycle mirrors entry lifecycle: `DRAFT` label for work in progress;
 retirement. There is no separate `status:` front-matter key. There is no
 `DEPRECATED` / `WITHDRAWN` label.
 
-All attribute value types follow the 14-type system from §2.5. Profiles may
-declare additional keys; projects may allowlist SSG-ecosystem keys in
-`.markspec.yaml` → `frontMatter.allowedKeys` (see §9.1).
+Each file accepts the extra keys listed by its owning project in
+`frontMatter.allowedKeys` and the names declared in
+`profile.documents.frontMatter` across the project's effective profile chain.
+MarkSpec uses these declarations to accept key names. It ignores the declared
+type and `required` flag when checking document front matter. See §9.1.
 
 #### Document properties (observed)
 
@@ -1991,15 +1994,15 @@ attribute. Glossary listing files are checked by the listing-directive codes
   groups.
 - **Alerts** — markers uppercased, spacing normalized.
 - **Front matter** — When `fmt` rewrites the block, it removes forbidden keys
-  (MSL-D001) and writes YAML in canonical order (core keys, then
-  profile-declared keys, then `metadata:`, then allowlisted ecosystem keys). It
-  keeps the original block byte for byte if the YAML is invalid, a non-empty
-  block is not a mapping, `metadata:` is not a mapping, a key is unknown, the
-  retired `status:` key is present, or the YAML contains a comment. The
-  formatter may also keep a block if it cannot tell whether a hash is part of a
-  scalar or starts a comment. A preserved block retains any forbidden keys and
-  does not cause MSL-F010 on its own. It also keeps its own line endings,
-  whatever `end_of_line` says. The body is still formatted. See §6.
+  (MSL-D001) and writes YAML in canonical order with core keys followed by
+  `metadata:`. It keeps the original block byte for byte if the YAML is invalid,
+  a non-empty block is not a mapping, `metadata:` is not a mapping, an accepted
+  extra key or an unknown key is present, the retired `status:` key is present,
+  or the YAML contains a comment. The formatter may also keep a block if it
+  cannot tell whether a hash is part of a scalar or starts a comment. A
+  preserved block retains any forbidden keys and does not cause MSL-F010 on its
+  own. It also keeps its own line endings, whatever `end_of_line` says. The body
+  is still formatted. See §6.
 
   The `default-attributes:` mapping stays in front matter and inherited values
   stay out of entry trailers. Malformed default mappings, malformed `labels:`
@@ -2298,16 +2301,16 @@ frontMatter:
     - aliases
 ```
 
-`.markspec.toml`:
+| Property                  | Type     | Default | Values                                                                          |
+| ------------------------- | -------- | ------- | ------------------------------------------------------------------------------- |
+| `frontMatter.allowedKeys` | string[] | `[]`    | Additional top-level front matter keys accepted in files owned by this project. |
 
-```toml
-[frontMatter]
-allowedKeys = ["layout", "permalink", "sidebar_position", "draft", "aliases"]
-```
-
-| Property                  | Type     | Default | Values                                                                                                       |
-| ------------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `frontMatter.allowedKeys` | string[] | `[]`    | Top-level front-matter keys to accept beyond core / profile / `metadata`. Preserved verbatim, not validated. |
+`frontMatter` is an optional mapping. It accepts one optional key,
+`allowedKeys`, whose value is a list of non-empty strings. A null value, wrong
+shape, or unknown nested key produces `MARKSPEC-YAML-003`. Nested projects use
+their own list. MarkSpec accepts the extra values as parsed YAML without a type
+or presence check. `markspec fmt` preserves the entire front matter block
+verbatim when it contains an accepted extra key.
 
 In `.markspec.yaml`, `default-attributes:` maps entry attribute keys to strings
 or lists of strings. A malformed mapping produces `MARKSPEC-YAML-003`. See

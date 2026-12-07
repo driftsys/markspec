@@ -148,6 +148,8 @@ export async function parseFile(
     readonly file: string;
     /** Set to false when parsing only to allocate an entry ID. */
     readonly readDefaultAttributes?: boolean;
+    /** Additional keys accepted in Markdown front matter. */
+    readonly frontMatterKeys?: readonly string[];
     /** @internal Replaces the Gherkin parser loader in tests. */
     readonly gherkinLoader?: GherkinLoader;
   },
@@ -213,6 +215,7 @@ export async function parseFile(
   const fm = extractFrontMatter(normalised, {
     file: options.file,
     readDefaultAttributes: options.readDefaultAttributes,
+    allowedKeys: options.frontMatterKeys,
   });
   // Replace the stripped front matter with blank lines so every location
   // the Markdown parser reports stays file-relative (CommonMark ignores

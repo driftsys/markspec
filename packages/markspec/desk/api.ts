@@ -87,6 +87,7 @@ import {
   type CompileResult,
   createEditorConfigResolver,
   effectiveAttributeRows,
+  effectiveFrontMatterKeys,
   type EffectiveProfile,
   type Entry,
   format,
@@ -95,6 +96,7 @@ import {
   type InheritedSource,
   isCorpusEntry,
   loadMarkdownFormatter,
+  loadToolConfig,
   makeDisplayId,
   type ProfileChain,
   type ProseFormatter,
@@ -812,6 +814,14 @@ export function createDeskHandler(
     const { lineWidth } = await createEditorConfigResolver(source.readFile)(
       realTarget,
     );
+    const { config } = await loadToolConfig(
+      source.projectRoot,
+      source.readFile,
+    );
+    const frontMatterKeys = effectiveFrontMatterKeys(
+      config,
+      profileChain?.effective,
+    );
     if (!apply) {
       const outcome = await previewBody(
         text,
@@ -822,6 +832,7 @@ export function createDeskHandler(
         format,
         lineWidth,
         profileChain?.effective.conventions,
+        frontMatterKeys,
       );
       if (!outcome.ok) return refusalResponse(outcome.refusal);
       const body: ProposalPreview = {
@@ -845,6 +856,7 @@ export function createDeskHandler(
       format,
       lineWidth,
       profileChain?.effective.conventions,
+      frontMatterKeys,
     );
     if (!outcome.ok) return refusalResponse(outcome.refusal);
     // The pipeline formats the whole file, which takes time on a large

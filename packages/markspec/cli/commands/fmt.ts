@@ -109,6 +109,8 @@ export const fmtCmd = new Command()
         // undefined and skips canonicalisation entirely.
         let refIndex: RefIndex | undefined = undefined;
         let ledger: readonly LockEdge[] = [];
+        let frontMatterKeys: readonly string[] | undefined;
+        const groupChain = chains[index];
         if (group.projectRoot !== undefined) {
           const {
             buildRefIndex,
@@ -119,10 +121,16 @@ export const fmtCmd = new Command()
           // one `check` (MSL-L006) and `lock` use: an entry in an excluded
           // path (e.g. `skills/`) or in a nested project must not resolve
           // trace references.
+          const collectOptions = await projectCollectOptions(
+            group.projectRoot,
+            resolver,
+            groupChain?.effective,
+          );
+          frontMatterKeys = collectOptions.frontMatterKeys;
           const projectEntries = await collectProjectEntriesOrExit(
             group.projectRoot,
             denoDiscoveryIO(),
-            await projectCollectOptions(group.projectRoot, resolver),
+            collectOptions,
           );
           refIndex = buildRefIndex(projectEntries);
           const lockRaw = await readFile(
@@ -136,7 +144,6 @@ export const fmtCmd = new Command()
 
         // The typed attributes of this group's own profile: their values
         // are trimmed of all whitespace, as a typed core value (#990).
-        const groupChain = chains[index];
         const typedProfileKeys = groupChain
           ? profileTypedKeys(groupChain.effective)
           : undefined;
@@ -182,6 +189,7 @@ export const fmtCmd = new Command()
             // The casing conventions of this group's own profile (#845).
             conventions: groupChain?.effective.conventions,
             typedProfileKeys,
+            frontMatterKeys,
             formatMarkdownProse: isMarkdown ? formatMarkdownProse : undefined,
             ...(isMarkdown ? await markdownStyle(filePath) : {}),
           });
@@ -192,7 +200,10 @@ export const fmtCmd = new Command()
             const { parseFile, canonicalizeRefs } = await import(
               "../../core/mod.ts"
             );
-            const parsed = await parseFile(output, { file: filePath });
+            const parsed = await parseFile(output, {
+              file: filePath,
+              frontMatterKeys,
+            });
             const refResult = canonicalizeRefs(
               output,
               parsed.entries,

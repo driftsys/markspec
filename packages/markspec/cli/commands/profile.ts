@@ -67,13 +67,17 @@ export const profileCmd = new Command()
         const delivers = chain.effective.delivers;
         if (delivers.length > 0) {
           const {
+            effectiveFrontMatterKeys,
             glossaryDocuments,
             loadDeliveredCorpus,
+            loadToolConfig,
           } = await import("../../core/mod.ts");
+          const { config } = await loadToolConfig(projectRoot, readFile);
           const corpus = await loadDeliveredCorpus(
             delivers,
             readFile,
             (p) => Deno.realPath(p),
+            effectiveFrontMatterKeys(config, chain.effective),
           );
           // Corpus-load issues (missing delivered files) would otherwise
           // render as a misleading `corpus   0 entries` — profile show

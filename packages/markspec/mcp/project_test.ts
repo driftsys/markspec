@@ -1838,3 +1838,37 @@ Deno.test("getCompiled: a changed project default refreshes effective entries", 
     },
   ]]);
 });
+
+for (const source of ["tool config", "manifest"]) {
+  Deno.test(`getCompiled: front matter diagnostics follow ${source} edits`, async () => {
+    const activation = "profiles: [./profile]\n";
+    const manifest = revisionProfile("1");
+    const { env, bumpMtime } = makeEnv({
+      [PROJECT_YAML_PATH]: { content: PROJECT_YAML, mtime: 1 },
+      [MARKSPEC_YAML_PATH]: { content: activation, mtime: 1 },
+      [PROFILE_MANIFEST_PATH]: { content: manifest, mtime: 1 },
+      [REQ_MD_PATH]: {
+        content: "---\nlayout: 1.10\n---\n\n" + REQ_DOC,
+        mtime: 1,
+      },
+    });
+    const project = await createProject(env);
+    const getDiagnostics = async () =>
+      (await project.getCompiled()).diagnostics
+        .filter(({ code }) => code === "MSL-D001");
+    assertEquals((await getDiagnostics()).length, 1);
+
+    const path = source === "tool config"
+      ? MARKSPEC_YAML_PATH
+      : PROFILE_MANIFEST_PATH;
+    const content = source === "tool config"
+      ? activation + "frontMatter: {allowedKeys: [layout]}\n"
+      : manifest +
+        "  documents:\n    frontMatter: [{name: layout, type: text}]\n";
+    bumpMtime(path, content, 2);
+    assertEquals(await getDiagnostics(), []);
+
+    bumpMtime(path, source === "tool config" ? activation : manifest, 3);
+    assertEquals((await getDiagnostics()).length, 1);
+  });
+}

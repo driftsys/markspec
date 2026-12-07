@@ -509,3 +509,29 @@ Deno.test("extractFrontMatter: rejects labels that are not strings", () => {
     assertEquals(frontMatterDefaults(result.attributes), new Map());
   }
 });
+
+Deno.test("extractFrontMatter: preserves a block with accepted extra keys", () => {
+  const result = extractFrontMatter(
+    "---\nlayout: 1.10\npermalink: {nested: true}\n---\n\n# Document\n",
+    { allowedKeys: ["layout"], profileKeys: ["permalink"] },
+  );
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.attributes.extra, {
+    layout: 1.1,
+    permalink: { nested: true },
+  });
+  assertEquals(result.preserveFrontMatter, true);
+});
+
+Deno.test("extractFrontMatter: extra key declarations cannot permit title, author or status", () => {
+  const result = extractFrontMatter(
+    "---\ntitle: Example\nauthor: Author\nstatus: draft\n---\n",
+    { allowedKeys: ["title", "status"], profileKeys: ["author", "status"] },
+  );
+  assertEquals(result.attributes.extra, undefined);
+  assertEquals(result.diagnostics.map(({ code }) => code), [
+    "MSL-D001",
+    "MSL-D001",
+    "MSL-D002",
+  ]);
+});

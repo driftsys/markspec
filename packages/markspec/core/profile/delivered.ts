@@ -54,11 +54,13 @@ export function buildCorpusIndex(
  * Load the delivered corpus of an effective profile chain. Iterates
  * `delivers` in order (parent-first + manifest order — the deterministic
  * injection order), so the returned entry order is stable across runs.
+ * Use the activating project's extra front matter keys for its corpus.
  */
 export async function loadDeliveredCorpus(
   delivers: readonly DeliveredDocument[],
   readFile: ReadFile,
   realPath?: RealPath,
+  frontMatterKeys?: readonly string[],
 ): Promise<LoadDeliveredCorpusResult> {
   const entries: Entry[] = [];
   const documents: DeliveredText[] = [];
@@ -89,7 +91,10 @@ export async function loadDeliveredCorpus(
     }
     if (!doc.corpus) continue; // docs-only: existence check only, never parsed
     documents.push({ file: doc.absPath, content });
-    const parsed = await parseFile(content, { file: doc.absPath });
+    const parsed = await parseFile(content, {
+      file: doc.absPath,
+      frontMatterKeys,
+    });
     for (const d of parsed.diagnostics) {
       diagnostics.push({
         ...d,

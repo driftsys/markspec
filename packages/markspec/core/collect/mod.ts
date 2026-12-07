@@ -28,6 +28,8 @@ export class UnreadableProjectFileError extends Error {
 
 /** Options for {@linkcode collectProjectEntries}. */
 export interface CollectOptions {
+  /** Additional front matter keys of the project being collected. */
+  readonly frontMatterKeys?: readonly string[];
   /** Gitignore-syntax patterns (e.g. `.markspec.yaml` `exclude:`), anchored at
    * `root`. Applied after built-in build-output skips and all `.gitignore`
    * rules at every directory level. Hidden directories are always skipped.
@@ -77,7 +79,10 @@ export async function collectProjectEntries(
     if (content === undefined) {
       throw new UnreadableProjectFileError(file);
     }
-    const result = await parseFile(content, { file });
+    const result = await parseFile(content, {
+      file,
+      frontMatterKeys: opts.frontMatterKeys,
+    });
     out.push(...result.entries);
   }
   return out;

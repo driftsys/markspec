@@ -64,6 +64,25 @@ inherited values out of the trailers.
 See [Default attributes](../spec/language/language.md#26-default-attributes) for
 applicability and validation.
 
+## Accept extra front matter keys
+
+Add the keys to `.markspec.yaml` in the project that owns the Markdown files.
+
+```yaml
+frontMatter:
+  allowedKeys: [layout, permalink]
+```
+
+The list defaults to empty and accepts non-empty strings. Write a separate list
+for each nested project. Files also accept keys from
+`profile.documents.frontMatter` in the effective profile chain. MarkSpec parses
+the values as YAML and ignores profile type and required-key declarations for
+these values. If a block contains an accepted extra key, `markspec fmt`
+preserves the whole block byte for byte.
+
+A declaration cannot permit a forbidden key such as `title` or `author`. The
+retired `status` key still produces a warning.
+
 ## Hide entry attributes in PDFs
 
 Set `render.hide-attributes` in `.markspec.yaml` to omit entry attributes from

@@ -10,6 +10,7 @@ import {
   addProfileSpecifier,
   DEFAULT_TOOL_CONFIG,
   discoverMarkspecRoot,
+  effectiveFrontMatterKeys,
   loadToolConfig,
   MARKSPEC_YAML_FILENAME,
   parseMarkspecYaml,
@@ -597,4 +598,79 @@ Deno.test("parseMarkspecYaml: empty files get independent default attribute maps
   const second = parseMarkspecYaml("", ".markspec.yaml").config;
   assertEquals(first?.defaultAttributes === second?.defaultAttributes, false);
   assertEquals(first?.defaultAttributes, new Map());
+});
+
+Deno.test("loadToolConfig: reads allowed front matter keys", async () => {
+  const root = resolve("/project");
+  const result = await loadToolConfig(
+    root,
+    mockReadFile({
+      [join(root, MARKSPEC_YAML_FILENAME)]:
+        "frontMatter:\n  allowedKeys: [layout, permalink]\n",
+    }),
+  );
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.config.frontMatterAllowedKeys, [
+    "layout",
+    "permalink",
+  ]);
+});
+
+Deno.test("parseMarkspecYaml: absent allowed front matter keys default to empty", () => {
+  for (const yaml of ["", "profiles: []", "frontMatter: {}"]) {
+    const { config, diagnostics } = parseMarkspecYaml(yaml, ".markspec.yaml");
+    assertEquals(diagnostics, []);
+    assertExists(config);
+    assertEquals(config.frontMatterAllowedKeys, []);
+  }
+  assertEquals(DEFAULT_TOOL_CONFIG.frontMatterAllowedKeys, []);
+});
+
+Deno.test("parseMarkspecYaml: rejects invalid front matter settings", async (t) => {
+  for (
+    const yaml of [
+      "frontMatter: null",
+      "frontMatter: []",
+      "frontMatter: layout",
+      "frontMatter: 2026-12-08",
+      "frontMatter: {unknown: []}",
+      "frontMatter: {allowedKeys: null}",
+      "frontMatter: {allowedKeys: layout}",
+      "frontMatter: {allowedKeys: [layout, 1]}",
+      "frontMatter: {allowedKeys: ['']}",
+    ]
+  ) {
+    await t.step(yaml, () => {
+      const { config, diagnostics } = parseMarkspecYaml(yaml, ".markspec.yaml");
+      assertEquals(config, null);
+      assertEquals(diagnostics.map(({ code, severity }) => [code, severity]), [
+        ["MARKSPEC-YAML-003", "error"],
+      ]);
+    });
+  }
+});
+
+Deno.test("effectiveFrontMatterKeys: combines the project and all merged profile keys", async () => {
+  const { loadProfileForCommand } = await import("../profile/load.ts");
+  const root = resolve("/project");
+  const read = mockReadFile({
+    [join(root, MARKSPEC_YAML_FILENAME)]: "profiles: [./child]\n",
+    [join(root, "child", "markspec.yaml")]:
+      "id: child\nversion: 1.0.0\nmarkspec-schema: '1'\nextends: ../parent\n" +
+      "profile:\n  documents:\n    frontMatter: [{name: permalink, type: text}]\n",
+    [join(root, "parent", "markspec.yaml")]:
+      "id: parent\nversion: 1.0.0\nmarkspec-schema: '1'\n" +
+      "profile:\n  documents:\n    frontMatter: [{name: layout, type: text}]\n",
+  });
+  const { chain, diagnostics } = await loadProfileForCommand(root, read);
+  assertEquals(diagnostics, []);
+  assertExists(chain);
+  assertEquals(
+    effectiveFrontMatterKeys(
+      { ...DEFAULT_TOOL_CONFIG, frontMatterAllowedKeys: ["layout", "draft"] },
+      chain.effective,
+    ),
+    ["draft", "layout", "permalink"],
+  );
+  assertEquals(effectiveFrontMatterKeys(), []);
 });

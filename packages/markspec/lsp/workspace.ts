@@ -70,6 +70,8 @@ const NO_RESERVATIONS: ReadonlySet<number> = new Set<number>();
  * maintained on large projects.
  */
 export class WorkspaceIndex {
+  /** Extra front matter keys used when parsing files for this index. */
+  frontMatterKeys: readonly string[] = [];
   /** Per-file entry storage. Key is the file path. */
   private fileEntries = new Map<string, Entry[]>();
 
@@ -376,7 +378,14 @@ export class WorkspaceIndex {
     filePath: string,
     content: string,
   ): Promise<ParseFileResult> {
-    return await parseFile(content, { file: filePath });
+    for (;;) {
+      const frontMatterKeys = this.frontMatterKeys;
+      const result = await parseFile(content, {
+        file: filePath,
+        frontMatterKeys,
+      });
+      if (frontMatterKeys === this.frontMatterKeys) return result;
+    }
   }
 
   /** Store the result of {@linkcode parseOnly} in the index (synchronous). */

@@ -101,7 +101,11 @@ export const compileCmd = new Command()
         const entries = await collectProjectEntriesOrExit(
           root,
           denoDiscoveryIO(),
-          await projectCollectOptions(root),
+          await projectCollectOptions(
+            root,
+            undefined,
+            profileResult.chain?.effective,
+          ),
         );
         // Frozen compile reports invalid mappings and continues with the
         // mappings that loaded successfully.

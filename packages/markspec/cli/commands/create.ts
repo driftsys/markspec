@@ -77,7 +77,7 @@ export const createCmd = new Command()
     const projectEntries = await collectProjectEntriesOrExit(
       projectRoot,
       denoDiscoveryIO(),
-      await projectCollectOptions(projectRoot, resolver),
+      await projectCollectOptions(projectRoot, resolver, chain.effective),
     );
     const missingAttributes = missingScaffoldAttributes(
       id,

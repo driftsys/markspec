@@ -398,7 +398,10 @@ export class ProjectRegistry {
         // A changed `exclude:` list can drop files from a project or
         // change which nested directories are roots; the rebuild path
         // re-discovers and re-indexes everything with the new list.
-        if (await ctx.reloadWatchedFiles() && configChanges.has(ctx)) {
+        if (
+          await ctx.reloadWatchedFiles((path) => this.host.openText(path)) &&
+          configChanges.has(ctx)
+        ) {
           rebuild = true;
         }
       }

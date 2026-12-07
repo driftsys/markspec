@@ -106,9 +106,8 @@ export function normalizeModalKeywords(markdown: string): string {
 }
 
 /**
- * Canonical front-matter key order per ADR-007. Core keys first, then
- * `metadata` (reserved free-form map), then `extra` (allowlisted ecosystem
- * keys / profile keys) are emitted verbatim at the end.
+ * Canonical order for the core keys in a rewritable front matter block.
+ * The free-form `metadata` mapping follows the core keys.
  */
 const FRONT_MATTER_CORE_ORDER: readonly string[] = [
   "document-id",
@@ -592,6 +591,8 @@ function trailerInterpretationChanged(
 export interface FormatOptions {
   /** File path for diagnostic messages. */
   readonly file?: string;
+  /** Additional keys accepted in Markdown front matter. */
+  readonly frontMatterKeys?: readonly string[];
   /**
    * Effective profile conventions. `modal-keywords.casing: preserve` keeps
    * the source casing of modal and EARS keywords in entry bodies instead of
@@ -829,7 +830,10 @@ export function format(
   }
   const diagnostics: Diagnostic[] = [];
   const ending = options?.endOfLine ?? detectLineEnding(markdown);
-  const fm = extractFrontMatter(markdown, { file: options?.file });
+  const fm = extractFrontMatter(markdown, {
+    file: options?.file,
+    allowedKeys: options?.frontMatterKeys,
+  });
   const originalPrefix = markdown.slice(
     0,
     markdown.length - fm.markdown.length,
@@ -1404,9 +1408,8 @@ function ensureFinalNewline(text: string): string {
 
 /**
  * Render {@linkcode DocumentAttributes} as a canonical YAML front matter
- * block. Keys are emitted in canonical order (core → metadata → extra);
- * an `extra` subtree is flattened to top-level keys per ADR-007
- * allowlist conventions.
+ * block with core keys followed by metadata. Blocks with accepted extra keys
+ * keep their original text and bypass this renderer.
  */
 function renderFrontMatter(attrs: DocumentAttributes): string {
   const ordered: Record<string, unknown> = {};
@@ -1416,12 +1419,6 @@ function renderFrontMatter(attrs: DocumentAttributes): string {
     if (a[key] !== undefined) ordered[key] = a[key];
   }
   if (a.metadata !== undefined) ordered.metadata = a.metadata;
-  if (a.extra && typeof a.extra === "object") {
-    for (const [key, value] of Object.entries(a.extra)) {
-      ordered[key] = value;
-    }
-  }
-
   if (Object.keys(ordered).length === 0) {
     return "---\n---\n\n";
   }

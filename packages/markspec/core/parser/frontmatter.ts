@@ -329,6 +329,8 @@ export function extractFrontMatter(
 
     if (profileKeys.has(key) || allowedKeys.has(key)) {
       extra[key] = value;
+      // A YAML round trip can change the spelling of an extra value.
+      preserveFrontMatter = true;
       continue;
     }
 

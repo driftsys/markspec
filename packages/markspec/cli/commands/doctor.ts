@@ -9,6 +9,7 @@ import { isAbsolute, relative, SEPARATOR } from "@std/path";
 import {
   detectOfflineEdgeDrift,
   type Diagnostic,
+  effectiveFrontMatterKeys,
   formatEdgeDriftMessage,
   isBelowFloor,
   isCorpusEntry,
@@ -35,7 +36,9 @@ export const doctorCmd = new Command()
   .action(async (options: { format?: string }) => {
     const { projectRoot } = await requireProjectConfig();
     // Resolve default allocation targets across the whole project.
-    const { result, chain, config } = await compileProject([projectRoot], {
+    const { result, chain, config, toolConfig } = await compileProject([
+      projectRoot,
+    ], {
       projectRoot,
       projectWide: true,
       printDiagnostics: false,
@@ -81,6 +84,30 @@ export const doctorCmd = new Command()
       });
     }
 
+    // Doctor never fetches a profile it did not already load: when the lock
+    // root is different, read its profile only from the cache or a local path.
+    // A cache miss leaves the lock root without a profile for this command.
+    const profileNotes: Diagnostic[] = [];
+    let lockProfile = chain?.effective;
+    let profileCacheMiss = false;
+    if (lockRoot !== projectRoot) {
+      const outer = await loadProfileForCommand(lockRoot, readFile, {
+        cacheOnly: true,
+      });
+      profileNotes.push(...outer.diagnostics);
+      lockProfile = outer.chain?.effective;
+      if (outer.cacheMiss) {
+        profileCacheMiss = true;
+        profileNotes.push({
+          severity: "info",
+          code: "sync-mappings-profile-not-cached",
+          message:
+            `profile mappings of ${lockRoot} were not read (profile cache miss)`,
+          location: undefined,
+        });
+      }
+    }
+
     // Lockfile edge-drift (#658): surface the same offline drift `check`'s
     // MSL-L212 gate errors on, but as a non-blocking warning — the proactive
     // onramp so a post-upgrade `check` isn't a surprise red build. Only runs
@@ -97,7 +124,7 @@ export const doctorCmd = new Command()
       const projectEntries = await collectProjectEntriesOrExit(
         lockRoot,
         denoDiscoveryIO(),
-        await projectCollectOptions(lockRoot),
+        await projectCollectOptions(lockRoot, resolver, lockProfile),
       );
       const drift = await detectOfflineEdgeDrift(
         projectEntries.filter((e) => !isCorpusEntry(e)),
@@ -121,33 +148,10 @@ export const doctorCmd = new Command()
     const modeInfo = effective?.disciplineMode;
 
     const { loadAllMappings } = await import("./lock.ts");
-    // Doctor never fetches a profile it did not already load: when the lock
-    // root is an enclosing project, its profile is read from the cache or a
-    // local path only, and its mappings are skipped on a cache miss.
-    const profileNotes: Diagnostic[] = [];
-    let mappingProfile = effective;
-    let profileCacheMiss = false;
-    if (lockRoot !== projectRoot) {
-      const outer = await loadProfileForCommand(lockRoot, readFile, {
-        cacheOnly: true,
-      });
-      profileNotes.push(...outer.diagnostics);
-      mappingProfile = outer.chain?.effective;
-      if (outer.cacheMiss) {
-        profileCacheMiss = true;
-        profileNotes.push({
-          severity: "info",
-          code: "sync-mappings-profile-not-cached",
-          message:
-            `profile mappings of ${lockRoot} were not read (profile cache miss)`,
-          location: undefined,
-        });
-      }
-    }
     const { mappings, diagnostics: mappingDiagnostics } = await loadAllMappings(
       lockRoot,
       resolver,
-      mappingProfile,
+      lockProfile,
       {
         folder: (path) => relative(lockRoot, path),
         profile: ({ profileId, profileVersion, path }) =>
@@ -199,6 +203,7 @@ export const doctorCmd = new Command()
         effective.delivers,
         readFile,
         (p) => Deno.realPath(p),
+        effectiveFrontMatterKeys(toolConfig, effective),
       );
       corpusEntryCount = corpus.entries.length;
       for (const d of corpus.diagnostics) {

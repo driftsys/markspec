@@ -523,7 +523,9 @@ profile:
 ```
 
 `documents.types[].id` is required; `contains` is a list of type names;
-`frontMatter` uses the attribute shape from §B.4.
+`frontMatter` uses the attribute shape from §B.4. MarkSpec accepts the key names
+from all tiers of the effective profile. It ignores the declared type and
+`required` flag when checking document front matter.
 
 ## B.13 Versioning and compatibility
 

@@ -17,7 +17,7 @@
  * a live LSP connection.
  */
 
-import { basename, isAbsolute, join, normalize } from "@std/path";
+import { basename, extname, isAbsolute, join, normalize } from "@std/path";
 import {
   DEFAULT_PROJECT_CONFIG,
   DEFAULT_TOOL_CONFIG,
@@ -30,6 +30,7 @@ import {
   displayIdScope,
   displayIdScopeFilter,
   displayIdScopesInUse,
+  effectiveFrontMatterKeys,
   type EffectiveProfile,
   type Entry,
   extendsTransitively,
@@ -159,6 +160,7 @@ export class ProjectContext {
   private profileSources = new Set<string>();
   /** Exclusions used by the last project walk. */
   private indexedExclude: readonly string[] | undefined;
+  private indexedFrontMatterKeys = this.index.frontMatterKeys;
   /** `true` once {@linkcode indexProject} has run. */
   indexed = false;
   /** `true` once {@linkcode dispose} has run. A disposed context was
@@ -294,6 +296,10 @@ export class ProjectContext {
       );
       profileDiagnostics = profileResult.diagnostics;
       this.profile = profileResult.chain?.effective;
+      const keys = effectiveFrontMatterKeys(this.toolConfig, this.profile);
+      if (!sameStrings(this.index.frontMatterKeys, keys)) {
+        this.index.frontMatterKeys = keys;
+      }
       for (const tier of profileResult.chain?.tiers ?? []) {
         profileSources.add(normalize(tier.sourcePath));
       }
@@ -381,6 +387,7 @@ export class ProjectContext {
         delivers,
         this.host.readFile,
         (p) => this.host.realPath(p),
+        this.index.frontMatterKeys,
       );
       for (const d of corpus.diagnostics) {
         this.host.warn(`${d.code}: ${d.message}`);
@@ -491,6 +498,7 @@ export class ProjectContext {
     const files: string[] = [];
     this.walkScope = { owns, inheritGitignoreFrom };
     this.indexedExclude = this.toolConfig.exclude;
+    this.indexedFrontMatterKeys = this.index.frontMatterKeys;
     for await (
       const path of discoverFiles(
         this.root,
@@ -926,13 +934,15 @@ export class ProjectContext {
    *   caller must re-discover and re-index (files and nested roots may
    *   have left or joined this project).
    */
-  async reloadWatchedFiles(): Promise<boolean> {
+  async reloadWatchedFiles(
+    openText?: (path: string) => string | undefined,
+  ): Promise<boolean> {
     if (this.disposed || !this.pendingWatchedChange) return false;
     this.pendingWatchedChange = false;
     const profileChanged = this.pendingProfileFileChange;
     this.pendingProfileFileChange = false;
     if (profileChanged) {
-      const result = await this.reloadProfile();
+      const result = await this.reloadProfile(openText);
       if (!result.ok) {
         // Keep the escalation pending: the next watched event for THIS
         // project, of any kind (including a lock-only one), retries the
@@ -961,7 +971,9 @@ export class ProjectContext {
    *   profile-file save). `excludeChanged` is `true` when the
    *   `.markspec.yaml` `exclude:` list differs from the one used for indexing.
    */
-  async reloadProfile(): Promise<{ ok: boolean; excludeChanged: boolean }> {
+  async reloadProfile(
+    openText: (path: string) => string | undefined = () => undefined,
+  ): Promise<{ ok: boolean; excludeChanged: boolean }> {
     if (this.disposed) return { ok: true, excludeChanged: false };
     const previousExclude = this.indexedExclude ?? this.toolConfig.exclude;
     // project.yaml and the tool config live in the same watched files as
@@ -996,6 +1008,25 @@ export class ProjectContext {
       // after the delivered corpus — see seedUpstreamCorpus()'s doc
       // comment for why the ordering is load-bearing.
       await this.seedUpstreamCorpus();
+      // Front matter diagnostics are stored at parse time. Reparse indexed
+      // Markdown files using the current editor text when available.
+      if (this.indexedFrontMatterKeys !== this.index.frontMatterKeys) {
+        for (const path of this.index.getFilePaths()) {
+          if (
+            !MARKDOWN_EXTENSIONS.has(extname(path).toLowerCase()) ||
+            this.isCorpusFile(path)
+          ) continue;
+          const buffer = openText(path);
+          const text = buffer ?? await this.host.readFile(path);
+          if (text === undefined) continue;
+          const parsed = await this.index.parseOnly(path, text);
+          // A newer editor event owns this file if its buffer changed.
+          if (!this.disposed && openText(path) === buffer) {
+            this.index.applyParsed(path, parsed);
+          }
+        }
+        this.indexedFrontMatterKeys = this.index.frontMatterKeys;
+      }
       // Profile changes can flip MSL-R010 suppression and other
       // attribute-validity decisions — republish cross-file diagnostics.
       this.publishAllDiagnostics();

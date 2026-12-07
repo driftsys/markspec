@@ -1697,6 +1697,7 @@ connection.onDocumentFormatting(async (params) => {
   const style = await editorConfigResolver()(filePath);
   const result = format(currentText, {
     file: filePath,
+    frontMatterKeys: ctx.index.frontMatterKeys,
     // The profile's casing conventions, as `markspec fmt`.
     conventions: ctx.profile?.conventions,
     // Profile typed values are trimmed, as `markspec fmt` trims them.

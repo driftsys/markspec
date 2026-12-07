@@ -265,7 +265,7 @@ async function runLock(options: LockOptions): Promise<void> {
   const entries = await collectProjectEntriesOrExit(
     projectRoot,
     denoDiscoveryIO(),
-    await projectCollectOptions(projectRoot, resolver),
+    await projectCollectOptions(projectRoot, resolver, chain?.effective),
   );
   // Parse the existing lockfile up front — missing or malformed becomes
   // an empty registry row set. `--check` (below) still errors on a
