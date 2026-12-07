@@ -260,3 +260,39 @@ most one value from an enum concern is outside the scope of #1104.
 
 Satisfies: issue #1097 and issue #1104 acceptance criteria. Amends ADR-007 and
 ADR-017.
+
+## Amendment (2026-12-07, #1134)
+
+`markspec doc build` can leave chosen attributes out of the PDF. A `render:`
+mapping with one key, `hide-attributes:`, lists the attribute keys to hide. It
+changes only the rendered entry.
+
+- **D1. Two places.** `render.hide-attributes` is set in the project
+  `.markspec.yaml` and in the YAML front matter of the Markdown file being
+  rendered. It is a core front matter key, so it does not raise `MSL-D001` as an
+  unknown key (see [ADR-007](adr-007-document-structure.md)).
+- **D2. Most specific wins.** A front matter list replaces the project list for
+  that document. It is not merged with it. An empty list (`[]`) in front matter
+  shows every attribute.
+- **D3. Exact matching.** A key matches the attribute key as written in the
+  trailer (`Owner-team`, not `owner-team`).
+- **D4. Inherited values and pills.** A hidden key is left out whether the row
+  is authored or inherited from a default. Hiding `Labels` removes the Labels
+  row and the label pills.
+- **D5. Only `doc build` reads it.** The source, the compiled model, validation,
+  `book build`, the MarkDesk views and MCP are unchanged.
+- **D6. Validation.** `render` must be a mapping. `hide-attributes` must be a
+  list of strings that match the attribute key grammar `[A-Z][A-Za-z0-9-]*`. An
+  unknown key under `render:` is invalid. An invalid value in `.markspec.yaml`
+  is `MARKSPEC-YAML-003` (error). An invalid value in front matter is `MSL-D001`
+  (error). `schemas/markspec/v1.json` declares `render`.
+- **D7. Front matter is not printed.** `doc build` no longer prints YAML front
+  matter in the PDF. TOML (`+++`) front matter is not stripped.
+
+Alternatives considered: a `--hide-attribute` CLI flag was rejected because the
+setting must stay with the document, so every build gives the same PDF. The
+union of the project and document lists was rejected because a document could
+then never show an attribute that the project hides. Case-insensitive matching
+was rejected because attribute keys are case-sensitive everywhere else.
+
+Satisfies: issue #1134. Related: #1122.
