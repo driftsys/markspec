@@ -400,7 +400,7 @@ Deno.test("format: removes forbidden keys only from a block it rewrites", () => 
   const yaml = "title: In YAML\nauthor: Alice\nlabels: [a]\n";
   const body = "# In Markdown\n";
   const result = format(`---\n${yaml}---\n\n${body}`);
-  assertEquals(result.output, `---\nlabels:\n  - a\n---\n\n${body}`);
+  assertEquals(result.output, `---\nlabels: [a]\n---\n\n${body}`);
   assertEquals(result.diagnostics.map((d) => d.code), ["MSL-D001", "MSL-D001"]);
 
   const preserved = `---\n${yaml}layout: p\n---\n\n${body}`;
@@ -410,6 +410,192 @@ Deno.test("format: removes forbidden keys only from a block it rewrites", () => 
 Deno.test("format: keeps inline dashes inside a front-matter value", () => {
   const input = "---\ndocument-id: A---B\n---\n\n# Title\n";
   assertEquals(format(input).output, input);
+});
+
+for (
+  const [name, core, metadata] of [
+    [
+      "octal numbers",
+      "document-id: 0123\nexternal-id: 0123\n",
+      "  code: 0123\n",
+    ],
+    ["decimals", "document-type: 1.10\n", "  version: 1.10\n"],
+    ["dates", "external-id: 2026-01-01\n", "  released: 2026-01-01\n"],
+    [
+      "large integers",
+      "references: 12345678901234567890\n",
+      "  big: 12345678901234567890\n",
+    ],
+    [
+      "anchors and aliases",
+      "deprecated: &top x\nsupersedes: *top\n",
+      "  base: &b x\n  copy: *b\n",
+    ],
+  ]
+) {
+  Deno.test(`format: keeps the source of ${name} in core keys and metadata`, () => {
+    const nested = `metadata:\n${metadata}`;
+    const first = format(`---\n${nested}${core}---\n\n`);
+    assertEquals(first.output, `---\n${core}${nested}---\n\n`);
+    assertEquals(first.diagnostics, []);
+    assertEquals(format(first.output).changed, false);
+  });
+}
+
+Deno.test("format: reorders whole front-matter segments and drops the forbidden segment", () => {
+  const metadata = "metadata:\n    owner: 'équipe'\n";
+  const labels = "labels: [a, 'b']\n\n";
+  const defaults = "default-attributes:\n    Status:  reviewed \n";
+  const removed = "description: |\n    Entire forbidden segment.\n\n";
+  const references = "references:\n    - REF-1\n    - REF-2\n";
+  const input =
+    `---\n\n${metadata}${defaults}${removed}${references}${labels}document-id: D\n--- \t\n# Title\n`;
+  const result = format(input);
+  assertEquals(
+    result.output,
+    `---\n\ndocument-id: D\n${labels}${defaults}${references}${metadata}---\n\n# Title\n`,
+  );
+  assertEquals(result.diagnostics.map((d) => d.code), ["MSL-D001"]);
+  assertEquals(format(result.output).changed, false);
+});
+
+Deno.test("format: normalizes delimiters around byte-stable canonical front-matter YAML", () => {
+  const yaml = "\n  \n" +
+    'document-id:\t  "véhicule\tcafé"  \n\n' +
+    "labels: [a, 'b']\nmetadata: { version: 1.10 }  \n\n";
+  const result = format(`---\n${yaml}--- \t\n\n\n# Title`, { file: "doc.md" });
+  assertEquals(result.output, `---\n${yaml}---\n\n# Title\n`);
+  assertEquals(format(result.output).changed, false);
+});
+
+Deno.test("format: keeps a blank YAML line while normalizing delimiters at EOF", () => {
+  const result = format("---\n\n--- \t");
+  assertEquals(result.output, "---\n\n---\n\n");
+  assertEquals(format(result.output).changed, false);
+});
+
+Deno.test("format: emits an empty block after dropping every front-matter key", () => {
+  const input = "---\n\ntitle: Removed\n\nauthor: Someone\n--- \t";
+  const result = format(input);
+  assertEquals(result.output, "---\n---\n\n");
+  assertEquals(format(result.output).changed, false);
+});
+
+for (
+  const [name, yaml] of [
+    ["quoted root keys", "labels: [a]\n'document-id': 0123\n"],
+    ["complex root keys", "labels: [a]\n? [document-id]\n: 0123\n"],
+    ["a flow root mapping", "{labels: [a], document-id: 0123}\n"],
+    ["an indented root mapping", "  labels: [a]\n  document-id: 0123\n"],
+    [
+      "a multiline quote with a key-like continuation",
+      'metadata: {}\ndocument-id: "first\ntitle: second\n  third"\n',
+    ],
+    [
+      "a key-like continuation in an otherwise ordered block",
+      'document-id: "first\nlabels: second\n  third"\n',
+    ],
+    [
+      "a multiline quote with a column-zero continuation",
+      "metadata: {}\ndocument-id: 'first\nsecond'\n",
+    ],
+    [
+      "a multiline plain scalar with a column-zero continuation",
+      "metadata: {}\ndocument-id: first\nsecond\n",
+    ],
+    ["a root tag", "!!map\nlabels: [a]\ndocument-id: 0123\n"],
+    [
+      "a YAML directive",
+      "%YAML 1.1\n--- !!map\nlabels: [a]\ndocument-id: 0123\n",
+    ],
+    ["a document end marker", "labels: [a]\ndocument-id: 0123\n...\n"],
+    ["duplicate YAML keys", "labels: [a]\nlabels: [b]\n"],
+    ["a tab before a key", "labels: [a]\n\tdocument-id: 0123\n"],
+    [
+      "a root merge key",
+      "metadata: &m {document-id: 0123}\n<<: *m\nlabels: [a]\n",
+    ],
+    [
+      "an alias that would precede its anchor",
+      "metadata: &m {version: 1.10}\ndocument-id: *m\n",
+    ],
+    [
+      "an alias whose anchor would be dropped",
+      "title: &id 0123\ndocument-id: *id\n",
+    ],
+    [
+      "a merge whose anchor would be dropped",
+      "title: &base {version: 1.10}\nmetadata:\n  <<: *base\n",
+    ],
+    [
+      "a repeated anchor with different dates",
+      "external-id: &date 2026-01-01\ndocument-id: &date 2026-01-02\n" +
+      "supersedes: *date\n",
+    ],
+    [
+      "a repeated anchor with equal values",
+      "external-id: &id 0123\ndocument-id: &id 83\nsupersedes: *id\n",
+    ],
+    [
+      "a kept newline that would change meaning at EOF",
+      "metadata:\n  note: |+\n    café\n\nlabels: [a]\n",
+    ],
+    [
+      "a kept newline that would change meaning away from EOF",
+      "labels: [a]\ndocument-id: |+\n  text\n\n",
+    ],
+  ]
+) {
+  Deno.test(`format: preserves the full front-matter block with ${name}`, () => {
+    const block = `---\n${yaml}--- \t\n\n\n`;
+    const result = format(block + "# Title", { file: "doc.md" });
+    assertEquals(result.output, block + "# Title\n");
+    assertEquals(format(result.output).changed, false);
+  });
+}
+
+for (const indicator of ["|", ">", "|+", "|-", ">2-", "|+2"]) {
+  Deno.test(`format: moves a ${indicator} front-matter scalar to and from the last position`, () => {
+    const metadata =
+      `metadata:\n    note: ${indicator}\n      café\n      key: text\n`;
+    const id = `document-id: ${indicator}\n  café\n  key: text\n`;
+    const input = `---\n${metadata}${id}---\n\n`;
+    const expected = `---\n${id}${metadata}---\n\n`;
+    assertEquals(format(input).output, expected);
+    assertEquals(format(expected).changed, false);
+  });
+}
+
+for (
+  const [name, core] of [
+    ["an unindented list", "labels:\n- a\n- 'b'\n"],
+    [
+      "an indented multiline plain scalar",
+      "document-id: first\n  labels:second\n",
+    ],
+    [
+      "an indented multiline quote",
+      "document-id: 'first\n  labels: second'\n",
+    ],
+    ["an explicit value tag", "document-id: !!str 0123\n"],
+  ]
+) {
+  Deno.test(`format: reorders and preserves ${name} in front matter`, () => {
+    assertEquals(
+      format(`---\nmetadata: {}\n${core}---\n\n`).output,
+      `---\n${core}metadata: {}\n---\n\n`,
+    );
+  });
+}
+
+Deno.test("format: moves a cross-segment merge without moving it ahead of its anchor", () => {
+  const anchor = "document-id: &base {owner: safety}\n";
+  const merge = "metadata:\n  <<: *base\n";
+  const labels = "labels: [a]\n";
+  assertEquals(
+    format(`---\n${anchor}${merge}${labels}---\n\n`).output,
+    `---\n${anchor}${labels}${merge}---\n\n`,
+  );
 });
 
 Deno.test("format: preserves front-matter bytes with mixed and configured line endings", () => {
@@ -424,14 +610,18 @@ Deno.test("format: keeps a tab marker inside preserved front matter", () => {
   assertEquals(format(input, { file: "doc.md" }).output, input);
 });
 
-Deno.test("format: a rewritten block keeps the line ending of the file", () => {
-  const result = format("---\r\nlabels: [a]\r\n---\r\n\r\n# Title\r\n");
-  assertEquals(
-    result.output,
-    "---\r\nlabels:\r\n  - a\r\n---\r\n\r\n# Title\r\n",
-  );
-  assertEquals(format(result.output).changed, false);
-});
+for (const [name, ending] of [["CRLF", "\r\n"], ["lone CR", "\r"]]) {
+  Deno.test(`format: a rewritten front-matter block keeps ${name} line endings`, () => {
+    const input = "---\nmetadata: { note: café }\nlabels: [a]\n--- \t\n# Title"
+      .replaceAll("\n", ending);
+    const expected =
+      "---\nlabels: [a]\nmetadata: { note: café }\n---\n\n# Title\n"
+        .replaceAll("\n", ending);
+    const result = format(input, { file: "doc.md" });
+    assertEquals(result.output, expected);
+    assertEquals(format(result.output).changed, false);
+  });
+}
 
 Deno.test("format: the unread Id diagnostic counts front matter lines", () => {
   for (const eol of ["\n", "\r\n", "\r"]) {
@@ -443,6 +633,30 @@ Deno.test("format: the unread Id diagnostic counts front matter lines", () => {
       result.diagnostics.find((d) => d.code === "MSL-F014")?.location?.line,
       6,
     );
+  }
+});
+
+Deno.test("format: orders every core key and metadata and applies the configured line ending (#1165)", () => {
+  const segments = [
+    "document-id: DOC\n",
+    "document-type: guide\n",
+    "labels: [a]\n",
+    "default-attributes: {}\n",
+    'deprecated: "reason"\n',
+    "external-id: X-1\n",
+    "supersedes: OLD\n",
+    "references: [R]\n",
+    "render: {}\n",
+    "metadata: {version: 1.10}\n",
+  ];
+  const input = `---\n${segments.toReversed().join("")}---\n\n# Title\n`;
+  const expected = `---\n${segments.join("")}---\n\n# Title\n`;
+  for (const [endOfLine, eol] of [["lf", "\n"], ["crlf", "\r\n"]] as const) {
+    for (const source of [input, input.replaceAll("\n", "\r\n")]) {
+      const result = format(source, { endOfLine });
+      assertEquals(result.diagnostics, []);
+      assertEquals(result.output, expected.replaceAll("\n", eol));
+    }
   }
 });
 
@@ -521,9 +735,7 @@ document-type: requirements
 document-type: requirements
 references: REF-001
 render:
-  hide-attributes:
-    - Id
-    - Labels
+  hide-attributes: [Id, Labels]
 metadata:
   audience: external
 ---

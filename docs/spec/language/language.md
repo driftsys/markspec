@@ -1993,16 +1993,26 @@ attribute. Glossary listing files are checked by the listing-directive codes
 - **Reference definitions** — moved to end of file, sorted alphabetically within
   groups.
 - **Alerts** — markers uppercased, spacing normalized.
-- **Front matter** — When `fmt` rewrites the block, it removes forbidden keys
-  (MSL-D001) and writes YAML in canonical order with core keys followed by
-  `metadata:`. It keeps the original block byte for byte if the YAML is invalid,
-  a non-empty block is not a mapping, `metadata:` is not a mapping, an accepted
+- **Front matter** — When `fmt` rewrites the block, it removes forbidden key
+  segments (MSL-D001) and orders the remaining segments by core key order, then
+  `metadata:`. Each segment includes the key line and the lines up to the next
+  top-level key or closing delimiter. The formatter copies retained segments as
+  written, including quotes, spacing and value style. If the keys are already in
+  order and none are removed, all YAML text is kept. A rewrite applies the
+  file's output line ending and normalizes the delimiters and the blank line
+  after the block. For example, `labels: [a]` keeps its flow style, and
+  `document-id: 0123` keeps its spelling. MarkSpec still reads `0123` as the
+  number `83`.
+
+  The formatter keeps the original block byte for byte if the YAML is invalid, a
+  non-empty block is not a mapping, `metadata:` is not a mapping, an accepted
   extra key or an unknown key is present, the retired `status:` key is present,
-  or the YAML contains a comment. The formatter may also keep a block if it
-  cannot tell whether a hash is part of a scalar or starts a comment. A
-  preserved block retains any forbidden keys and does not cause MSL-F010 on its
-  own. It also keeps its own line endings, whatever `end_of_line` says. The body
-  is still formatted. See §6.
+  or the YAML contains a comment. It may also keep the block if it cannot
+  classify a hash, cannot identify all top-level key segments safely, or cannot
+  verify that the rewritten YAML parses to the same values for the retained
+  keys. A preserved block retains any forbidden keys and its own line endings,
+  regardless of `end_of_line`. It causes no MSL-F010 on its own. The body is
+  still formatted. See §6.
 
   The `default-attributes:` mapping stays in front matter and inherited values
   stay out of entry trailers. Malformed default mappings, malformed `labels:`

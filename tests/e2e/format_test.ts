@@ -60,6 +60,40 @@ Deno.test("fmt: preserves front matter that it cannot rewrite and reports no dri
   }
 });
 
+Deno.test("fmt: copies front-matter values on both runs and passes project-wide check", async () => {
+  const metadata = "metadata:\n  version: 1.10\n  released: 2026-01-01\n" +
+    "  base: &b x\n  copy: *b\n  example: |\n" +
+    "      Satisfies: 01SYS000000000000000000001\n";
+  const kept = "document-id: 0123\nlabels: [draft]\n";
+  const input = `---\n${metadata}title: Removed\n${kept}--- \t\n\n# Title\n`;
+  const expected = `---\n${kept}${metadata}---\n\n# Title\n`;
+  const unsafe = "---\nlabels: [draft]\n'document-id': 0456\n--- \t\n# Other\n";
+  const run = await markspecPersist(["fmt"], {
+    "project.yaml": "name: front-matter\nversion: 0.1.0\n",
+    "document.md": input,
+    "unsafe.md": unsafe,
+    "target.md": "# Target\n\n- [SYS_0001] Target\n\n  Body.\n\n" +
+      "      Id: 01SYS000000000000000000001\n",
+  });
+  try {
+    const document = join(run.dir, "document.md");
+    assertEquals(run.code, 0, run.stderr);
+    assertEquals(await Deno.readTextFile(document), expected);
+    assertEquals(await Deno.readTextFile(join(run.dir, "unsafe.md")), unsafe);
+
+    const second = await markspecInDir(run.dir, ["fmt"]);
+    assertEquals(second.code, 0, second.stderr);
+    assertEquals(await Deno.readTextFile(document), expected);
+    assertEquals(await Deno.readTextFile(join(run.dir, "unsafe.md")), unsafe);
+
+    const check = await markspecInDir(run.dir, ["check"]);
+    assertEquals(check.code, 0, check.stderr);
+    assertEquals(check.stderr.includes("MSL-F010"), false, check.stderr);
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
 /** Run markspec fmt in a temp dir, return result + file contents. */
 async function runFormat(
   files: Record<string, string>,

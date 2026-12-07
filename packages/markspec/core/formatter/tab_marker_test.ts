@@ -248,7 +248,7 @@ Deno.test("tab marker: the refusal after rewritten front matter points at the in
     `---\ntitle: A\nauthor: B\nlabels: [a]\n---\n\n${entry}\n  - child\n`,
     options,
   );
-  const prefix = "---\nlabels:\n  - a\n---\n\n";
+  const prefix = "---\nlabels: [a]\n---\n\n";
   assertEquals(result.output.slice(0, prefix.length), prefix);
   assertEquals(
     result.diagnostics.filter((d) => d.code === "MSL-F013").map((d) =>
@@ -256,7 +256,10 @@ Deno.test("tab marker: the refusal after rewritten front matter points at the in
     ),
     [7],
   );
-  assertEquals(result.preservedRanges?.map((range) => range.start), [5]);
+  assertEquals(
+    result.preservedRanges?.map((range) => range.start).sort((a, b) => a - b),
+    [0, 4],
+  );
 });
 
 Deno.test("tab marker: accepted and refused entries are idempotent", async () => {

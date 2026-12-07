@@ -94,8 +94,8 @@ Front matter keys fall into three categories:
 
 1. **Core and profile keys** — defined by this ADR or declared in the effective
    profile. MarkSpec uses profile declarations to accept extra key names.
-2. **Reserved `metadata:` map** — free-form map for org-specific metadata. Never
-   validated, always preserved.
+2. **Reserved `metadata:` map** — free-form map for org-specific metadata.
+   MarkSpec checks that `metadata:` is a mapping. Its contents are free-form.
 3. **Allowlisted ecosystem keys** — declared in `.markspec.yaml`, typically for
    SSG interop (Hugo `layout:`, Jekyll `permalink:`, Docusaurus
    `sidebar_position:`). Preserved verbatim, not validated.
@@ -161,9 +161,10 @@ The profile declares the names `asil` and `safety-goal`. `markspec check` and
 
 ### The `metadata:` map
 
-`metadata:` is a reserved top-level key that accepts any YAML structure —
-scalar, list, nested map. MarkSpec never validates, never renames, and always
-preserves its contents verbatim.
+`metadata:` is a reserved top-level mapping. Its values can be scalars, lists,
+or nested mappings. The formatter copies the text of the whole `metadata:`
+segment and applies the output line ending when it rewrites the block. See the
+[#1165 amendment](#amendment-2026-12-08-1165).
 
 ```yaml
 metadata:
@@ -340,3 +341,25 @@ When a block contains an accepted extra key, `markspec fmt` keeps the whole
 block byte for byte. This preserves values such as `1.10`, which could change to
 `1.1` in a YAML round trip. Canonical ordering applies only when the formatter
 rewrites the block.
+
+## Amendment (2026-12-08, #1165)
+
+When `markspec fmt` rewrites front matter, it splits the source into segments
+that start at top-level keys and end at the next top-level key or the closing
+delimiter. It drops forbidden segments and copies the others in canonical order.
+Core keys come first, followed by `metadata:`. A block with an accepted extra
+key is still kept as a whole, because extra keys belong to other tools. The
+round-trip reason in the #1161 amendment no longer applies.
+
+Each retained segment keeps its authored text, including value style, quotes,
+and indentation. A rewrite applies the file's output line ending and normalizes
+the delimiters and the blank line after the block. YAML text in an already
+ordered block stays as written if no keys are removed. Removing all keys
+produces an empty front-matter block.
+
+The formatter confirms the segment keys match the parsed top-level keys and
+compares the parsed rewrite with the original mapping after excluding forbidden
+keys. If a safe split or rewrite cannot be verified, the full block is preserved
+as described in the first #1161 amendment. The parser retains its existing
+interpretation of values. For example, `document-id: 0123` stays as written and
+MarkSpec reads its value as the number `83`.
