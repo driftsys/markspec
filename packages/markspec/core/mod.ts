@@ -251,6 +251,7 @@ export {
   loadDeliveredCorpus,
 } from "./profile/delivered.ts";
 export type {
+  DeliveredText,
   LoadDeliveredCorpusResult,
   RealPath,
 } from "./profile/delivered.ts";
@@ -338,6 +339,7 @@ export {
   displayIdScopesInUse,
   effectiveScope,
   effectiveTraceRules,
+  glossaryDocuments,
   isGlossaryDocument,
   matchesAnyTarget,
   normalizeListValues,

@@ -66,7 +66,10 @@ export const profileCmd = new Command()
 
         const delivers = chain.effective.delivers;
         if (delivers.length > 0) {
-          const { loadDeliveredCorpus } = await import("../../core/mod.ts");
+          const {
+            glossaryDocuments,
+            loadDeliveredCorpus,
+          } = await import("../../core/mod.ts");
           const corpus = await loadDeliveredCorpus(
             delivers,
             readFile,
@@ -93,13 +96,22 @@ export const profileCmd = new Command()
               (countByFile.get(e.location.file) ?? 0) + 1,
             );
           }
+          const glossaries = new Set(
+            glossaryDocuments(corpus.documents).map((d) => d.file),
+          );
           console.log(`Delivered documents (${delivers.length}):`);
           for (const doc of delivers) {
             const issue = issueByFile.get(doc.absPath);
+            const entryCount = countByFile.get(doc.absPath) ?? 0;
             const role = issue
               ? `${doc.corpus ? "corpus" : "doc   "}   MISSING (${issue.code})`
+              : glossaries.has(doc.absPath)
+              // Entries do not belong in a glossary (MSL-L042): show them.
+              ? `corpus   glossary${
+                entryCount ? `, ${entryCount} entries` : ""
+              }`
               : doc.corpus
-              ? `corpus   ${countByFile.get(doc.absPath) ?? 0} entries`
+              ? `corpus   ${entryCount} entries`
               : `doc      ${doc.description ?? ""}`.trimEnd();
             console.log(`  - ${doc.path}   ${role}   [${doc.profileId}]`);
           }

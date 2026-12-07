@@ -296,6 +296,29 @@ async function checkGroup(
     })),
   );
 
+  // Delivered glossaries (#1156): their terms silence Q500 below, and an
+  // entry in one is MSL-L042, downgraded to an attributed warning because
+  // the consumer cannot fix the file (ADR-030). The other listing checks
+  // belong to the profile author. The relative path keeps the cache layout
+  // out of the message.
+  const {
+    attributeCorpusDiagnostics,
+    glossaryDocuments,
+    isGlossaryDocument,
+  } = await import(
+    "../../core/mod.ts"
+  );
+  const deliveredGlossaries = glossaryDocuments(corpus.documents);
+  const deliveredListingDiagnostics = attributeCorpusDiagnostics(
+    validateListingDocuments(deliveredGlossaries.map((d) => ({
+      ...d,
+      file: corpusIndex.get(d.file)?.path ?? d.file,
+      entries: corpus.entries.filter((e) => e.location.file === d.file),
+    }))).filter((d) => d.code === "MSL-L042"),
+    corpus.entries,
+    new Set(),
+  );
+
   // Project-wide-only gates (the composite `check` gate). A file-local
   // `check <file>` stays a fast structural check, and the canonical agent
   // path runs `fmt` before `check`. The diagnostic-producing computation
@@ -381,23 +404,28 @@ async function checkGroup(
   // unless --strict).
   let proseDiagnostics: Diagnostic[] = [];
   if (projectWide) {
-    const { isGlossaryDocument, proseLintGate } = await import(
-      "../../core/mod.ts"
-    );
+    const { proseLintGate } = await import("../../core/mod.ts");
     // Glossary files of the checked scope silence Q500 for their terms
-    // (#1137). Their content was read above.
+    // (#1137), and so do the delivered ones. Their content was read above.
+    const deliveredTexts = new Map(
+      deliveredGlossaries.map((d) => [d.file, d.content]),
+    );
     proseDiagnostics = await proseLintGate(
       effective.entries,
       profile ?? undefined,
       {
-        filePaths: listingContexts
-          .filter((c) =>
-            extname(c.file).toLowerCase() === ".md" &&
-            isGlossaryDocument(c.file, c.directives)
-          )
-          .map((c) => c.file),
+        filePaths: [
+          ...listingContexts
+            .filter((c) =>
+              extname(c.file).toLowerCase() === ".md" &&
+              isGlossaryDocument(c.file, c.directives)
+            )
+            .map((c) => c.file),
+          ...deliveredTexts.keys(),
+        ],
         readFile: (file) => {
-          const content = mdContents.get(file);
+          const content = mdContents.get(file) ??
+            deliveredTexts.get(file);
           return Promise.resolve(
             content === undefined ? undefined : { content, file },
           );
@@ -416,6 +444,7 @@ async function checkGroup(
     ...effective.diagnostics,
     ...pipelineDiagnostics,
     ...listingDiagnostics,
+    ...deliveredListingDiagnostics,
     ...fmtDiagnostics,
     ...lockDiagnostics,
     ...mappingDiagnostics,
@@ -431,7 +460,10 @@ async function checkGroup(
   // missing-file warning PROFILE-DELIVERS-002), plus every pipeline
   // finding located inside a delivered corpus file (the downgraded
   // attributed warnings from attributeCorpusDiagnostics).
-  const strictExempt = new Set<Diagnostic>(corpus.diagnostics);
+  const strictExempt = new Set<Diagnostic>([
+    ...corpus.diagnostics,
+    ...deliveredListingDiagnostics,
+  ]);
   for (const d of pipelineDiagnostics) {
     if (d.location && corpusIndex.has(d.location.file)) {
       strictExempt.add(d);

@@ -58,7 +58,9 @@ parenthetical acronym in the heading also defines the acronym:
 `markspec lint` and bare `markspec check` read every glossary file of the
 project. With explicit arguments, `markspec lint` reads only the glossary files
 among the files those arguments select (a directory selects the files below it),
-so name the glossary too: `markspec lint requirements.md glossary.md`.
+so name the glossary too: `markspec lint requirements.md glossary.md`. A
+glossary that the active profile delivers with `corpus: true` always applies to
+the project that uses the profile.
 
 An inline definition:
 

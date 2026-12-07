@@ -22,7 +22,17 @@ export type { RealPath } from "../util/paths.ts";
 /** Result of {@linkcode loadDeliveredCorpus}. */
 export interface LoadDeliveredCorpusResult {
   readonly entries: readonly Entry[];
+  /** The text of each `corpus: true` file that was read. Callers use it to
+   * find the delivered glossaries (#1156). */
+  readonly documents: readonly DeliveredText[];
   readonly diagnostics: readonly Diagnostic[];
+}
+
+/** The text of one delivered corpus file. */
+export interface DeliveredText {
+  /** Absolute path of the file. */
+  readonly file: string;
+  readonly content: string;
 }
 
 /** Human-facing label of a delivered document's providing tier. */
@@ -51,6 +61,7 @@ export async function loadDeliveredCorpus(
   realPath?: RealPath,
 ): Promise<LoadDeliveredCorpusResult> {
   const entries: Entry[] = [];
+  const documents: DeliveredText[] = [];
   const diagnostics: Diagnostic[] = [];
   for (const doc of delivers) {
     if (realPath && !(await deliveredPathIsContained(doc, realPath))) {
@@ -77,6 +88,7 @@ export async function loadDeliveredCorpus(
       continue;
     }
     if (!doc.corpus) continue; // docs-only: existence check only, never parsed
+    documents.push({ file: doc.absPath, content });
     const parsed = await parseFile(content, { file: doc.absPath });
     for (const d of parsed.diagnostics) {
       diagnostics.push({
@@ -91,7 +103,7 @@ export async function loadDeliveredCorpus(
     };
     entries.push(...parsed.entries.map((e) => ({ ...e, origin })));
   }
-  return { entries, diagnostics };
+  return { entries, documents, diagnostics };
 }
 
 /**

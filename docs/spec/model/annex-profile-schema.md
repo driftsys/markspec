@@ -621,6 +621,9 @@ missing/empty `path` is a `PROFILE-LOAD-003` error.
 
 ### Rules
 
+- **A corpus file can be a glossary.** Its file name or directive decides, as
+  for a project file. Its terms count for `MSL-Q500` in the consuming project,
+  and an entry in it is an `MSL-L042` warning there.
 - **The path must stay inside the profile directory.** An absolute path (POSIX
   or drive-letter) or any `..` segment is `PROFILE-DELIVERS-003`.
 - **Only Markdown is corpus-eligible.** `corpus: true` on a non-`.md` path is
