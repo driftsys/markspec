@@ -660,7 +660,7 @@ export interface FormatResult {
   readonly diagnostics: readonly Diagnostic[];
   /** Whether any changes were made. */
   readonly changed: boolean;
-  /** Output line spans (0-based, end exclusive) kept unchanged after refusal. */
+  /** Output line spans (0-based, end exclusive) excluded from reference rewrites. */
   readonly preservedRanges?: readonly EntryExtent[];
 }
 
@@ -828,21 +828,53 @@ export function format(
     return { output: markdown, diagnostics: [], changed: false };
   }
   const diagnostics: Diagnostic[] = [];
-  const ending = detectLineEnding(markdown);
+  const ending = options?.endOfLine ?? detectLineEnding(markdown);
+  const fm = extractFrontMatter(markdown, { file: options?.file });
+  const originalPrefix = markdown.slice(
+    0,
+    markdown.length - fm.markdown.length,
+  );
+  const frontMatterLines = fm.hadFrontMatter
+    ? normalizeLineEndings(originalPrefix).split("\n").length - 1
+    : undefined;
   const prepared = normalizeTabMarkers(
-    normalizeLineEndings(markdown),
+    normalizeLineEndings(fm.markdown),
     options,
     diagnostics,
   );
-  const result = formatEntries(prepared, options);
-  const output = applyLineEnding(result.output, options?.endOfLine ?? ending);
+  const result = formatEntries(prepared, options, frontMatterLines);
+  const prefix = fm.preserveFrontMatter
+    ? originalPrefix
+    : fm.hadFrontMatter
+    ? applyLineEnding(renderFrontMatter(fm.attributes), ending)
+    : "";
+  const output = prefix + applyLineEnding(result.output, ending);
+  const preservedRanges = protectedTabRanges(
+    normalizeLineEndings(output).split("\n"),
+  );
+  // The CLI also rewrites trace values. Keep it out of the YAML block.
+  if (fm.preserveFrontMatter && frontMatterLines !== undefined) {
+    preservedRanges.push({ start: 0, end: frontMatterLines });
+  }
   return {
     output,
-    diagnostics: [...diagnostics, ...result.diagnostics],
+    diagnostics: [
+      ...diagnostics.map((d) =>
+        frontMatterLines && d.location
+          ? {
+            ...d,
+            location: {
+              ...d.location,
+              line: d.location.line + frontMatterLines,
+            },
+          }
+          : d
+      ),
+      ...fm.diagnostics,
+      ...result.diagnostics,
+    ],
     changed: output !== markdown,
-    preservedRanges: protectedTabRanges(
-      normalizeLineEndings(output).split("\n"),
-    ),
+    preservedRanges,
   };
 }
 
@@ -867,32 +899,20 @@ function canRepairTrailer(entry: Entry): boolean {
     findIdLikeLine(entry) === undefined;
 }
 
-/** Run the entry and prose passes after tab-marker admission. */
+/** Run the entry and prose passes on the LF body after tab-marker admission. */
 function formatEntries(
-  markdown: string,
+  rawBody: string,
   options?: FormatOptions,
+  frontMatterLines?: number,
 ): FormatResult {
   const file = options?.file ?? "<unknown>";
 
-  // Detect the source file's line-ending convention up front so we can
-  // restore it on write-back. The rest of the formatter operates on a
-  // pure-LF buffer; any `\r` characters from a CRLF (or legacy Mac CR)
-  // source would otherwise leak into trailers and AST nodes.
-  const sourceLineEnding = detectLineEnding(markdown);
-  const normalisedMarkdown = sourceLineEnding === "lf"
-    ? markdown
-    : normalizeLineEndings(markdown);
-
-  // Extract any YAML front matter first so entries are parsed against the
-  // body only (front-matter `---` could be confused with horizontal rules).
-  const fm = extractFrontMatter(normalisedMarkdown, { file });
-  const rawBody = fm.hadFrontMatter ? fm.markdown : normalisedMarkdown;
   // The §3.4.1 modal-keyword pass is NO LONGER a pre-parse whole-body
   // string pass. It is AST-native in `emitBodyViaAst` via
   // `normalizeBodyAst` (more spec-correct: respects §2.5 verbatim
   // boundaries and per-node sentence-initial context). `normalizeModalKeywords`
   // stays exported/defined for other callers/tests but is not invoked here.
-  const diagnostics: Diagnostic[] = [...fm.diagnostics];
+  const diagnostics: Diagnostic[] = [];
   // Drop empty-valued trailer lines (`Id:`, `Satisfies:`) before the main
   // pass; left in place they demote the whole trailer block to body code.
   const originalEntries = parseMarkdown(rawBody, { file }).entries;
@@ -907,10 +927,6 @@ function formatEntries(
     : originalEntries;
   const entries = allEntries.filter(formattable);
   const hasNestedEntries = allEntries.length !== entries.length;
-  const frontMatterLines = normalisedMarkdown.slice(
-    0,
-    normalisedMarkdown.length - rawBody.length,
-  ).split("\n").length - 1;
   for (const entry of originalEntries) {
     if (
       entry.unreadIdentityLine === undefined || repaired?.entries.has(entry)
@@ -922,7 +938,7 @@ function formatEntries(
         `trailer; move the intended Id: into the trailer`,
       location: {
         file,
-        line: entry.unreadIdentityLine + frontMatterLines,
+        line: entry.unreadIdentityLine + (frontMatterLines ?? 0),
         column: 1,
       },
     });
@@ -948,20 +964,17 @@ function formatEntries(
     : (text, opts) =>
       rawProseFormat(text, { lineWidth: opts?.lineWidth ?? lineWidth });
   if (
-    allEntries.length === 0 && !fm.hadFrontMatter && proseFormat === undefined
+    allEntries.length === 0 && frontMatterLines === undefined &&
+    proseFormat === undefined
   ) {
-    // No entries and no front matter — nothing to format except the final
-    // newline of a Markdown file. Otherwise returning the original
-    // `markdown` preserves the source's exact byte sequence, including its
-    // line-ending convention.
-    const withNewline = isMarkdownFile
-      ? ensureFinalNewline(normalisedMarkdown)
-      : normalisedMarkdown;
-    if (withNewline === normalisedMarkdown) {
-      return { output: markdown, diagnostics, changed: false };
+    // No entries, prose formatter or front matter. Only Markdown files get
+    // a final newline.
+    const withNewline = isMarkdownFile ? ensureFinalNewline(rawBody) : rawBody;
+    if (withNewline === rawBody) {
+      return { output: rawBody, diagnostics, changed: false };
     }
     return {
-      output: applyLineEnding(withNewline, sourceLineEnding),
+      output: withNewline,
       diagnostics,
       changed: true,
     };
@@ -1356,18 +1369,7 @@ function formatEntries(
     changed = true;
   }
 
-  if (fm.hadFrontMatter) {
-    const frontMatter = fm.preserveFrontMatter
-      ? normalisedMarkdown.slice(0, normalisedMarkdown.length - rawBody.length)
-      : renderFrontMatter(fm.attributes);
-    const outputLf = frontMatter + formattedBody;
-    if (outputLf !== normalisedMarkdown) changed = true;
-    const output = applyLineEnding(outputLf, sourceLineEnding);
-    return { output, diagnostics, changed };
-  }
-
-  const output = applyLineEnding(formattedBody, sourceLineEnding);
-  return { output, diagnostics, changed };
+  return { output: formattedBody, diagnostics, changed };
 }
 
 /** Sort `extents` and merge the ones that overlap or touch. */

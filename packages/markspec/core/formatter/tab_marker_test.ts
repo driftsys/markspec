@@ -241,6 +241,24 @@ Deno.test("tab marker: unsafe entry retains its existing Id and trailer", () => 
   );
 });
 
+Deno.test("tab marker: the refusal after rewritten front matter points at the input line (#1161)", () => {
+  // `fmt` removes the forbidden keys, so the input and output lines differ.
+  const entry = `-\t[REQ-001] Unsafe\n\n    Body.\n\n        Id: ${ID}\n`;
+  const result = format(
+    `---\ntitle: A\nauthor: B\nlabels: [a]\n---\n\n${entry}\n  - child\n`,
+    options,
+  );
+  const prefix = "---\nlabels:\n  - a\n---\n\n";
+  assertEquals(result.output.slice(0, prefix.length), prefix);
+  assertEquals(
+    result.diagnostics.filter((d) => d.code === "MSL-F013").map((d) =>
+      d.location?.line
+    ),
+    [7],
+  );
+  assertEquals(result.preservedRanges?.map((range) => range.start), [5]);
+});
+
 Deno.test("tab marker: accepted and refused entries are idempotent", async () => {
   const prose = await loadMarkdownFormatter();
   for (

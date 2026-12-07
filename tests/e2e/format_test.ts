@@ -6,6 +6,7 @@
 
 import { assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
+import { markspecInDir, markspecPersist } from "./helpers.ts";
 
 const CLI_ENTRY = fromFileUrl(
   new URL("../../packages/markspec/main.ts", import.meta.url),
@@ -16,6 +17,48 @@ const CLI_ENTRY = fromFileUrl(
 const CRLF_EDITORCONFIG = {
   ".editorconfig": "root = true\n[*]\nend_of_line = crlf\n",
 };
+
+Deno.test("fmt: preserves front matter that it cannot rewrite and reports no drift after formatting", async () => {
+  const blocks = {
+    "invalid.md": "---\nlabels: [a\n---\n\n",
+    "prose.md": "---\n\nProse.\n\n---\n\n",
+    "metadata.md": "---\nmetadata: draft\n---\n\n",
+    "status.md": "---\nstatus: draft\n---\n\n",
+    "comment.md": "---\r\nmetadata:\r\n  example: | # Comment\r\n" +
+      "      Satisfies: 01SYS000000000000000000001\r\n--- \t\r\n\r\n",
+    "inline.md": "---\ndocument-id: A---B\n---\n\n",
+    "unknown.md": "---\nlayout: p\ntitle: Kept\n---\n\n",
+    "forbidden.md": "---\ntitle: Removed\n---\n\n",
+  };
+  const run = await markspecPersist(["fmt", ...Object.keys(blocks)], {
+    "project.yaml": "name: front-matter\nversion: 0.1.0\n",
+    "target.md": "# Target\n\n- [SYS_0001] Target\n\n  Body.\n\n" +
+      "      Id: 01SYS000000000000000000001\n",
+    ...Object.fromEntries(
+      Object.entries(blocks).map(([file, block]) => [file, block + "# Title"]),
+    ),
+  });
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    for (const [file, block] of Object.entries(blocks)) {
+      const expected = (file === "forbidden.md" ? "---\n---\n\n" : block) +
+        "# Title\n";
+      assertEquals(
+        await Deno.readTextFile(join(run.dir, file)),
+        expected,
+        file,
+      );
+    }
+    const recheck = await markspecInDir(run.dir, ["fmt", "--check"]);
+    assertEquals(recheck.code, 0, recheck.stderr);
+    const check = await markspecInDir(run.dir, ["check"]);
+    assertStringIncludes(check.stderr, "MSL-D001");
+    assertStringIncludes(check.stderr, "MSL-D002");
+    assertEquals(check.stderr.includes("MSL-F010"), false, check.stderr);
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
 
 /** Run markspec fmt in a temp dir, return result + file contents. */
 async function runFormat(
