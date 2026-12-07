@@ -140,6 +140,7 @@ labels: [document]
       typst,
       '("Labels", "document", "inherited from requirements.md")',
     );
+    assertNotMatch(typst, /labels: \[document\]/);
   } finally {
     await Deno.remove(directory, { recursive: true });
   }

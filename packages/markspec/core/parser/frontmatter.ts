@@ -19,6 +19,8 @@ import {
   isDefaultAttributeMapping,
   isStringOrStringList,
 } from "../util/default_attributes.ts";
+import { normalizeLineEndings } from "../util/line_endings.ts";
+import { parseRenderSettings } from "../util/render_settings.ts";
 
 /**
  * YAML front-matter delimiter — `---` at start of file, closing `---`, then
@@ -28,6 +30,17 @@ import {
 const FRONT_MATTER_RE = /^---\r?\n([\s\S]*?)(?:\r?\n)?---\r?\n?(?:\r?\n)*/;
 
 /**
+ * Normalize line endings and replace the YAML front matter with blank lines.
+ * The remaining Markdown keeps its original source line numbers.
+ */
+export function stripFrontMatter(markdown: string): string {
+  return normalizeLineEndings(markdown).replace(
+    FRONT_MATTER_RE,
+    (block) => block.replace(/[^\n]/g, ""),
+  );
+}
+
+/**
  * Core document-level attribute keys per ADR-007. Kebab-case by convention.
  */
 const CORE_KEYS: ReadonlySet<string> = new Set([
@@ -35,6 +48,7 @@ const CORE_KEYS: ReadonlySet<string> = new Set([
   "document-type",
   "labels",
   "default-attributes",
+  "render",
   "deprecated",
   "external-id",
   "supersedes",
@@ -89,7 +103,7 @@ export interface FrontMatterResult {
   readonly markdown: string;
   /** Whether front matter was present. */
   readonly hadFrontMatter: boolean;
-  /** Whether the formatter must keep the original block to retain invalid defaults. */
+  /** Whether the formatter must keep the original block to retain invalid core values. */
   readonly preserveFrontMatter?: boolean;
 }
 
@@ -217,6 +231,21 @@ export function extractFrontMatter(
     }
 
     if (CORE_KEYS.has(key)) {
+      if (key === "render") {
+        const render = parseRenderSettings(value);
+        if ("error" in render) {
+          diagnostics.push({
+            code: "MSL-D001",
+            severity: "error",
+            message: `front matter: ${render.error}`,
+            location: { file, line: 1, column: 1 },
+          });
+          preserveFrontMatter = true;
+          continue;
+        }
+        core[key] = render.value;
+        continue;
+      }
       if (key === "labels" && !isStringOrStringList(value)) {
         diagnostics.push({
           code: "MSL-D001",

@@ -21,6 +21,7 @@ import {
   type DefaultAttributeValues,
   isDefaultAttributeMapping,
 } from "../util/default_attributes.ts";
+import { parseRenderSettings } from "../util/render_settings.ts";
 
 /** The consumer-binding config filename, placed next to `project.yaml`. */
 export const MARKSPEC_YAML_FILENAME = ".markspec.yaml";
@@ -77,29 +78,13 @@ export async function discoverMarkspecRoot(
 // ---------------------------------------------------------------------------
 
 /** The parsed content of a `.markspec.yaml`. */
-export interface MarkspecYaml {
+export interface MarkspecYaml extends ToolConfig {
   readonly profiles: readonly ProfileSpecifier[];
   /**
    * Opt out of the bundled default profile when explicitly `false`.
    * `undefined` (key absent) means the default is active.
    */
   readonly defaultProfile?: boolean;
-  /**
-   * Gitignore-syntax patterns excluded from project file discovery,
-   * anchored at the project root (e.g. `["skills/", "*.gen.md"]`).
-   * Applied after built-in build-output skips and all `.gitignore` rules at
-   * every directory level by `core/discovery`. Negations can re-include
-   * non-hidden directories, provided their parents are not ignored. Hidden
-   * directories are always skipped. Defaults to `[]` when the key is absent or null.
-   */
-  readonly exclude: readonly string[];
-  /**
-   * Per-keyword caption-position conventions (spec §4.7 MSL-C072).
-   * Defaults to `{}` when the key is absent or null.
-   */
-  readonly captionConventions: CaptionConventions;
-  /** Entry attribute defaults in their authored YAML shape. */
-  readonly defaultAttributes: DefaultAttributeValues;
 }
 
 /** Result of parsing a `.markspec.yaml` string. */
@@ -115,6 +100,7 @@ export const ALLOWED_MARKSPEC_YAML_KEYS = new Set([
   "exclude",
   "caption-conventions",
   "default-attributes",
+  "render",
 ]);
 
 /** Valid `caption-conventions` keywords (spec §4.7 MSL-C072). */
@@ -337,6 +323,21 @@ export function parseMarkspecYaml(
     }
   }
 
+  let renderOptions = DEFAULT_TOOL_CONFIG.renderOptions;
+  if (Object.hasOwn(root, "render")) {
+    const render = parseRenderSettings(root.render);
+    if ("error" in render) {
+      diagnostics.push({
+        code: "MARKSPEC-YAML-003",
+        severity: "error",
+        message: `.markspec.yaml: ${render.error}`,
+        location: { file: sourcePath, line: 1, column: 1 },
+      });
+    } else {
+      renderOptions = { hideAttributes: render.value["hide-attributes"] ?? [] };
+    }
+  }
+
   // Treat the whole file as invalid if any field failed to parse.
   const hasErrors = diagnostics.some((d) => d.severity === "error");
   if (hasErrors) {
@@ -350,6 +351,7 @@ export function parseMarkspecYaml(
       exclude,
       captionConventions,
       defaultAttributes,
+      renderOptions,
     },
     diagnostics,
   };
@@ -506,15 +508,31 @@ export async function addProfileSpecifier(
 // ---------------------------------------------------------------------------
 
 /**
- * Tool settings read from `.markspec.yaml`, including file discovery
- * exclusions, caption conventions and entry defaults. The profile binding
- * uses the `profiles` and `defaultProfile` fields of {@linkcode MarkspecYaml}.
+ * Tool settings read from `.markspec.yaml`. The profile binding uses the
+ * `profiles` and `defaultProfile` fields of {@linkcode MarkspecYaml}.
  */
 export interface ToolConfig {
+  /**
+   * Gitignore-syntax patterns excluded from project file discovery,
+   * anchored at the project root (e.g. `["skills/", "*.gen.md"]`).
+   * Applied after built-in build-output skips and all `.gitignore` rules at
+   * every directory level by `core/discovery`. Negations can re-include
+   * non-hidden directories, provided their parents are not ignored. Hidden
+   * directories are always skipped. Defaults to `[]` when the key is absent or null.
+   */
   readonly exclude: readonly string[];
+  /**
+   * Per-keyword caption-position conventions (spec §4.7 MSL-C072).
+   * Defaults to `{}` when the key is absent or null.
+   */
   readonly captionConventions: CaptionConventions;
   /** Entry attribute defaults in their authored YAML shape. */
   readonly defaultAttributes: DefaultAttributeValues;
+  /** Project-wide settings for PDF document builds. */
+  readonly renderOptions: {
+    /** Exact attribute keys to omit from PDF entry blocks. Defaults to `[]`. */
+    readonly hideAttributes: readonly string[];
+  };
 }
 
 /** Defaults used when `.markspec.yaml` is absent or omits tool settings. */
@@ -522,6 +540,7 @@ export const DEFAULT_TOOL_CONFIG: ToolConfig = {
   exclude: [],
   captionConventions: {},
   defaultAttributes: new Map(),
+  renderOptions: { hideAttributes: [] },
 };
 
 /**
@@ -551,6 +570,7 @@ export async function loadToolConfig(
       exclude: config.exclude,
       captionConventions: config.captionConventions,
       defaultAttributes: config.defaultAttributes,
+      renderOptions: config.renderOptions,
     },
     diagnostics,
   };

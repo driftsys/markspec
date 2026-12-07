@@ -18,7 +18,7 @@ import type {
   EffectiveProfile,
   ProjectConfig,
 } from "../core/mod.ts";
-import { effectiveEntryLookup, parse } from "../core/mod.ts";
+import { effectiveEntryLookup, parse, stripFrontMatter } from "../core/mod.ts";
 import { generateTypstDocument } from "./typst/template.ts";
 import type { DocumentMetadata } from "./typst/template.ts";
 import { compileTypst } from "./typst/mod.ts";
@@ -59,6 +59,8 @@ export interface RenderOptions {
    * When omitted, identified entries fall back to "blue".
    */
   readonly profile?: EffectiveProfile;
+  /** Exact attribute keys to omit from entry blocks. Hiding Labels also omits pills. */
+  readonly hideAttributes?: readonly string[];
 }
 
 /** Result of a render operation. */
@@ -153,7 +155,8 @@ export function renderPdf(
  * Render a Markdown document to Typst source.
  *
  * Generates the Typst document without compiling to PDF. Useful for
- * debugging and inspection. With `sourceFilePath` set, parsed entries use
+ * debugging and inspection. YAML front matter is omitted from the output.
+ * With `sourceFilePath` set, parsed entries use
  * effective attributes from a compiled match when available. Entries otherwise
  * show their authored attributes.
  *
@@ -177,8 +180,8 @@ export function renderTypst(
     version: options.config.version,
   };
 
-  // Parse entries from the markdown for structured rendering
-  const entries = parse(markdown);
+  const body = stripFrontMatter(markdown);
+  const entries = parse(body);
   const sourceFile = options.sourceFilePath && resolve(options.sourceFilePath);
   const effectiveEntry = sourceFile
     ? effectiveEntryLookup(
@@ -189,13 +192,14 @@ export function renderTypst(
     : undefined;
 
   return generateTypstDocument(
-    markdown,
+    body,
     metadata,
     entries,
     typstPackageImportPrefix,
     imageBasePrefix,
     options.profile,
     effectiveEntry,
+    options.hideAttributes,
   );
 }
 

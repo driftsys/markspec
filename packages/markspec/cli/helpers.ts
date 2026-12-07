@@ -28,6 +28,7 @@ import type {
   ProjectConfig,
   ProjectRootResolver,
   ReadFile,
+  ToolConfig,
 } from "../core/mod.ts";
 import { dirname, join, relative, resolve, SEPARATOR } from "@std/path";
 
@@ -398,6 +399,8 @@ export async function compileProject(
   chain: ProfileChain | null;
   corpusIndex: ReadonlyMap<string, DeliveredDocument>;
   config: ProjectConfig;
+  /** Tool settings for the project used in this compile. */
+  toolConfig: ToolConfig | undefined;
   /** The files that were compiled, after directory arguments expanded. */
   files: string[];
 }> {
@@ -540,6 +543,7 @@ export async function compileProject(
     chain,
     corpusIndex,
     config: configResult.config,
+    toolConfig,
     files,
   };
 }

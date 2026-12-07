@@ -122,13 +122,15 @@ front-matter default, this label names the file. `markspec show` prints
   `DESK_API_VERSION` is 4 (see [ADR-035](adr-035-markdesk.md)). The MCP entry
   resource writes an inherited item as
   `- **Key**: value (inherited from <source>)`.
-- **PDF.** Pills come from every `Labels` row, split on commas and deduplicated
-  in first occurrence order. An inherited pill has an outline. The metadata line
-  shows inherited values with `(inherited from <source>)`. Inherited `Labels`
-  metadata lists only labels whose pills first appear in that row. The source is
-  written out in the text because a PDF has no tooltip. The Typst `req-block`
-  and `pill` helpers accept both the new argument forms (label pairs, attribute
-  triples) and the old plain strings.
+- **PDF.** `markspec doc build` filters effective attribute rows using
+  `render.hide-attributes` before rendering rows or creating label pills. Pills
+  come from the visible `Labels` rows, split on commas and deduplicated in first
+  occurrence order. An inherited pill has an outline. The metadata line shows
+  inherited values with `(inherited from <source>)`. Inherited `Labels` metadata
+  lists only labels whose pills first appear in that row. The source is written
+  out in the text because a PDF has no tooltip. The Typst `req-block` and `pill`
+  helpers accept both the new argument forms (label pairs, attribute triples)
+  and the old plain strings.
 - **Include renderer writes authored trailers only.** `render/includes/mod.ts`
   writes only authored trailers to Markdown, so an included entry shows its
   authored values. `processIncludes` has no CLI caller today.

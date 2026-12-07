@@ -51,6 +51,7 @@
     "npm:remark-parse@11": "11.0.0",
     "npm:remark-rehype@11": "11.1.2",
     "npm:unified@11": "11.0.5",
+    "npm:unpdf@1.6.2": "1.6.2",
     "npm:vscode-languageserver-textdocument@1": "1.0.12",
     "npm:vscode-languageserver@9": "9.0.1",
     "npm:web-tree-sitter@0.25": "0.25.10"
@@ -1357,6 +1358,9 @@
         "unist-util-visit-parents"
       ]
     },
+    "unpdf@1.6.2": {
+      "integrity": "sha512-zQ80ySoPuPHOsvIoRp/nJyQt8TOUoTh1+WBCGcBvlddQNgKDLRwm0AY3x8Q35I7+kIiRSgqMx+Ma2pl9McIp7A=="
+    },
     "unpipe@1.0.0": {
       "integrity": "sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ=="
     },
@@ -1441,7 +1445,8 @@
       "jsr:@std/toml@1",
       "jsr:@std/ulid@1",
       "jsr:@std/yaml@1",
-      "npm:ajv@8"
+      "npm:ajv@8",
+      "npm:unpdf@1.6.2"
     ],
     "members": {
       "packages/markspec": {
