@@ -781,7 +781,8 @@ matching YAML ecosystem convention. Entry trailers keep Title-Case (`Id:`,
 `default-attributes:` also use entry attribute spelling.
 
 **YAML only**: TOML (`+++`) and JSON (`;;;`) front matter are not supported.
-MarkSpec reads such a block as ordinary Markdown text.
+MarkSpec does not read its keys, and renders the block as ordinary Markdown
+text.
 
 Full document-structure specification: see Part 6 — Document Model.
 

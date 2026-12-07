@@ -298,10 +298,10 @@ precedence and validation.
 ## Amendment (2026-12-07, #1152)
 
 YAML is the only front matter syntax. The TOML parity paragraph above allowed
-TOML (`+++`) front matter as input, but it was never implemented. MarkSpec reads
-a `+++` block as ordinary Markdown text: its keys have no effect, and
-`markspec doc build` prints it in the PDF.
+TOML (`+++`) front matter as input, but it was never implemented. The keys of a
+`+++` block have no effect, and `markspec doc build` prints the block in the PDF
+as ordinary text. `markspec fmt` leaves the block unchanged.
 
 Alternative considered: parse TOML front matter and convert it to YAML in
-`markspec fmt`. Rejected, because it adds a second syntax for the same metadata
-and no user has asked for it.
+`markspec fmt`. Rejected, because it adds a second syntax for the same metadata,
+with its own parsing and conversion rules to maintain.
