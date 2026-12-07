@@ -330,3 +330,37 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name:
+    "create: an unreadable file outside the owning project's walk does not stop it (#1153)",
+  ignore: skipDeniedRead,
+  fn: async () => {
+    // Run from the outer project; the nested project owns the input path.
+    const setup = await markspecPersist(["--version"], {
+      ...BASE_FILES,
+      "outer.md": "# Outer\n",
+      "nested/project.yaml": PROJECT_YAML,
+      "nested/.markspec.yaml":
+        "profiles:\n  - ../profiles/typed\nexclude:\n  - skipped.md\n",
+      "nested/req.md": "# Requirements\n",
+      "nested/skipped.md": "# Skipped\n",
+    });
+    try {
+      const root = await Deno.realPath(setup.dir);
+      const denied = [
+        join(root, "outer.md"),
+        join(root, "nested", "skipped.md"),
+      ];
+      const run = await markspecInDir(
+        setup.dir,
+        ["create", "requirement", "nested/req.md"],
+        [`--deny-read=${denied.join(",")}`],
+      );
+      assertEquals(run.code, 0, run.stderr);
+      assertStringIncludes(run.stdout, "- [REQ-0001]");
+    } finally {
+      await Deno.remove(setup.dir, { recursive: true });
+    }
+  },
+});

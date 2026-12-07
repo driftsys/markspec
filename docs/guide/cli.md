@@ -974,8 +974,8 @@ are missing. It prints `create: <ID> needs required attributes: <names>` on
 stderr when values are still needed. The input paths supply entries for ID
 allocation. `create` has no target file. `check` reports default-resolution
 diagnostics. `create` keeps them silent, omits missing attributes from the
-block, and exits 0 after printing it. It prints no block and exits 1 when a
-discovered file of the project cannot be read, as `insert` does.
+block, and exits 0 after printing it. When a discovered file of the project
+cannot be read, `create` names it on stderr, prints no block, and exits 1.
 
 **Example:**
 
