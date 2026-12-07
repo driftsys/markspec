@@ -53,7 +53,7 @@ Deno.test("loadDeliveredCorpus: a delivered file symlinked outside baseDir is re
     const linkPath = `${base}/ref/arch.md`;
     await Deno.symlink(secret, linkPath);
 
-    const { entries, diagnostics } = await loadDeliveredCorpus(
+    const { entries, documents, diagnostics } = await loadDeliveredCorpus(
       [doc({ absPath: linkPath, baseDir: base, path: "ref/arch.md" })],
       async (p) => {
         try {
@@ -70,6 +70,7 @@ Deno.test("loadDeliveredCorpus: a delivered file symlinked outside baseDir is re
       0,
       "symlinked-out corpus must not be ingested",
     );
+    assertEquals(documents, []);
     assertEquals(
       diagnostics.some((d) => d.code === "PROFILE-DELIVERS-005"),
       true,
@@ -104,12 +105,13 @@ Deno.test("loadDeliveredCorpus: missing docs-only file is PROFILE-DELIVERS-002 w
 });
 
 Deno.test("loadDeliveredCorpus: docs-only file is never parsed", async () => {
-  const { entries } = await loadDeliveredCorpus(
+  const { entries, documents } = await loadDeliveredCorpus(
     [doc({ corpus: false })],
     // deno-lint-ignore require-await
     async () => CORPUS_MD,
   );
   assertEquals(entries, []);
+  assertEquals(documents, []);
 });
 
 /**
@@ -151,4 +153,21 @@ Deno.test("loadDeliveredCorpus: corpus parse diagnostics are attributed", async 
 Deno.test("buildCorpusIndex: keyed by absPath", () => {
   const d = doc({});
   assertEquals(buildCorpusIndex([d]).get(d.absPath), d);
+});
+
+Deno.test("loadDeliveredCorpus: returns the text of each corpus file it read (#1156)", async () => {
+  const { entries, documents } = await loadDeliveredCorpus(
+    [
+      doc({ absPath: "/p/glossary.md", path: "glossary.md" }),
+      doc({ absPath: "/p/missing.md", path: "missing.md" }),
+      doc({ absPath: "/p/terms.md", path: "terms.md" }),
+    ],
+    // deno-lint-ignore require-await
+    async (p) => p === "/p/missing.md" ? undefined : `# ${p}\n`,
+  );
+  assertEquals(entries, []);
+  assertEquals(documents, [
+    { file: "/p/glossary.md", content: "# /p/glossary.md\n" },
+    { file: "/p/terms.md", content: "# /p/terms.md\n" },
+  ]);
 });

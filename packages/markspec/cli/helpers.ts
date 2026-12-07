@@ -23,6 +23,7 @@ import type {
   CompileResult,
   DefaultAttributeSources,
   DeliveredDocument,
+  DeliveredText,
   Diagnostic,
   DiscoveryIO,
   Entry,
@@ -308,6 +309,8 @@ export function renderDiagnosticLocation(
  * path→document index CLI surfaces use to recognise corpus locations. */
 export interface ProjectCorpus {
   readonly entries: readonly Entry[];
+  /** The text of each corpus file that was read. */
+  readonly documents: readonly DeliveredText[];
   readonly diagnostics: readonly Diagnostic[];
   readonly corpusIndex: ReadonlyMap<string, DeliveredDocument>;
 }
@@ -328,9 +331,10 @@ export async function loadProjectCorpus(
   const delivers = chain?.effective.delivers ?? [];
   const corpus = chain
     ? await loadDeliveredCorpus(delivers, readFile, (p) => Deno.realPath(p))
-    : { entries: [], diagnostics: [] };
+    : { entries: [], documents: [], diagnostics: [] };
   return {
     entries: corpus.entries,
+    documents: corpus.documents,
     diagnostics: corpus.diagnostics,
     corpusIndex: buildCorpusIndex(delivers),
   };
@@ -408,6 +412,8 @@ export async function compileProject(
   corpusIndex: ReadonlyMap<string, DeliveredDocument>;
   /** Delivered and locked upstream entries before compilation. */
   corpusEntries: readonly Entry[];
+  /** The text of each delivered corpus file. */
+  corpusDocuments: readonly DeliveredText[];
   config: ProjectConfig;
   /** Project defaults available to callers, even when compilation skips them. */
   defaults: Omit<DefaultAttributeSources, "documents"> | undefined;
@@ -562,6 +568,7 @@ export async function compileProject(
     chain,
     corpusIndex,
     corpusEntries,
+    corpusDocuments: corpus.documents,
     config: configResult.config,
     defaults,
     toolConfig,

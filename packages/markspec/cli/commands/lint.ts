@@ -6,6 +6,7 @@
  */
 
 import { Command } from "@cliffy/command";
+import type { DeliveredText } from "../../core/mod.ts";
 import { compileProject, resolveScope } from "../helpers.ts";
 
 export const lintCmd = new Command()
@@ -37,10 +38,13 @@ export const lintCmd = new Command()
       // (#845). A group without a project root is linted without a profile.
       const groupResults = [];
       for (const group of scope.groups) {
-        const { result, chain } = await compileProject(group.files, {
-          projectRoot: group.projectRoot ?? null,
-          projectWide: scope.projectWide,
-        });
+        const { result, chain, corpusDocuments } = await compileProject(
+          group.files,
+          {
+            projectRoot: group.projectRoot ?? null,
+            projectWide: scope.projectWide,
+          },
+        );
         // `result.entries` is the merged project + delivered-corpus set. Pass
         // it whole with the active profile: `runLint` keeps corpus entries in
         // its resolver indexes but never emits diagnostics for them (ADR-030
@@ -49,11 +53,15 @@ export const lintCmd = new Command()
         const entries = [...result.entries.values()];
         // Glossary files among the group's files silence Q500 for their
         // terms (#1137). Explicit arguments are the exact scope, so a glossary
-        // that is not named is not read.
+        // that is not named is not read. The glossaries that the profile
+        // delivers always apply, as its entries do (#1156).
         const groupLint = await runLint({
           entries,
           profile: chain?.effective,
-          glossaryFilePaths: await glossary.filesAmong(group.files),
+          glossaryFilePaths: [
+            ...await glossary.filesAmong(group.files),
+            ...glossary.filesAmongDelivered(corpusDocuments),
+          ],
           readFile: glossary.read,
         });
         groupResults.push({ entries, lint: groupLint });
@@ -123,9 +131,8 @@ export const lintCmd = new Command()
  * the text of the glossary files is kept, for `read`.
  */
 async function glossaryReader() {
-  const { detectDirectives, isGlossaryDocument } = await import(
-    "../../core/mod.ts"
-  );
+  const { detectDirectives, glossaryDocuments, isGlossaryDocument } =
+    await import("../../core/mod.ts");
   const readText = (file: string) =>
     Deno.readTextFile(file).catch(() => undefined);
   const glossaryTexts = new Map<string, string>();
@@ -148,6 +155,13 @@ async function glossaryReader() {
         glossaries.push(file);
       }
       return glossaries;
+    },
+    /** The glossaries among delivered files. The profile loader already read
+     * them, after its symlink check, so they are not read again. */
+    filesAmongDelivered(documents: readonly DeliveredText[]): string[] {
+      const glossaries = glossaryDocuments(documents);
+      for (const d of glossaries) glossaryTexts.set(d.file, d.content);
+      return glossaries.map((d) => d.file);
     },
   };
 }

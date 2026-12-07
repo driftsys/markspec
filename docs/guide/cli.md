@@ -1084,7 +1084,8 @@ suppressed by `-q` / `--format json`.
 The glossary files in scope (`glossary.md`, or a Markdown file with
 `<!-- markspec:glossary -->`) define terms for `MSL-Q500`. With explicit
 arguments, only the glossary files among the selected files are read, so name
-the glossary too: `markspec lint requirements.md glossary.md`.
+the glossary too: `markspec lint requirements.md glossary.md`. A glossary that
+the active profile delivers with `corpus: true` always applies.
 
 A project-wide `markspec check` already runs these same prose rules as an
 advisory (warning-level) gate — `lint` is useful on its own as a focused,
@@ -1426,9 +1427,9 @@ markspec profile show
 
 When the active profile [delivers documents](profiles.md#delivered-documents)
 (ADR-030), the text output gains a **Delivered documents** block listing each
-file's path, role (`corpus` with an entry count, or `doc` with its description),
-and providing tier — plus any missing-file issue
-(`PROFILE-DELIVERS-001`/`-002`):
+file's path, role (`corpus` with an entry count, `corpus` with `glossary` and
+the count of any entries in it, or `doc` with its description), and providing
+tier — plus any missing-file issue (`PROFILE-DELIVERS-001`/`-002`):
 
 ```text
 Delivered documents (2):

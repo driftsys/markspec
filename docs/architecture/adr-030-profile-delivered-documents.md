@@ -126,7 +126,7 @@ bump.
 Injection therefore lives in **core**, not in the compiler command:
 
 ```ts
-loadDeliveredCorpus(delivers, readFile): Promise<{ entries, diagnostics }>
+loadDeliveredCorpus(delivers, readFile): Promise<{ entries, documents, diagnostics }>
 ```
 
 (`core/profile/delivered.ts`) iterates `delivers` in parent-first,
@@ -163,6 +163,14 @@ Three callers wire this into their own graph:
 - **MCP server** (`mcp/project.ts::runCompile`) — loads the corpus on every
   compile (including `markspec_refresh`) and passes it to `compile()` as
   `corpusEntries`.
+
+Amended 2026-12-08 by #1156: the loader also returns the text of each corpus
+file it read (`documents`). `lint` and a project-wide `check` use it to find the
+delivered glossaries, whose terms silence `MSL-Q500`. No manifest key was added:
+the file's own name or directive makes it a glossary. A key per role could
+contradict the file, and an older binary would reject the manifest. An entry in
+a delivered glossary is `MSL-L042`, downgraded to a warning as D4 requires.
+`markspec profile show` lists the file as `glossary`.
 
 ### D4 — Collision is a distinct error code (`MSL-R014`), not the generic duplicate code
 

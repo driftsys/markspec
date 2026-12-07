@@ -175,6 +175,11 @@ absolute path or any `..` segment is a load-time error (`PROFILE-DELIVERS-003`).
 documentation-only file can be any readable file (rendered as an MCP resource,
 never parsed for entries).
 
+**Glossaries.** A `corpus: true` file that is a glossary (named `glossary.md`,
+or holding `<!-- markspec:glossary -->`) defines terms for `MSL-Q500` in every
+consuming project. It should hold no entries: a project-wide `markspec check` in
+the consuming project reports each one as an `MSL-L042` warning.
+
 **Merge semantics.** Across an `extends:` chain, `delivers:` is an additive
 union keyed by `(profile-id, path)`. A child profile can add delivered
 documents. It cannot remove or override a parent's delivered file. Each profile

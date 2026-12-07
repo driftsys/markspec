@@ -21,6 +21,7 @@
 import { basename } from "@std/path";
 import type { Diagnostic, Directive, Entry } from "../model/mod.ts";
 import { descendantsOf } from "../model/mod.ts";
+import { detectDirectives } from "../parser/directives.ts";
 import { validateGlossaryStructure } from "../parser/glossary.ts";
 import {
   isSchemeQualifiedUri,
@@ -368,6 +369,21 @@ export function isGlossaryDocument(
     : fileKind ??
       (listing.length === 1 ? directiveKind(listing[0].name) : null);
   return kind === "glossary";
+}
+
+/**
+ * The glossary listing documents among `documents`, each with the directives
+ * detected in its text ({@linkcode isGlossaryDocument}).
+ */
+export function glossaryDocuments<
+  T extends { readonly file: string; readonly content: string },
+>(documents: readonly T[]): (T & { readonly directives: Directive[] })[] {
+  return documents
+    .map((d) => ({
+      ...d,
+      directives: detectDirectives(d.content, { file: d.file }),
+    }))
+    .filter((d) => isGlossaryDocument(d.file, d.directives));
 }
 
 /**
