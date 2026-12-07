@@ -11,7 +11,8 @@ import {
   assertNotMatch,
   assertStringIncludes,
 } from "@std/assert";
-import { markspec } from "./helpers.ts";
+import { join } from "@std/path";
+import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
 
 const PROJECT_YAML = `name: phase5-e2e\nversion: 0.1.0\n`;
 
@@ -292,4 +293,74 @@ Deno.test("create: warns about a hidden project config unless quiet", async () =
     );
     assertStringIncludes(stdout, "- [REQ-0001]");
   }
+});
+
+/** `true` where `--deny-read` cannot make a file unreadable for the test. */
+const skipDeniedRead = Deno.build.os === "windows" ||
+  new TextDecoder().decode(
+      new Deno.Command("id", { args: ["-u"], stdout: "piped" }).outputSync()
+        .stdout,
+    ).trim() === "0";
+
+Deno.test({
+  name:
+    "create: an unreadable discovered project file exits 1 and prints no block (#1153)",
+  ignore: skipDeniedRead,
+  fn: async () => {
+    const setup = await markspecPersist(["--version"], {
+      ...BASE_FILES,
+      "req.md": "# Requirements\n",
+      "other.md": "# Other requirements\n",
+    });
+    try {
+      const unreadable = await Deno.realPath(join(setup.dir, "other.md"));
+      const run = await markspecInDir(
+        setup.dir,
+        ["create", "requirement", "req.md"],
+        [`--deny-read=${unreadable}`],
+      );
+      assertEquals(run.code, 1, run.stderr);
+      assertEquals(run.stdout, "");
+      assertEquals(
+        run.stderr,
+        `error: Cannot read discovered project file: ${unreadable}\n`,
+      );
+    } finally {
+      await Deno.remove(setup.dir, { recursive: true });
+    }
+  },
+});
+
+Deno.test({
+  name:
+    "create: an unreadable file outside the owning project's walk does not stop it (#1153)",
+  ignore: skipDeniedRead,
+  fn: async () => {
+    // Run from the outer project; the nested project owns the input path.
+    const setup = await markspecPersist(["--version"], {
+      ...BASE_FILES,
+      "outer.md": "# Outer\n",
+      "nested/project.yaml": PROJECT_YAML,
+      "nested/.markspec.yaml":
+        "profiles:\n  - ../profiles/typed\nexclude:\n  - skipped.md\n",
+      "nested/req.md": "# Requirements\n",
+      "nested/skipped.md": "# Skipped\n",
+    });
+    try {
+      const root = await Deno.realPath(setup.dir);
+      const denied = [
+        join(root, "outer.md"),
+        join(root, "nested", "skipped.md"),
+      ];
+      const run = await markspecInDir(
+        setup.dir,
+        ["create", "requirement", "nested/req.md"],
+        [`--deny-read=${denied.join(",")}`],
+      );
+      assertEquals(run.code, 0, run.stderr);
+      assertStringIncludes(run.stdout, "- [REQ-0001]");
+    } finally {
+      await Deno.remove(setup.dir, { recursive: true });
+    }
+  },
 });
