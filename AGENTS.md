@@ -419,8 +419,9 @@ type-based coloring, label pills, and dashed-underline cross-references.
 
 **How it works:**
 
-1. `render/mod.ts` calls `parse(markdown)` to extract `Entry[]` before
-   rendering.
+1. `render/mod.ts` calls `stripFrontMatter` to replace YAML front matter with
+   blank lines, preserving source line numbers. It then parses the Markdown to
+   extract `Entry[]` before rendering.
 2. `render/typst/template.ts` (`generateTypstDocument`) splits the document at
    entry block boundaries and emits `#req-block(...)` Typst calls for entries;
    prose segments go through `cmarker`.
@@ -660,7 +661,8 @@ docs/
 - `adr-039-default-attributes.md` — project, document, and profile defaults,
   allocation applicability, discipline fallback, and provenance; rendered views
   (book, MarkDesk, MCP, `doc build`) show inherited values with their source
-  (#1100, #1122)
+  (#1100, #1122). `render.hide-attributes` controls which attributes appear in
+  `doc build` PDFs (#1134).
 - `overview.md` — narrative architecture tour
 
 See [docs/architecture/overview.md](docs/architecture/overview.md) for a reading

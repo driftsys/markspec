@@ -1,4 +1,9 @@
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { extractText } from "unpdf";
 import { markspec, markspecInDir, markspecPersist } from "./helpers.ts";
@@ -229,6 +234,45 @@ for (
 
       const check = await markspecInDir(run.dir, ["check"]);
       assertEquals(check.code, 0, check.stderr);
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}
+
+for (
+  const [location, files, code] of [
+    [
+      "front matter",
+      {
+        ".markspec.yaml": HIDE_ATTRIBUTES_CONFIG,
+        "doc.md": `---\nrender:\n  hide-attributes: Id\n---\n\n${ENTRY_DOC}`,
+      },
+      "MSL-D001",
+    ],
+    [
+      ".markspec.yaml",
+      {
+        ".markspec.yaml": "render:\n  hide-attributes: Id\n",
+        "doc.md": ENTRY_DOC,
+      },
+      "MARKSPEC-YAML-003",
+    ],
+  ] as const
+) {
+  Deno.test(`doc build: rejects invalid render settings in ${location}`, async () => {
+    const run = await markspecPersist(["doc", "build", "doc.md"], {
+      files: { "project.yaml": PROJECT_YAML, ...files },
+      permissions: ["--allow-env", "--allow-ffi"],
+    });
+    try {
+      assertEquals(run.code, 1, run.stderr);
+      assertStringIncludes(run.stderr, `error[${code}]`);
+      assertStringIncludes(run.stderr, "hide-attributes");
+      await assertRejects(
+        () => Deno.stat(join(run.dir, "doc.pdf")),
+        Deno.errors.NotFound,
+      );
     } finally {
       await Deno.remove(run.dir, { recursive: true });
     }

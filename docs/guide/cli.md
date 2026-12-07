@@ -1322,6 +1322,11 @@ from entry blocks. A list in Markdown front matter replaces the project list for
 that PDF. See
 [Hide entry attributes in PDFs](configuration.md#hide-entry-attributes-in-pdfs).
 
+If `render` settings are invalid, `doc build` prints the error to stderr and
+exits with status 1 without writing a PDF. The error code is `MSL-D001` for
+invalid settings in the input file's front matter and `MARKSPEC-YAML-003` for
+invalid settings in `.markspec.yaml`.
+
 ```sh
 markspec doc build <file>
 ```
