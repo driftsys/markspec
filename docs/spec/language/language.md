@@ -1833,7 +1833,7 @@ Per-file metadata splits into two tiers (mirroring the entry model):
 | `supersedes`         | `id`                  | no       | `document-id` of a document this one replaces                                                                                                               |
 | `deprecated`         | `string`              | no       | Retirement reason (non-replacement case)                                                                                                                    |
 | `references`         | `citation`            | no       | External reference citations with optional locator                                                                                                          |
-| `metadata`           | map                   | no       | Org free-form metadata, never validated                                                                                                                     |
+| `metadata`           | map                   | no       | Org free-form metadata, contents not validated                                                                                                              |
 
 The `render` mapping supports one optional key, `hide-attributes`. Its value is
 a list of strings matching `[A-Z][A-Za-z0-9-]*`. A list in front matter replaces

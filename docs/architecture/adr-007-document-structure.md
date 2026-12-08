@@ -95,7 +95,7 @@ Front matter keys fall into three categories:
 1. **Core and profile keys** — defined by this ADR or declared in the effective
    profile. MarkSpec uses profile declarations to accept extra key names.
 2. **Reserved `metadata:` map** — free-form map for org-specific metadata.
-   MarkSpec checks that `metadata:` is a mapping. Its contents are free-form.
+   MarkSpec does not validate its contents.
 3. **Allowlisted ecosystem keys** — declared in `.markspec.yaml`, typically for
    SSG interop (Hugo `layout:`, Jekyll `permalink:`, Docusaurus
    `sidebar_position:`). Preserved verbatim, not validated.
@@ -339,8 +339,8 @@ still produces `MSL-D002`, even if either source declares them.
 
 When a block contains an accepted extra key, `markspec fmt` keeps the whole
 block byte for byte. This preserves values such as `1.10`, which could change to
-`1.1` in a YAML round trip. Canonical ordering applies only when the formatter
-rewrites the block.
+`1.1` in a YAML round trip (the #1165 amendment replaces this reason). Canonical
+ordering applies only when the formatter rewrites the block.
 
 ## Amendment (2026-12-08, #1165)
 

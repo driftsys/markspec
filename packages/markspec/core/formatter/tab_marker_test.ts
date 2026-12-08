@@ -260,6 +260,11 @@ Deno.test("tab marker: the refusal after rewritten front matter points at the in
     result.preservedRanges?.map((range) => range.start).sort((a, b) => a - b),
     [0, 4],
   );
+  // The range ends at the last front matter line of the output.
+  assertEquals(
+    result.preservedRanges?.find((range) => range.start === 0),
+    { start: 0, end: 4 },
+  );
 });
 
 Deno.test("tab marker: accepted and refused entries are idempotent", async () => {

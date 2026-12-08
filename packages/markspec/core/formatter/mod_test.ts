@@ -550,7 +550,16 @@ for (
     const block = `---\n${yaml}--- \t\n\n\n`;
     const result = format(block + "# Title", { file: "doc.md" });
     assertEquals(result.output, block + "# Title\n");
+    assertEquals(result.preservedRanges, [
+      { start: 0, end: block.split("\n").length - 1 },
+    ]);
     assertEquals(format(result.output).changed, false);
+
+    const crlfBlock = block.replaceAll("\n", "\r\n");
+    assertEquals(
+      format(crlfBlock + "# Title\r\n", { endOfLine: "lf" }).output,
+      crlfBlock + "# Title\n",
+    );
   });
 }
 

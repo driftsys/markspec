@@ -139,7 +139,7 @@ export interface FrontMatterResult {
   readonly markdown: string;
   /** Whether front matter was present. */
   readonly hadFrontMatter: boolean;
-  /** Whether the formatter must keep the original block to avoid losing text. */
+  /** Whether the formatter must keep the original block as written. */
   readonly preserveFrontMatter?: boolean;
 }
 
