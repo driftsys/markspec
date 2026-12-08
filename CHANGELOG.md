@@ -1,5 +1,160 @@
 # Changelog
 
+## [0.15.0] (2026-12-09)
+
+### Bug Fixes
+
+- **core:** keep front matter values unchanged in fmt ([#1165]) ([#1167])
+  ([80c6cd7]), closes [#1165]
+- **core:** keep front matter that fmt cannot rewrite safely ([#1164]) ([c7abc57]),
+  refs [#1161]. The closing `---` must now be on its own line.
+- **cli:** use delivered glossaries for MSL-Q500 ([#1156]) ([149a74c]), closes
+  [#1156]
+- **core:** give the lockfile diagnostics their own codes ([#1146]) ([f36d788]),
+  closes [#1146]
+- **cli:** report unreadable project files in create ([#1153]) ([#1158])
+  ([543bd6f])
+- **cli:** use the file's own project in doc build, insert, create and next-id
+  ([#1151]) ([#1157]) ([39f7439])
+- **cli:** insert and create follow type inference and report required
+  attributes ([#1131]) ([#1147]) ([ad4b327])
+- **render:** show effective attributes and every Labels trailer in doc build
+  ([#1122]) ([#1142]) ([29aeaba])
+- **cli:** read project glossary files in lint and check ([#1137]) ([#1141])
+  ([595f718]), closes [#1137]
+- **cli:** build the desk document ETag and render from one consistent snapshot
+  ([#1124]) ([#1140]) ([094f3bc])
+- **core:** generate inverses for trace values written as display IDs ([#1106])
+  ([#1136]) ([41e3c47])
+- **cli:** doctor reports default attribute issues ([#1103]) ([#1130])
+  ([bc72922])
+- **mcp:** reload the profile chain when it changes and on a forced refresh
+  ([#1102]) ([#1129]) ([da017e4])
+- **lsp:** publish profile load and merge diagnostics ([#1101]) ([#1127])
+  ([ae1239b])
+
+### Documentation
+
+- **spec:** remove the directives that have no effect ([#1155]) ([b9fd703]),
+  closes [#1155]
+- **spec:** state that front matter is YAML only ([#1152]) ([#1160]) ([67ba689])
+- **spec:** remove the unimplemented suppression directives ([#1145])
+  ([f7d4e9c]), closes [#1145]
+- **spec:** index diagnostic families and make the docs gate blocking ([#1138])
+  ([2a468b1]), closes [#1138]
+- **spec:** list only emitted codes in Part 8 and warn on drift ([#1138])
+  ([#1144]) ([f67a57e]), refs [#1138]
+- **spec:** add ADR notes and lint-clean the EARS example ([#1120]) ([a341bdf]),
+  closes [#1120]
+- **spec:** correct statements that the CLI contradicts ([4854793]), refs
+  [#1120]
+- **repo:** correct the MarkSpec skillset against 0.14.3 ([ccfc785])
+
+### Features
+
+- **core:** accept allowed and profile front matter keys ([#1161]) ([#1166])
+  ([b19aae6]), closes [#1161]
+- **render:** hide chosen attributes in doc build ([#1134]) ([#1150])
+  ([8f13323])
+- **repo:** send the source of inherited attributes to the MarkDesk assistant
+  prompt ([#1125]) ([#1143]) ([0524ab3])
+- **core:** check entry labels against the profile labels vocabulary ([#1104])
+  ([#1132]) ([8181e4a])
+- **core:** show effective inherited attributes in rendered views ([#1100])
+  ([#1126]) ([e6663dd])
+- **core:** default attributes from the profile, .markspec.yaml and front matter
+  ([#1105]) ([f78be83]), closes [#1097], [#1099]
+- **cli:** deliver sync mappings from the profile chain ([#1107]) ([115026c]),
+  refs [#1098]
+
+### BREAKING CHANGES
+
+- **core:** the lockfile diagnostics `MSL-L001`, `L002`, `L003`, `L010`, `L011`,
+  `L030`, `L031` and `L032` are now `MSL-L301`, `L302`, `L303`, `L310`, `L311`,
+  `L330`, `L331` and `L332`. The old codes keep their link-rule and listing
+  meanings.
+- **cli:** two sync mapping files in one folder that declare the same system are
+  now an error (`MSL-S001`). A nested project's mapping now merges with the
+  inherited mapping of the same system instead of replacing it ([#1107]).
+
+[0.15.0]: https://github.com/driftsys/markspec/compare/v0.14.3...v0.15.0
+[80c6cd7]: https://github.com/driftsys/markspec/commit/80c6cd7
+[#1167]: https://github.com/driftsys/markspec/issues/1167
+[b19aae6]: https://github.com/driftsys/markspec/commit/b19aae6
+[#1166]: https://github.com/driftsys/markspec/issues/1166
+[c7abc57]: https://github.com/driftsys/markspec/commit/c7abc57
+[#1161]: https://github.com/driftsys/markspec/issues/1161
+[#1164]: https://github.com/driftsys/markspec/issues/1164
+[149a74c]: https://github.com/driftsys/markspec/commit/149a74c
+[#1156]: https://github.com/driftsys/markspec/issues/1156
+[f36d788]: https://github.com/driftsys/markspec/commit/f36d788
+[#1146]: https://github.com/driftsys/markspec/issues/1146
+[543bd6f]: https://github.com/driftsys/markspec/commit/543bd6f
+[#1153]: https://github.com/driftsys/markspec/issues/1153
+[#1158]: https://github.com/driftsys/markspec/issues/1158
+[39f7439]: https://github.com/driftsys/markspec/commit/39f7439
+[#1151]: https://github.com/driftsys/markspec/issues/1151
+[#1157]: https://github.com/driftsys/markspec/issues/1157
+[ad4b327]: https://github.com/driftsys/markspec/commit/ad4b327
+[#1131]: https://github.com/driftsys/markspec/issues/1131
+[#1147]: https://github.com/driftsys/markspec/issues/1147
+[29aeaba]: https://github.com/driftsys/markspec/commit/29aeaba
+[#1122]: https://github.com/driftsys/markspec/issues/1122
+[#1142]: https://github.com/driftsys/markspec/issues/1142
+[595f718]: https://github.com/driftsys/markspec/commit/595f718
+[#1137]: https://github.com/driftsys/markspec/issues/1137
+[#1141]: https://github.com/driftsys/markspec/issues/1141
+[094f3bc]: https://github.com/driftsys/markspec/commit/094f3bc
+[#1124]: https://github.com/driftsys/markspec/issues/1124
+[#1140]: https://github.com/driftsys/markspec/issues/1140
+[41e3c47]: https://github.com/driftsys/markspec/commit/41e3c47
+[#1106]: https://github.com/driftsys/markspec/issues/1106
+[#1136]: https://github.com/driftsys/markspec/issues/1136
+[bc72922]: https://github.com/driftsys/markspec/commit/bc72922
+[#1103]: https://github.com/driftsys/markspec/issues/1103
+[#1130]: https://github.com/driftsys/markspec/issues/1130
+[da017e4]: https://github.com/driftsys/markspec/commit/da017e4
+[#1102]: https://github.com/driftsys/markspec/issues/1102
+[#1129]: https://github.com/driftsys/markspec/issues/1129
+[ae1239b]: https://github.com/driftsys/markspec/commit/ae1239b
+[#1101]: https://github.com/driftsys/markspec/issues/1101
+[#1127]: https://github.com/driftsys/markspec/issues/1127
+[b9fd703]: https://github.com/driftsys/markspec/commit/b9fd703
+[#1155]: https://github.com/driftsys/markspec/issues/1155
+[67ba689]: https://github.com/driftsys/markspec/commit/67ba689
+[#1152]: https://github.com/driftsys/markspec/issues/1152
+[#1160]: https://github.com/driftsys/markspec/issues/1160
+[f7d4e9c]: https://github.com/driftsys/markspec/commit/f7d4e9c
+[#1145]: https://github.com/driftsys/markspec/issues/1145
+[2a468b1]: https://github.com/driftsys/markspec/commit/2a468b1
+[#1138]: https://github.com/driftsys/markspec/issues/1138
+[f67a57e]: https://github.com/driftsys/markspec/commit/f67a57e
+[#1144]: https://github.com/driftsys/markspec/issues/1144
+[a341bdf]: https://github.com/driftsys/markspec/commit/a341bdf
+[#1120]: https://github.com/driftsys/markspec/issues/1120
+[4854793]: https://github.com/driftsys/markspec/commit/4854793
+[ccfc785]: https://github.com/driftsys/markspec/commit/ccfc785
+[8f13323]: https://github.com/driftsys/markspec/commit/8f13323
+[#1134]: https://github.com/driftsys/markspec/issues/1134
+[#1150]: https://github.com/driftsys/markspec/issues/1150
+[0524ab3]: https://github.com/driftsys/markspec/commit/0524ab3
+[#1125]: https://github.com/driftsys/markspec/issues/1125
+[#1143]: https://github.com/driftsys/markspec/issues/1143
+[8181e4a]: https://github.com/driftsys/markspec/commit/8181e4a
+[#1104]: https://github.com/driftsys/markspec/issues/1104
+[#1132]: https://github.com/driftsys/markspec/issues/1132
+[e6663dd]: https://github.com/driftsys/markspec/commit/e6663dd
+[#1100]: https://github.com/driftsys/markspec/issues/1100
+[#1126]: https://github.com/driftsys/markspec/issues/1126
+[f78be83]: https://github.com/driftsys/markspec/commit/f78be83
+[#1105]: https://github.com/driftsys/markspec/issues/1105
+[#1097]: https://github.com/driftsys/markspec/issues/1097
+[#1099]: https://github.com/driftsys/markspec/issues/1099
+[115026c]: https://github.com/driftsys/markspec/commit/115026c
+[#1107]: https://github.com/driftsys/markspec/issues/1107
+[#1098]: https://github.com/driftsys/markspec/issues/1098
+[#1165]: https://github.com/driftsys/markspec/issues/1165
+
 ## [0.14.3] (2026-11-29)
 
 ### Bug Fixes
