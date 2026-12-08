@@ -365,8 +365,18 @@ formats the entire Markdown document — headings, lists, tables, and prose —
 through an embedded dprint-markdown plugin, with one fixed style: always-wrap
 prose, underscore emphasis, asterisk strong, and dash bullet lists. The line
 width and the line ending come from `.editorconfig`, with the same rules as
-`prim fmt`. The output agrees with `prim fmt`, except for the code-span padding
-case below.
+`prim fmt`. Markdown body formatting agrees with `prim fmt`, except for the
+code-span padding case below.
+
+**YAML front matter.** `fmt` copies each retained key and its value as written.
+It removes forbidden keys and moves retained keys into canonical order when it
+can verify that the rewrite keeps their parsed values. For example,
+`labels: [a]` keeps its brackets and `document-id: 0123` keeps its leading zero.
+MarkSpec still reads `0123` as the number `83`. A rewrite normalizes delimiters,
+the blank line after the block, and line endings. If a rewrite cannot be
+verified or the block contains invalid YAML, comments, accepted extra keys, or
+unknown keys, `fmt` keeps the whole block, including its original line endings,
+and formats the Markdown body.
 
 - **Line width: `max_line_length`, default 80.** `fmt` reads the `.editorconfig`
   files from the file's directory upward, until a file with `root = true`;
@@ -374,11 +384,12 @@ case below.
   gives 80. Entry bodies wrap at the line width minus their indent.
 - **Line ending: `end_of_line`.** `lf` or `crlf` sets the line ending that `fmt`
   writes (`cr` gives `lf`). When `end_of_line` is not set, or there is no
-  `.editorconfig`, `fmt` writes LF, so a CRLF file becomes LF. `check` uses the
-  same values, and when the only difference is the line ending, its `MSL-F010`
-  message says so. Editor formatting through `markspec lsp` uses the line width
-  but keeps the line ending of the buffer; set the editor line ending (VS Code
-  `files.eol`) to match, or run `markspec fmt`.
+  `.editorconfig`, `fmt` writes LF in the Markdown body and in rewritten front
+  matter. `check` uses the same values, and when the only difference is the line
+  ending, its `MSL-F010` message says so. Editor formatting through
+  `markspec lsp` uses the line width but keeps the line ending of the buffer;
+  set the editor line ending (VS Code `files.eol`) to match, or run
+  `markspec fmt`.
 - **Recommended: `* text=auto eol=lf` in `.gitattributes`.** Without it, a
   Windows checkout with `core.autocrlf=true` has CRLF files, and unless
   `end_of_line = crlf` is set, every file is reported as drift.

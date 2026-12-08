@@ -7,11 +7,9 @@
 
 import { extname } from "@std/path";
 import { ulid as defaultUlid } from "@std/ulid";
-import { stringify as stringifyYaml } from "@std/yaml";
 import type {
   Attribute,
   Diagnostic,
-  DocumentAttributes,
   EffectiveProfile,
   Entry,
 } from "../model/mod.ts";
@@ -26,7 +24,10 @@ import {
   findTrailerStart,
   parseAttributes,
 } from "../parser/attributes.ts";
-import { extractFrontMatter } from "../parser/frontmatter.ts";
+import {
+  extractFrontMatter,
+  rewriteFrontMatter,
+} from "../parser/frontmatter.ts";
 import {
   parseMarkdown,
   startsWithIdentityOrTraceKey,
@@ -847,18 +848,25 @@ export function format(
     diagnostics,
   );
   const result = formatEntries(prepared, options, frontMatterLines);
-  const prefix = fm.preserveFrontMatter
+  const rewritten = fm.hadFrontMatter && !fm.preserveFrontMatter
+    ? rewriteFrontMatter(originalPrefix, [
+      ...FRONT_MATTER_CORE_ORDER,
+      "metadata",
+    ])
+    : undefined;
+  const prefix = rewritten === undefined
     ? originalPrefix
-    : fm.hadFrontMatter
-    ? applyLineEnding(renderFrontMatter(fm.attributes), ending)
-    : "";
+    : applyLineEnding(rewritten, ending);
   const output = prefix + applyLineEnding(result.output, ending);
   const preservedRanges = protectedTabRanges(
     normalizeLineEndings(output).split("\n"),
   );
   // The CLI also rewrites trace values. Keep it out of the YAML block.
-  if (fm.preserveFrontMatter && frontMatterLines !== undefined) {
-    preservedRanges.push({ start: 0, end: frontMatterLines });
+  if (fm.hadFrontMatter) {
+    preservedRanges.push({
+      start: 0,
+      end: normalizeLineEndings(prefix).split("\n").length - 1,
+    });
   }
   return {
     output,
@@ -1404,27 +1412,6 @@ function ensureFinalNewline(text: string): string {
   const trimmed = text.replace(/[ \t]+$/, "");
   if (trimmed === "") return "";
   return trimmed.endsWith("\n") ? trimmed : `${trimmed}\n`;
-}
-
-/**
- * Render {@linkcode DocumentAttributes} as a canonical YAML front matter
- * block with core keys followed by metadata. Blocks with accepted extra keys
- * keep their original text and bypass this renderer.
- */
-function renderFrontMatter(attrs: DocumentAttributes): string {
-  const ordered: Record<string, unknown> = {};
-  const a = attrs as Record<string, unknown>;
-
-  for (const key of FRONT_MATTER_CORE_ORDER) {
-    if (a[key] !== undefined) ordered[key] = a[key];
-  }
-  if (a.metadata !== undefined) ordered.metadata = a.metadata;
-  if (Object.keys(ordered).length === 0) {
-    return "---\n---\n\n";
-  }
-
-  const yaml = stringifyYaml(ordered).trimEnd();
-  return `---\n${yaml}\n---\n\n`;
 }
 
 /**

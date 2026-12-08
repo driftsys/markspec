@@ -12,6 +12,7 @@
  * defaults. The validator handles attribute value semantics.
  */
 
+import { equal } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import type { Diagnostic, DocumentAttributes } from "../model/mod.ts";
 import {
@@ -28,7 +29,7 @@ import { parseRenderSettings } from "../util/render_settings.ts";
  * Empty YAML body (`---\n---\n`) is accepted.
  */
 const FRONT_MATTER_RE =
-  /^---(?:\r\n?|\n)([\s\S]*?)(?:\r\n?|\n)?(?<=[\r\n])---[ \t]*(?:\r\n?|\n|$)(?:\r\n?|\n)*/;
+  /^---(?:\r\n?|\n)([\s\S]*?)(\r\n?|\n)?(?<=[\r\n])---[ \t]*(?:\r\n?|\n|$)(?:\r\n?|\n)*/;
 
 /**
  * Ignore hashes in simple scalars. Preserve the block when it contains a hash
@@ -138,7 +139,7 @@ export interface FrontMatterResult {
   readonly markdown: string;
   /** Whether front matter was present. */
   readonly hadFrontMatter: boolean;
-  /** Whether the formatter must keep the original block to avoid losing text. */
+  /** Whether the formatter must keep the original block as written. */
   readonly preserveFrontMatter?: boolean;
 }
 
@@ -323,7 +324,7 @@ export function extractFrontMatter(
 
     if (allowedKeys.has(key)) {
       extra[key] = value;
-      // A YAML round trip can change the spelling of an extra value.
+      // Extra keys belong to other tools, so the block stays as authored.
       preserveFrontMatter = true;
       continue;
     }
@@ -367,6 +368,81 @@ export function extractFrontMatter(
     hadFrontMatter: true,
     preserveFrontMatter,
   };
+}
+
+/**
+ * Copy accepted front-matter segments in canonical order, omitting forbidden
+ * keys. Return undefined when the original block must be preserved.
+ * The caller checks `preserveFrontMatter` before requesting a rewrite.
+ */
+export function rewriteFrontMatter(
+  source: string,
+  keyOrder: readonly string[],
+): string | undefined {
+  const match = FRONT_MATTER_RE.exec(source);
+  if (!match) return;
+
+  // Keep the line break before the closing delimiter as part of the source.
+  // Extraction passes the body without that break to the YAML parser.
+  const yaml = normalizeLineEndings(match[1] + (match[2] ?? ""));
+  if (yaml.trim() === "") return `---\n${yaml}---\n\n`;
+
+  try {
+    const original = parseYaml(match[1]);
+    if (
+      original == null || Object.getPrototypeOf(original) !== Object.prototype
+    ) {
+      return;
+    }
+    const leading: string[] = [];
+    const segments = new Map<string, string[]>();
+    let segment: string[] | undefined;
+    // Admit plain keys at column zero, plus indented lines, blank lines,
+    // and unindented sequence items within a segment.
+    for (const line of yaml.slice(0, -1).split("\n")) {
+      const key = /^([\w-]+):(?=[ \t]|$)/.exec(line)?.[1];
+      if (key !== undefined) {
+        if (segments.has(key) || !Object.hasOwn(original, key)) return;
+        segment = [];
+        segments.set(key, segment);
+      } else if (
+        !/^[ \t]*$/.test(line) &&
+        (!segment || !/^(?: |-(?=[ \t]|$))/.test(line))
+      ) {
+        return;
+      }
+      (segment ?? leading).push(line);
+    }
+    if (segments.size !== Object.keys(original).length) return;
+
+    const ranks = new Map(keyOrder.map((key, index) => [key, index]));
+    const kept = [...segments].filter(([key]) => !FORBIDDEN_KEYS.has(key));
+    if (kept.length === 0) return "---\n---\n\n";
+    kept.sort(([a], [b]) =>
+      (ranks.get(a) ?? ranks.size) - (ranks.get(b) ?? ranks.size)
+    );
+    const rewritten = [...leading, ...kept.flatMap(([, lines]) => lines)].join(
+      "\n",
+    );
+    const expected = Object.fromEntries(
+      Object.entries(original).filter(([key]) => !FORBIDDEN_KEYS.has(key)),
+    );
+    if (!equal(parseYaml(rewritten), expected)) return;
+
+    // Repeated anchor names can bind an alias to a different declaration
+    // even when both declarations have equal values.
+    if (rewritten + "\n" !== yaml && rewritten.includes("*")) {
+      const anchors = new Set<string>();
+      for (const [name] of yaml.matchAll(/&[^ \t\n[\]{},]+/g)) {
+        if (anchors.has(name)) return;
+        anchors.add(name);
+      }
+    }
+
+    return `---\n${rewritten}\n---\n\n`;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

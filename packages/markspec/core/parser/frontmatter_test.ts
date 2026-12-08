@@ -11,8 +11,24 @@ import {
 import {
   extractFrontMatter,
   frontMatterDefaults,
+  rewriteFrontMatter,
   stripFrontMatter,
 } from "./frontmatter.ts";
+
+Deno.test("rewriteFrontMatter: keeps other keys in source order after metadata", () => {
+  const input = "---\nsidebar_position: 1.10\nmetadata: {}\n" +
+    "asil: B\ntitle: Removed\ndocument-id: 0123\nlayout: 'wide'\n---\n";
+  const expected = "---\ndocument-id: 0123\nmetadata: {}\n" +
+    "sidebar_position: 1.10\nasil: B\nlayout: 'wide'\n---\n\n";
+  assertEquals(
+    rewriteFrontMatter(input, ["document-id", "metadata"]),
+    expected,
+  );
+  assertEquals<unknown>(
+    extractFrontMatter(expected).attributes["document-id"],
+    83,
+  );
+});
 
 Deno.test("stripFrontMatter: normalizes CRLF while preserving source line numbers", () => {
   const md = "---\r\nrender: {}\r\n---\r\n\r\n# Title\r\n\r\nBody.\r\n";
