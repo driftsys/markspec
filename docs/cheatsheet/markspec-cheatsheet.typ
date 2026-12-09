@@ -43,7 +43,7 @@
   [H1], [First line, exactly one],
   [Heading levels], [No skipping],
   [Images], [Alt text required],
-  [Front matter], [Not allowed],
+  [Front matter], [Optional, YAML only],
 )
 
 == GFM / GLFM shared
