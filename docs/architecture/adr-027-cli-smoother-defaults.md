@@ -341,7 +341,11 @@ decision text above is kept as it was written.
 - A config file in a folder that an enclosing project hides (its
   `.markspec.yaml` `exclude:`, a `.gitignore` entry, or a hidden folder) is not
   a project root, as in the LSP; the enclosing project owns the files there
-  (core `createProjectRootResolver`).
+  (core `createProjectRootResolver`). Exception (#1170): the walk up to the
+  enclosing project stops at the top folder of a git checkout, a folder that
+  holds a `.git` file or folder. A linked worktree, a submodule, or a clone
+  inside another project is a separate checkout, so its config stays a root even
+  when the enclosing project hides its folder.
 - A bare invocation processes each project nested below the root as its own
   group, with its own profile, `exclude:` list, and project-wide gates. The
   lockfile drift gate of a root still compares against every file the walk of

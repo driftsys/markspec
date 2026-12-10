@@ -577,3 +577,50 @@ Deno.test("createProjectRootResolver: outermostOf is undefined with no config ab
   const resolver = createProjectRootResolver(realIO(), { homeDir: dir });
   assertEquals(await resolver.outermostOf(join(dir, "docs")), undefined);
 });
+
+Deno.test("createProjectRootResolver: a linked worktree in a gitignored folder is its own project (#1170)", async () => {
+  const dir = await real(
+    await makeTree({
+      ".git/HEAD": "ref: refs/heads/main\n",
+      "project.yaml": PROJECT,
+      ".gitignore": ".worktree/\n",
+      // A linked worktree has a `.git` file that points at the main
+      // repository's git directory.
+      ".worktree/test/.git": "gitdir: ../../.git/worktrees/test\n",
+      ".worktree/test/project.yaml": PROJECT,
+      ".worktree/test/docs/x.md": "",
+    }),
+  );
+  const worktree = join(dir, ".worktree", "test");
+  const resolver = createProjectRootResolver(realIO());
+  assertEquals(await resolver.ownerOf(join(worktree, "docs")), worktree);
+  assertEquals(await resolver.outermostOf(join(worktree, "docs")), worktree);
+  // The enclosing checkout keeps its own root.
+  assertEquals(await resolver.ownerOf(dir), dir);
+});
+
+Deno.test("createProjectRootResolver: a clone in a hidden folder is its own project (#1170)", async () => {
+  const dir = await real(
+    await makeTree({
+      "project.yaml": PROJECT,
+      ".deps/lib/.git/HEAD": "ref: refs/heads/main\n",
+      ".deps/lib/docs/project.yaml": PROJECT,
+    }),
+  );
+  const lib = join(dir, ".deps", "lib", "docs");
+  const resolver = createProjectRootResolver(realIO());
+  assertEquals(await resolver.ownerOf(lib), lib);
+  assertEquals(await resolver.outermostOf(lib), lib);
+});
+
+Deno.test("createProjectRootResolver: a .git folder at the enclosing root does not stop the walk (#1170)", async () => {
+  const dir = await real(
+    await makeTree({
+      ".git/HEAD": "ref: refs/heads/main\n",
+      "project.yaml": PROJECT,
+      ".hidden/project.yaml": PROJECT,
+    }),
+  );
+  const resolver = createProjectRootResolver(realIO());
+  assertEquals(await resolver.ownerOf(join(dir, ".hidden")), dir);
+});

@@ -347,6 +347,31 @@ Deno.test("ProjectRegistry: nested contexts inherit the outermost project's giti
   }
 });
 
+Deno.test("ProjectRegistry: a nested git checkout does not inherit the enclosing gitignore (#1170)", async () => {
+  for (const gitFile of [".git", ".git/HEAD"]) {
+    const fx = new Fixture({
+      ".git/HEAD": "ref: refs/heads/main\n",
+      ".markspec.yaml": "profiles: []\n",
+      ".gitignore": "generated/\n",
+      // A submodule or linked worktree: a separate checkout whose files the
+      // enclosing .gitignore does not cover.
+      [`sub/${gitFile}`]: "gitdir: ../.git/modules/sub\n",
+      "sub/.markspec.yaml": "profiles: []\n",
+      "sub/req.md": entry("REQ_0001", "A"),
+      "sub/generated/req.md": entry("REQ_0002", "B"),
+    });
+    await fx.start("");
+
+    const nested = fx.registry.contextFor(abs("sub/req.md"));
+    assertExists(nested);
+    assertEquals(nested.root, abs("sub"));
+    assertEquals(nested.index.getFilePaths().sort(), [
+      abs("sub/generated/req.md"),
+      abs("sub/req.md"),
+    ]);
+  }
+});
+
 Deno.test("ProjectRegistry: the primary walk does not inherit gitignore above its root (#874)", async () => {
   const fx = new Fixture({
     ".markspec.yaml": "profiles: []\n",

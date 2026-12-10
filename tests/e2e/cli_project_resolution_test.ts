@@ -587,3 +587,44 @@ Deno.test("fmt: bare invocation skips files the enclosing project's .gitignore i
     await Deno.remove(run.dir, { recursive: true });
   }
 });
+
+/** The two ways a folder can be the top of its own git checkout: a `.git`
+ * file (a linked worktree or a submodule) or a `.git` folder (a clone). */
+const GIT_TOPS = {
+  "worktree": { ".git": "gitdir: ../../.git/worktrees/test\n" },
+  "clone": { ".git/HEAD": "ref: refs/heads/test\n" },
+} as const;
+
+for (const [kind, gitFiles] of Object.entries(GIT_TOPS)) {
+  Deno.test(`check: bare invocation in a ${kind} inside a gitignored folder uses the ${kind}'s project (#1170)`, async () => {
+    const files: Record<string, string> = {
+      "p/.git/HEAD": "ref: refs/heads/main\n",
+      "p/.gitignore": ".worktree/\n",
+      "p/.markspec.yaml": "profiles:\n  - ./prof\nexclude:\n  - prof/\n",
+      "p/prof/markspec.yaml": profileDeclaring("pa", "Alpha"),
+      // `Beta` is declared only by the checkout's own profile, so the
+      // parent's profile would report it for this file.
+      "p/req.md": entryUsing("STK_0002", "Beta: beta value"),
+      "p/.worktree/test/.markspec.yaml":
+        "profiles:\n  - ./prof\nexclude:\n  - prof/\n",
+      "p/.worktree/test/prof/markspec.yaml": profileDeclaring("pt", "Beta"),
+      "p/.worktree/test/req.md": entryUsing("STK_0001", "Beta: beta value"),
+    };
+    for (const [name, content] of Object.entries(gitFiles)) {
+      files[`p/.worktree/test/${name}`] = content;
+    }
+    const run = await markspecPersist(["check"], {
+      files,
+      cwd: "p/.worktree/test",
+    });
+    try {
+      const header = /under (\S+)/.exec(run.stderr);
+      assertEquals(header !== null, true, run.stderr);
+      assertEquals(basename(header![1]), "test", run.stderr);
+      assertEquals(run.stderr.includes("MSL-R010"), false, run.stderr);
+      assertEquals(run.code, 0, run.stderr);
+    } finally {
+      await Deno.remove(run.dir, { recursive: true });
+    }
+  });
+}

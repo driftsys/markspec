@@ -561,6 +561,14 @@ and `next-id` use the same ownership rule as `check`.
   for an excluded or gitignored folder (every excluded parent folder must be
   re-included too), or renaming a hidden folder, which is never a project root
   even when `exclude:` re-includes it.
+- **Separate git checkouts.** A folder that holds a `.git` file or folder is the
+  top of its own checkout: a linked worktree (for example
+  `git worktree add .worktree/test`), a submodule, or a clone placed inside
+  another project. A config at or below that folder is never owned by a project
+  above it, even when that project hides the folder. Run from such a checkout,
+  `check`, `lock` and the other commands use the checkout's own config and
+  files, and the enclosing project's `.gitignore` and sync mappings do not apply
+  to it.
 - **Explicit arguments.** The project of each file is resolved from the file's
   own directory, not from the current directory. Running
   `markspec check docs/req.md` from the project root, from `docs/`, or from

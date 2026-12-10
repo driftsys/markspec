@@ -9,7 +9,14 @@
  * it with the gitignore-aware file walk.
  */
 
-import { basename, dirname, isAbsolute, relative, SEPARATOR } from "@std/path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  SEPARATOR,
+} from "@std/path";
 import { discoverProjectRoot } from "../config/mod.ts";
 import { discoverMarkspecRoot, loadToolConfig } from "../config/markspec.ts";
 import { discoverFiles, type DiscoveryIO } from "./mod.ts";
@@ -143,6 +150,19 @@ function isExcludedDir(
   return false;
 }
 
+/**
+ * `true` when `dir` is the top folder of a git checkout: it holds a `.git`
+ * file (a linked worktree or a submodule) or a `.git` folder (read through
+ * its `HEAD` file, which every git directory has).
+ */
+async function isGitTop(
+  dir: string,
+  readFile: (path: string) => Promise<string | undefined>,
+): Promise<boolean> {
+  return await readFile(join(dir, ".git")) !== undefined ||
+    await readFile(join(dir, ".git", "HEAD")) !== undefined;
+}
+
 /** Options for {@linkcode discoverProjectRoots}. */
 export interface ProjectDiscoveryOptions {
   /** The user's home folder. When the primary root equals this folder, no
@@ -232,7 +252,11 @@ export interface ProjectRootResolver {
  * The walk up stops before a filesystem root and before
  * `options.homeDir`: {@linkcode discoverProjectRoots} never scans down
  * from those folders, so a stray config there must not claim every
- * project below it. Results are cached per folder.
+ * project below it. The walk up also stops at the top folder of a git
+ * checkout, a folder that holds a `.git` file or folder (#1170): a linked
+ * worktree, a submodule or a clone placed inside another project is a
+ * separate checkout, so the enclosing project never owns its files, even
+ * when it hides the folder. Results are cached per folder.
  */
 export function createProjectRootResolver(
   io: DiscoveryIO,
@@ -267,7 +291,8 @@ export function createProjectRootResolver(
     return nearest === undefined ? undefined : await outermostFrom(nearest);
   }
 
-  /** Walk up from the config root `nearest` to the outermost one. */
+  /** Walk up from the config root `nearest` to the outermost one. The walk
+   * does not go above the top folder of a git checkout (#1170). */
   async function outermostFrom(nearest: string): Promise<string> {
     let outermost = nearest;
     while (true) {
@@ -276,13 +301,27 @@ export function createProjectRootResolver(
       const above = await resolveConfigRoot(parent, io.readFile);
       if (
         above === undefined || dirname(above) === above ||
-        above === options.homeDir
+        above === options.homeDir ||
+        await hasGitTopBetween(outermost, above)
       ) {
         break;
       }
       outermost = above;
     }
     return outermost;
+  }
+
+  /** `true` when a folder from `dir` up to, but not including, its
+   * ancestor `above` is the top folder of a git checkout. */
+  async function hasGitTopBetween(
+    dir: string,
+    above: string,
+  ): Promise<boolean> {
+    for (let d = dir; d !== above; d = dirname(d)) {
+      if (await isGitTop(d, io.readFile)) return true;
+      if (dirname(d) === d) break;
+    }
+    return false;
   }
 
   async function resolveOwner(dir: string): Promise<string | undefined> {

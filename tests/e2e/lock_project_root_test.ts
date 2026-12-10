@@ -1029,3 +1029,28 @@ Deno.test("compile --frozen: malformed inherited mapping prints diagnostics and 
     await Deno.remove(run.dir, { recursive: true });
   }
 });
+
+Deno.test("lock: a linked worktree inside a gitignored folder writes its own lockfile (#1170)", async () => {
+  const run = await markspecPersist(["lock"], {
+    files: {
+      "p/.git/HEAD": "ref: refs/heads/main\n",
+      "p/.gitignore": ".worktree/\n",
+      "p/project.yaml": "name: parent\nversion: 0.1.0\n",
+      "p/req.md": entry("STK_0001", "A"),
+      "p/.worktree/test/.git": "gitdir: ../../.git/worktrees/test\n",
+      "p/.worktree/test/project.yaml": "name: parent\nversion: 0.1.0\n",
+      "p/.worktree/test/req.md": entry("STK_0001", "A"),
+    },
+    cwd: "p/.worktree/test",
+  });
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    assertEquals(
+      await exists(join(run.dir, "p", ".worktree", "test", "markspec.lock")),
+      true,
+    );
+    assertEquals(await exists(join(run.dir, "p", "markspec.lock")), false);
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});

@@ -519,7 +519,8 @@ export class ProjectRegistry {
     }, { homeDir: this.host.homeDir?.() });
     // Nested discovery and the walks of nested contexts inherit from the
     // outermost project, even when the workspace was opened at an inner
-    // project. The primary context's own walk does not inherit (below).
+    // project, except inside a separate git checkout (below). The primary
+    // context's own walk does not inherit (below).
     let outermost = await resolver.outermostOf(anchor.root) ?? anchor.root;
     let nestedRoots = await resolver.nestedRoots(outermost);
     // An anchor that the outermost project's .gitignore hides can still be
@@ -557,12 +558,20 @@ export class ProjectRegistry {
     for (const ctx of [...this.contexts.values()]) {
       if (this.shuttingDown) return;
       if (ctx.indexed) continue;
+      // A context inside a separate git checkout below `outermost` (a
+      // submodule or a linked worktree) inherits only from the top project
+      // of that checkout, as the CLI does (#1170).
+      const own = await resolver.outermostOf(ctx.root);
+      const inheritFrom = own !== undefined && own !== outermost &&
+          isWithin(outermost, own)
+        ? own
+        : outermost;
       await ctx.indexProject(
         (path) => this.ownerRoot(path) === ctx.root,
         this.host.openText,
-        ctx.root === this.primaryRoot || ctx.root === outermost
+        ctx.root === this.primaryRoot || ctx.root === inheritFrom
           ? undefined
-          : outermost,
+          : inheritFrom,
       );
       ctx.publishAllDiagnostics();
     }
