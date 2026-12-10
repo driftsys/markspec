@@ -270,8 +270,10 @@ attributes:
 
 This overlay inherits the direction and identity. Layers merge by the declared
 `system`, with parent profiles first, followed by enclosing project folders and
-then the current project. Use `markspec doctor` to see the effective systems and
-their sources. See the [CLI guide](cli.md#lock).
+then the current project. Inheritance from enclosing project folders stops at a
+separate git checkout, such as a linked worktree or a submodule. Use
+`markspec doctor` to see the effective systems and their sources. See the
+[CLI guide](cli.md#lock).
 
 ---
 

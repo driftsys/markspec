@@ -401,7 +401,10 @@ explicit file arguments, each file's project is resolved from the file's own
 directory, and files of different projects are processed separately with their
 own profiles; files with no config above them are processed without a profile. A
 config in a folder that an enclosing project hides (`exclude:`, gitignored,
-hidden) is not a root, as in the LSP (core `createProjectRootResolver`). Invoked
+hidden) is not a root, as in the LSP (core `createProjectRootResolver`), unless
+the checkout holds its own config: a folder with a `.git` file or folder (a
+linked worktree, submodule or clone) is the top of its own checkout, so the walk
+up and the enclosing project's `.gitignore` files stop there (#1170). Invoked
 bare (no args), they resolve the root from the working directory with the same
 resolver, process each nested project as its own group, and report "no project
 root found" when neither file exists. `lock` and `sync` resolve their root from

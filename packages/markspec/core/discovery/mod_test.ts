@@ -699,3 +699,43 @@ Deno.test("isDiscoverable: .gitignore rules apply at depth 2 and deeper, as in t
     "sub/other/deeper/q.md": true,
   });
 });
+
+Deno.test("discoverFiles: enclosing .gitignore files stop at a nested git checkout (#1170)", async () => {
+  const dir = await Deno.realPath(
+    await makeTree({
+      ".gitignore": "generated/\n",
+      "generated/a.md": "",
+      "sub/.git": "gitdir: ../.git/modules/sub\n",
+      "sub/generated/b.md": "",
+      "sub/inner/generated/c.md": "",
+    }),
+  );
+  const found: string[] = [];
+  for await (const path of discoverFiles(dir, realIO())) found.push(path);
+  // The walk of the enclosing folder: its `.gitignore` does not apply below
+  // the checkout's top folder.
+  assertEquals(found.sort(), [
+    join(dir, "sub", "generated", "b.md"),
+    join(dir, "sub", "inner", "generated", "c.md"),
+  ]);
+  // A walk inheriting from the enclosing folder: the same files.
+  const inner: string[] = [];
+  for await (
+    const path of discoverFiles(join(dir, "sub", "inner"), realIO(), {
+      inheritGitignoreFrom: dir,
+    })
+  ) inner.push(path);
+  assertEquals(inner, [join(dir, "sub", "inner", "generated", "c.md")]);
+  assertEquals(
+    await isDiscoverable(
+      join(dir, "sub", "generated", "b.md"),
+      dir,
+      realIO(),
+    ),
+    true,
+  );
+  assertEquals(
+    await isDiscoverable(join(dir, "generated", "a.md"), dir, realIO()),
+    false,
+  );
+});

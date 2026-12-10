@@ -478,7 +478,8 @@ export class ProjectContext {
    * buffer for a file that is open; that text is parsed instead of the
    * file on disk, so an unsaved edit is never replaced by stale disk
    * content. `inheritGitignoreFrom` applies the enclosing project's
-   * `.gitignore` files to a nested context's walk.
+   * `.gitignore` files to a nested context's walk, except those above the top
+   * of a separate git checkout that holds the context's root.
    *
    * @returns The number of project files parsed.
    */

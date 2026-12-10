@@ -11,6 +11,7 @@
  *   2. `.gitignore` files (root + nested, standard semantics), plus, when
  *      the caller names an enclosing folder, the `.gitignore` files of the
  *      folders from that folder down to the root's parent
+ *      (`.gitignore` files above a git checkout top never apply inside it)
  *   3. caller-supplied `exclude` patterns (gitignore syntax, root-anchored),
  *      applied last at every directory level, including for negations
  *
@@ -105,7 +106,8 @@ export interface DiscoverOptions {
    * folder, so the walk of a nested project skips the files that those
    * `.gitignore` files ignore. Only `.gitignore` files are inherited, not
    * the enclosing folder's `exclude` patterns. No `.gitignore` above this
-   * folder is read. Ignored when it is not a strict ancestor of `root`.
+   * folder is read, and none above the top of a git checkout (a folder with a
+   * `.git` file or folder) that holds `root` applies inside it. Ignored when it is not a strict ancestor of `root`.
    */
   readonly inheritGitignoreFrom?: string;
   /**
@@ -214,7 +216,12 @@ export async function isDiscoverable(
   let absDir = root;
   let relDir = start.prefix;
   for (let i = 0; i < segments.length; i++) {
-    const gitignoreRules = await rulesForDirectory(absDir, relDir, rules, io);
+    const gitignoreRules = await rulesForDirectory(
+      absDir,
+      relDir,
+      i > 0 && await isGitCheckoutTop(absDir, io) ? BUILTIN_SKIP_RULES : rules,
+      io,
+    );
     const active = [...gitignoreRules, ...start.excludeRules];
     const name = segments[i];
     const entryRel = relDir === "" ? name : `${relDir}/${name}`;
@@ -325,15 +332,37 @@ async function inheritedGitignoreRules(
     return { rules: [], prefix: "" };
   }
   const segments = rel.split(SEPARATOR);
-  const rules: GitignoreRule[] = [];
+  let rules: GitignoreRule[] = [];
   for (let i = 0; i < segments.length; i++) {
+    // A folder below `from` that is the top of its own git checkout starts
+    // a new rule set: `.gitignore` files above it do not apply (#1170).
+    if (
+      i > 0 && await isGitCheckoutTop(join(from, ...segments.slice(0, i)), io)
+    ) {
+      rules = [];
+    }
     const raw = await io.readFile(
       join(from, ...segments.slice(0, i), ".gitignore"),
     );
     if (raw === undefined || raw.length === 0) continue;
     rules.push(...parseGitignore(raw, segments.slice(0, i).join("/")));
   }
+  if (await isGitCheckoutTop(root, io)) rules = [];
   return { rules, prefix: segments.join("/") };
+}
+
+/**
+ * `true` when `dir` is the top folder of a git checkout: it holds a `.git`
+ * file (a linked worktree or a submodule) or a `.git` folder (read through
+ * its `HEAD` file, which every git directory has). The `.gitignore` files
+ * above such a folder do not apply inside it, as in git (#1170).
+ */
+export async function isGitCheckoutTop(
+  dir: string,
+  io: Pick<DiscoveryIO, "readFile">,
+): Promise<boolean> {
+  return await io.readFile(join(dir, ".git")) !== undefined ||
+    await io.readFile(join(dir, ".git", "HEAD")) !== undefined;
 }
 
 /** How a walk recognises the nested project roots it skips. */
@@ -384,7 +413,17 @@ async function* walk(
 
   // Deeper `.gitignore` rules win over inherited ones. Excludes stay last
   // for this directory's decisions, but are not inherited as gitignore rules.
-  const gitignoreRules = await rulesForDirectory(absDir, relDir, rules, io);
+  // Inside a separate git checkout below the walk root, the `.gitignore`
+  // files above it do not apply (#1170).
+  const gitignoreRules = await rulesForDirectory(
+    absDir,
+    relDir,
+    !isRoot && entries.some((e) => e.name === ".git") &&
+      await isGitCheckoutTop(absDir, io)
+      ? BUILTIN_SKIP_RULES
+      : rules,
+    io,
+  );
   const active = [...gitignoreRules, ...excludeRules];
 
   for (const entry of entries) {

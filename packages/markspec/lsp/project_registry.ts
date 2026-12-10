@@ -14,13 +14,17 @@
  *   core `createProjectRootResolver`, which gives the same root for a
  *   folder as this registry gives with the workspace opened at the
  *   outermost project root (#845). So `markspec.lock`, the upstream cache
- *   and `project.yaml` are read from the same folder in all three;
+ *   and `project.yaml` are read from the same folder in all three. The
+ *   one difference is the MCP server, which lists projects by downward
+ *   discovery and so does not list a nested git checkout in a hidden or
+ *   gitignored folder unless it starts inside it (#1170);
  * - every directory BELOW the primary root that a document walk-up would
  *   resolve to (gitignore-aware discovery of `project.yaml` and
  *   `.markspec.yaml`), so a workspace that is a parent folder of several
  *   projects validates each one against its own profile (#840);
  * - a root found on demand by walking up from a document that lies
- *   outside every known root (see {@linkcode ProjectRegistry.ensureContextFor}).
+ *   outside every known root, or that lies in a nested git checkout with
+ *   its own config (see {@linkcode ProjectRegistry.ensureContextFor}).
  *
  * Each file belongs to exactly one context: a parent context's file walk
  * skips the subtrees of nested projects, so no file is indexed twice.
@@ -31,7 +35,13 @@
  * discovered when a nested project's `exclude:` negation re-includes that
  * directory. Hidden directories and directories covered by an enclosing
  * project's exclusions are not discovered; documents there belong to the
- * enclosing known root.
+ * enclosing known root. The exception is a document in a nested git
+ * checkout (a folder with a `.git` file or folder, such as a linked
+ * worktree) that holds its own config: the CLI resolver routes it to the
+ * checkout's project, and {@linkcode ProjectRegistry.ensureContextFor}
+ * creates that context on demand. Nested-root discovery does not list the
+ * config of a hidden or gitignored checkout folder; a visible one is listed
+ * as before (#1170).
  *
  * Every mutation of the root set — startup, on-demand creation, rebuild,
  * watched-file reload — runs on one serial lane
@@ -42,9 +52,11 @@
 import { basename, dirname } from "@std/path";
 import {
   createProjectRootResolver,
+  crossesGitTop,
   type DiscoveryDirEntry,
   isWithin,
   nearestRoot,
+  type ProjectRootResolver,
   resolveConfigRoot,
 } from "../core/mod.ts";
 // The LSP tests and callers historically import these from here.
@@ -150,6 +162,9 @@ export class ProjectRegistry {
   private shuttingDown = false;
   /** A context loading on the lane that has yet to join the root set. */
   private loadingContext: ProjectContext | undefined;
+  /** The CLI's project-root resolver, kept for the session so its per-folder
+   * caches are reused. Replaced on rebuild. */
+  private resolver: ProjectRootResolver | undefined;
 
   constructor(host: ProjectRegistryHost) {
     this.host = host;
@@ -255,7 +270,22 @@ export class ProjectRegistry {
   ): Promise<ProjectContext | undefined> {
     await this.startup;
     const known = this.contextFor(filePath);
-    if (known && this.ownerRoot(filePath) !== undefined) return known;
+    const knownRoot = this.ownerRoot(filePath);
+    if (known && knownRoot !== undefined) {
+      // A document in a separate git checkout below its known root, such as
+      // a worktree in a hidden folder, belongs to the checkout's own project
+      // (#1170). The CLI resolver gives that root; a known root, or one
+      // above the known root, keeps the fast path.
+      const owner = await this.cliResolver().ownerOf(dirname(filePath));
+      if (
+        owner === undefined || this.contexts.has(owner) ||
+        !isWithin(knownRoot, owner) ||
+        !await crossesGitTop(owner, knownRoot, this.host.readFile)
+      ) {
+        return known;
+      }
+      return await this.lane(() => this.createFor(filePath, owner));
+    }
     if (known?.isCorpusFile(filePath)) return known;
     // The document lies outside every known root. Creating its context
     // mutates the root set, so it runs on the lane. The lane task checks
@@ -426,12 +456,22 @@ export class ProjectRegistry {
       this.contexts.clear();
       this.ownerCache.clear();
       this.walkUpCache.clear();
+      this.resolver = undefined;
       this.primaryRoot = undefined;
       await this.initInner(this.workspaceRoot);
       await this.indexAllInner();
     } finally {
       this.finishStartup();
     }
+  }
+
+  /** The CLI's project-root resolver for this session. */
+  private cliResolver(): ProjectRootResolver {
+    this.resolver ??= createProjectRootResolver({
+      readDir: (p: string) => this.host.readDir(p),
+      readFile: this.host.readFile,
+    }, { homeDir: this.host.homeDir?.() });
+    return this.resolver;
   }
 
   /** Nearest known root of `filePath`'s directory, cached per directory. */
@@ -471,14 +511,22 @@ export class ProjectRegistry {
    */
   private async createFor(
     filePath: string,
+    checkoutRoot?: string,
   ): Promise<ProjectContext | undefined> {
     if (this.shuttingDown) return undefined;
     const dir = dirname(filePath);
     const owner = this.ownerRoot(filePath);
-    if (owner !== undefined) return this.contexts.get(owner)!;
+    if (checkoutRoot !== undefined && this.contexts.has(checkoutRoot)) {
+      return this.contexts.get(checkoutRoot);
+    }
+    if (owner !== undefined && checkoutRoot === undefined) {
+      return this.contexts.get(owner)!;
+    }
 
     let found: string | undefined;
-    if (this.walkUpCache.has(dir)) {
+    if (checkoutRoot !== undefined) {
+      found = checkoutRoot;
+    } else if (this.walkUpCache.has(dir)) {
       found = this.walkUpCache.get(dir);
     } else {
       found = await resolveConfigRoot(dir, this.host.readFile);
@@ -513,10 +561,7 @@ export class ProjectRegistry {
    */
   private async addTree(anchor: ProjectContext): Promise<void> {
     if (this.shuttingDown) return;
-    const resolver = createProjectRootResolver({
-      readDir: (p: string) => this.host.readDir(p),
-      readFile: this.host.readFile,
-    }, { homeDir: this.host.homeDir?.() });
+    const resolver = this.cliResolver();
     // Nested discovery and the walks of nested contexts inherit from the
     // outermost project, even when the workspace was opened at an inner
     // project. The primary context's own walk does not inherit (below).

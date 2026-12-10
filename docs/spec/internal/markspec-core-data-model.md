@@ -1292,8 +1292,10 @@ project from each explicit path argument. The search starts in a directory
 argument itself or in the parent of a file argument. Bare `check`, `fmt`, and
 `lint` start from the working directory. The nearest `project.yaml` takes
 precedence, followed by the nearest `.markspec.yaml`. If an enclosing project
-hides that config, the enclosing project owns the path. Only a `.markspec.yaml`
-in the resolved project root can activate a profile.
+hides that config, the enclosing project owns the path, except inside a separate
+git checkout (a folder with a `.git` file or folder): a config inside the
+checkout is its own project root. Only a `.markspec.yaml` in the resolved
+project root can activate a profile.
 
 ---
 

@@ -347,6 +347,31 @@ Deno.test("ProjectRegistry: nested contexts inherit the outermost project's giti
   }
 });
 
+Deno.test("ProjectRegistry: a nested git checkout does not inherit the enclosing gitignore (#1170)", async () => {
+  for (const gitFile of [".git", ".git/HEAD"]) {
+    const fx = new Fixture({
+      ".git/HEAD": "ref: refs/heads/main\n",
+      ".markspec.yaml": "profiles: []\n",
+      ".gitignore": "generated/\n",
+      // A submodule or linked worktree: a separate checkout whose files the
+      // enclosing .gitignore does not cover.
+      [`sub/${gitFile}`]: "gitdir: ../.git/modules/sub\n",
+      "sub/.markspec.yaml": "profiles: []\n",
+      "sub/req.md": entry("REQ_0001", "A"),
+      "sub/generated/req.md": entry("REQ_0002", "B"),
+    });
+    await fx.start("");
+
+    const nested = fx.registry.contextFor(abs("sub/req.md"));
+    assertExists(nested);
+    assertEquals(nested.root, abs("sub"));
+    assertEquals(nested.index.getFilePaths().sort(), [
+      abs("sub/generated/req.md"),
+      abs("sub/req.md"),
+    ]);
+  }
+});
+
 Deno.test("ProjectRegistry: the primary walk does not inherit gitignore above its root (#874)", async () => {
   const fx = new Fixture({
     ".markspec.yaml": "profiles: []\n",
@@ -1390,4 +1415,58 @@ Deno.test("ProjectContext: the cross-file publish keeps parse diagnostics (#939)
   assertEquals(codes.filter((c) => c === "MSL-P001").length, 1);
   // lastDiagnostics stays the cross-file validation result only.
   assertEquals(ctx.lastDiagnostics.some((d) => d.code === "MSL-P001"), false);
+});
+
+Deno.test("ProjectRegistry: a document in a hidden git worktree gets the worktree's project (#1170)", async () => {
+  const fx = new Fixture({
+    ".git/HEAD": "ref: refs/heads/main\n",
+    ".markspec.yaml": "profiles: []\n",
+    ".gitignore": ".worktree/\n",
+    "req.md": entry("REQ_0001", "A"),
+    ".worktree/test/.git": "gitdir: ../../.git/worktrees/test\n",
+    ".worktree/test/.markspec.yaml": "profiles: []\n",
+    ".worktree/test/req.md": entry("REQ_0001", "A"),
+  });
+  await fx.start("");
+  const ctx = await fx.registry.ensureContextFor(
+    abs(".worktree/test/req.md"),
+  );
+  assertExists(ctx);
+  assertEquals(ctx.root, abs(".worktree/test"));
+  assertEquals(fx.registry.contextFor(abs("req.md"))?.root, abs(""));
+  // The enclosing project does not index the worktree's file.
+  assertEquals(
+    fx.registry.contextFor(abs("req.md"))?.index.getFilePaths(),
+    [abs("req.md")],
+  );
+});
+
+Deno.test("ProjectRegistry: a workspace opened at a hidden project keeps its documents (#1170)", async () => {
+  const fx = new Fixture({
+    "project.yaml": PROJECT_YAML,
+    ".hidden/project.yaml": PROJECT_YAML,
+    ".hidden/req.md": entry("REQ_0001", "A"),
+  });
+  await fx.start(".hidden");
+  const ctx = await fx.registry.ensureContextFor(abs(".hidden/req.md"));
+  assertEquals(ctx?.root, abs(".hidden"));
+  assertEquals(fx.registry.all().map((c) => c.root), [abs(".hidden")]);
+});
+
+Deno.test("ProjectRegistry: a hidden config that is not a git checkout stays with the known root (#1170)", async () => {
+  const fx = new Fixture({
+    ".hidden/.markspec.yaml": "profiles: []\n",
+    ".hidden/req.md": entry("REQ_0001", "A"),
+  });
+  await fx.start("");
+  const ctx = await fx.registry.ensureContextFor(abs(".hidden/req.md"));
+  assertEquals(ctx?.root, abs(""));
+  assertEquals(fx.registry.all().map((c) => c.root), [abs("")]);
+});
+
+Deno.test("ProjectRegistry: a workspace without any config routes documents to the primary context (#1170)", async () => {
+  const fx = new Fixture({ "req.md": entry("REQ_0001", "A") });
+  await fx.start("");
+  const ctx = await fx.registry.ensureContextFor(abs("req.md"));
+  assertEquals(ctx?.root, abs(""));
 });

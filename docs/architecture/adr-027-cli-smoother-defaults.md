@@ -341,7 +341,9 @@ decision text above is kept as it was written.
 - A config file in a folder that an enclosing project hides (its
   `.markspec.yaml` `exclude:`, a `.gitignore` entry, or a hidden folder) is not
   a project root, as in the LSP; the enclosing project owns the files there
-  (core `createProjectRootResolver`).
+  (core `createProjectRootResolver`). _Exception for separate git checkouts: see
+  the
+  [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)._
 - A bare invocation processes each project nested below the root as its own
   group, with its own profile, `exclude:` list, and project-wide gates. The
   lockfile drift gate of a root still compares against every file the walk of
@@ -356,7 +358,10 @@ decision text above is kept as it was written.
   other commands (`compile`, `lock`, `sync`, `show`, `export`, and so on) are
   unchanged: they still walk up from the current directory to the nearest
   `project.yaml`. _Superseded for `doc build`, `insert`, `create`, and `next-id`
-  by the [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151)._
+  by the [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151). The
+  equivalence holds for a separate git checkout in the LSP; only the MCP server
+  differs, for a checkout in a hidden or gitignored folder. See the
+  [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)._
 
 ## Amendment (2026-11-01, `.gitignore` files of the enclosing project)
 
@@ -371,12 +376,14 @@ that the enclosing project's `.gitignore` ignores.
   `inheritGitignoreFrom`). It therefore skips the files that those `.gitignore`
   files ignore. The `exclude:` lists of enclosing projects are not inherited;
   each project applies only its own. This works with or without git.
-- No `.gitignore` file above the outermost project root is read. Walks of a
-  single root, the MCP server, and `markspec lock` are unchanged. Since #874,
-  the LSP applies the outermost project's `.gitignore` files to the walks of
-  nested projects and to nested-root discovery. The walk of the LSP primary
-  project does not inherit them, even when the workspace is opened at an inner
-  project; the CLI walk of that project does.
+- No `.gitignore` file above the outermost project root is read (nor above the
+  top of a separate git checkout; see the
+  [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)).
+  Walks of a single root, the MCP server, and `markspec lock` are unchanged.
+  Since #874, the LSP applies the outermost project's `.gitignore` files to the
+  walks of nested projects and to nested-root discovery. The walk of the LSP
+  primary project does not inherit them, even when the workspace is opened at an
+  inner project; the CLI walk of that project does.
 
 ## Amendment (2026-11-01, #860: `lock` and `sync`)
 
@@ -400,7 +407,8 @@ This amendment changes the 2026-10-31 amendment above (which root `lock` and
   nested projects no longer holds. The nested roots of a project are the ones
   the resolver sees from the outermost project root, and a bare invocation
   inherits the `.gitignore` files from that outermost root even when it runs
-  inside a nested project.
+  inside a nested project (except across a git checkout top; see the
+  [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)).
 - A nested project's sync mapping extends the inherited mapping for the same
   `system`. See the sync mapping amendment below.
 - `compile --frozen` and `doctor` read `markspec.lock` at the root `lock` writes
@@ -505,11 +513,13 @@ settings even when the command runs from an enclosing project.
   roots, print one error on stderr that names the command and each root and asks
   for paths of one project. Exit 1 before writing stdout.
 - **D5. Hidden configs.** An enclosing project owns paths whose candidate root
-  it hides. Use the same warning as `check`, `fmt`, and `lint` once per hidden
-  config. `doc build`, `create`, and `next-id` also warn for a directory
-  argument in a hidden folder. `check` warns for explicit file arguments there
-  and skips excluded directory arguments without that warning. Suppress this
-  warning with `-q` or `--quiet`.
+  it hides (not for a config inside a separate git checkout; see the
+  [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)).
+  Use the same warning as `check`, `fmt`, and `lint` once per hidden config.
+  `doc build`, `create`, and `next-id` also warn for a directory argument in a
+  hidden folder. `check` warns for explicit file arguments there and skips
+  excluded directory arguments without that warning. Suppress this warning with
+  `-q` or `--quiet`.
 - **D6. Scope.** The decision applies to these four commands. The
   working-directory lookup still applies to `compile`, `show`, `context`,
   `dependents`, `report`, `export`, and `book build`.
@@ -521,3 +531,35 @@ settings even when the command runs from an enclosing project.
 - **Group paths by project for `create` and `next-id`.** Rejected because each
   command produces one ID. A separate run for each project gives an unambiguous
   result.
+
+## Amendment (2026-12-11, #1170): separate git checkouts
+
+A linked worktree (`git worktree add`), a submodule, or a clone can sit inside
+another project, often in a hidden or gitignored folder. The rules above made
+the enclosing project own such a checkout. This amendment changes the rules for
+hidden configs (2026-10-31 amendment and D5 of #1151), for `.gitignore`
+inheritance (2026-11-01 amendments), and for sync mapping layers (#873).
+
+- **D1. Checkout top.** A folder is the top of a git checkout when it holds a
+  `.git` file (linked worktree, submodule) or a `.git` folder (clone), as
+  decided by `isGitCheckoutTop` in `core/discovery/`.
+- **D2. Own config first.** `resolveConfigRoot` returns the nearest
+  `project.yaml`, else the nearest `.markspec.yaml`, but a config inside the
+  checkout that holds the start folder comes first. Only when the checkout holds
+  neither file does the walk continue above it. The walk of
+  `createProjectRootResolver` up to the outermost project stops when the next
+  config root above lies outside the current checkout. A config in a checkout is
+  therefore a project root even when the enclosing project hides the folder.
+- **D3. Isolation from the enclosing project.** The `.gitignore` files of the
+  folders above a checkout top do not apply inside the checkout, for inherited
+  rules (`inheritGitignoreFrom`) and for rules collected while descending. The
+  sync mapping layers of the enclosing project are not inherited either, because
+  `syncMappingFolders` starts at the outermost root of the checkout. Built-in
+  skips and the walking project's own `exclude:` still apply.
+- **D4. LSP and MCP.** The LSP routes a document in a nested checkout to the
+  checkout's own project through the CLI resolver, even when the workspace is
+  the enclosing project. Nested-root discovery from the enclosing project still
+  does not list a config in a hidden or gitignored folder, so the LSP creates
+  that context when the first document of the checkout is opened. The MCP server
+  lists projects by downward discovery from its start folder, so it does not
+  list a checkout in a hidden or gitignored folder unless it starts inside it.

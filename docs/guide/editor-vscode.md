@@ -100,7 +100,12 @@ ignored folder outside every known project root that contains its own
 `.markspec.yaml` can create a separate project context there, unlike CLI
 resolution. That project and the projects below it do not inherit the ignore
 rules of the project that hides it. The primary project's walk starts at its own
-root; each project applies its own `.markspec.yaml` `exclude:` list.
+root; each project applies its own `.markspec.yaml` `exclude:` list. A document
+in a separate git checkout (a folder with a `.git` file or folder, such as a
+linked worktree) nested in the project belongs to the checkout's own project
+when the checkout holds a `project.yaml` or `.markspec.yaml`, like the CLI. The
+language server creates that project when you open the document, and the
+enclosing project's `.gitignore` files do not apply inside the checkout.
 
 ### Upstream entries (federated projects)
 

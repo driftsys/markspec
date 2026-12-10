@@ -12,7 +12,7 @@
 import { basename, dirname, isAbsolute, relative, SEPARATOR } from "@std/path";
 import { discoverProjectRoot } from "../config/mod.ts";
 import { discoverMarkspecRoot, loadToolConfig } from "../config/markspec.ts";
-import { discoverFiles, type DiscoveryIO } from "./mod.ts";
+import { discoverFiles, type DiscoveryIO, isGitCheckoutTop } from "./mod.ts";
 import { type GitignoreRule, isIgnored, parseGitignore } from "./gitignore.ts";
 
 /** The file names whose directory can be a project root. */
@@ -50,6 +50,12 @@ export function nearestRoot(
  * Walk up from `startDir` to the nearest `project.yaml`, else the nearest
  * `.markspec.yaml`. Returns `undefined` when neither exists.
  *
+ * A config inside the git checkout that holds `startDir` comes first: when
+ * a folder at or above `startDir` holds a `.git` file or folder, the
+ * nearest `project.yaml`, else the nearest `.markspec.yaml`, at or below
+ * that folder is returned before any config above it (#1170). Without
+ * either inside the checkout, the walk continues above it.
+ *
  * The LSP server and the MCP server use this order to find the root
  * above their workspace. The CLI (`check`, `fmt`, `lint`) uses
  * {@linkcode createProjectRootResolver}, which starts from this nearest
@@ -59,8 +65,46 @@ export async function resolveConfigRoot(
   startDir: string,
   readFile: (path: string) => Promise<string | undefined>,
 ): Promise<string | undefined> {
-  return await discoverProjectRoot(startDir, readFile) ??
-    await discoverMarkspecRoot(startDir, readFile);
+  // Search each git checkout from the innermost outward: a config inside
+  // the checkout that holds `from` wins over any config above its top.
+  let from = startDir;
+  while (true) {
+    const top = await nearestGitTop(from, readFile);
+    const inside = (root: string | undefined) =>
+      root !== undefined && (top === undefined || isWithin(top, root));
+    const project = await discoverProjectRoot(from, readFile);
+    if (inside(project)) return project;
+    const markspec = await discoverMarkspecRoot(from, readFile);
+    if (inside(markspec)) return markspec;
+    if (top === undefined || dirname(top) === top) return undefined;
+    from = dirname(top);
+  }
+}
+
+/** The nearest folder at or above `dir` that is the top of a git checkout,
+ * or `undefined` when there is none. */
+async function nearestGitTop(
+  dir: string,
+  readFile: (path: string) => Promise<string | undefined>,
+): Promise<string | undefined> {
+  for (let d = dir;; d = dirname(d)) {
+    if (await isGitCheckoutTop(d, { readFile })) return d;
+    if (dirname(d) === d) return undefined;
+  }
+}
+
+/** `true` when a folder from `dir` up to, but not including, its ancestor
+ * `above` is the top folder of a git checkout (#1170). */
+export async function crossesGitTop(
+  dir: string,
+  above: string,
+  readFile: (path: string) => Promise<string | undefined>,
+): Promise<boolean> {
+  for (let d = dir; d !== above; d = dirname(d)) {
+    if (await isGitCheckoutTop(d, { readFile })) return true;
+    if (dirname(d) === d) break;
+  }
+  return false;
 }
 
 /**
@@ -232,7 +276,11 @@ export interface ProjectRootResolver {
  * The walk up stops before a filesystem root and before
  * `options.homeDir`: {@linkcode discoverProjectRoots} never scans down
  * from those folders, so a stray config there must not claim every
- * project below it. Results are cached per folder.
+ * project below it. The walk up also stops at the top folder of a git
+ * checkout, a folder that holds a `.git` file or folder (#1170): a linked
+ * worktree, a submodule or a clone placed inside another project is a
+ * separate checkout, so the enclosing project never owns its files, even
+ * when it hides the folder. Results are cached per folder.
  */
 export function createProjectRootResolver(
   io: DiscoveryIO,
@@ -267,7 +315,10 @@ export function createProjectRootResolver(
     return nearest === undefined ? undefined : await outermostFrom(nearest);
   }
 
-  /** Walk up from the config root `nearest` to the outermost one. */
+  /** Walk up from the config root `nearest` to the outermost one. The walk
+   * stops when the next config root above lies outside the git checkout
+   * whose top folder is at or above `nearest` (#1170); a `.git` at that
+   * config root's own folder does not stop it. */
   async function outermostFrom(nearest: string): Promise<string> {
     let outermost = nearest;
     while (true) {
@@ -276,7 +327,8 @@ export function createProjectRootResolver(
       const above = await resolveConfigRoot(parent, io.readFile);
       if (
         above === undefined || dirname(above) === above ||
-        above === options.homeDir
+        above === options.homeDir ||
+        await crossesGitTop(outermost, above, io.readFile)
       ) {
         break;
       }

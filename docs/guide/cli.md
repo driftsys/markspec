@@ -230,7 +230,10 @@ the `.gitignore` files of the folders between the outermost project root and the
 nested project, whether the command runs from the outermost project or from
 inside the nested one. A nested project therefore skips the files that an
 enclosing project's `.gitignore` ignores. No `.gitignore` above the outermost
-project root is read. `markspec lock` walks a nested project the same way.
+project root is read. `markspec lock` walks a nested project the same way. The
+exception is a separate git checkout (a folder with a `.git` file or folder,
+such as a linked worktree, a submodule, or a clone): the `.gitignore` files of
+the folders above its top do not apply inside it.
 
 **`caption-conventions:` example** — require every `Table` caption above its
 block and every `Figure` caption below:
@@ -545,8 +548,9 @@ catches everything else.
 
 `check`, `fmt`, and `lint` resolve the project of a file the same way as the LSP
 server and the MCP server, so the same file is processed with the same project,
-profile, and `markspec.lock` on every surface. `doc build`, `insert`, `create`,
-and `next-id` use the same ownership rule as `check`.
+profile, and `markspec.lock` on every surface, except for a separate git
+checkout in a hidden folder (see below). `doc build`, `insert`, `create`, and
+`next-id` use the same ownership rule as `check`.
 
 - **Project root order.** From a directory, walk up to the nearest
   `project.yaml`, else to the nearest `.markspec.yaml`. A subfolder with only a
@@ -554,13 +558,30 @@ and `next-id` use the same ownership rule as `check`.
 - **Configs that an enclosing project hides.** When that config file lies in a
   folder that an enclosing project hides — a folder listed in the enclosing
   project's `.markspec.yaml` `exclude:`, a gitignored folder, or a hidden folder
-  (name starting with `.`) — it is not a project root, as in the LSP. The file
-  then belongs to the enclosing project. An explicit file argument in such a
-  folder prints one warning per hidden config (unless `-q`) that names the
-  enclosing project and how to keep the folder a project: `exclude:` negations
-  for an excluded or gitignored folder (every excluded parent folder must be
-  re-included too), or renaming a hidden folder, which is never a project root
-  even when `exclude:` re-includes it.
+  (name starting with `.`) — it is not a project root, as in the LSP, unless the
+  folder is inside a separate git checkout (next bullet). The file then belongs
+  to the enclosing project. An explicit file argument in such a folder prints
+  one warning per hidden config (unless `-q`) that names the enclosing project
+  and how to keep the folder a project: `exclude:` negations for an excluded or
+  gitignored folder (every excluded parent folder must be re-included too), or
+  renaming a hidden folder, which is not a project root even when `exclude:`
+  re-includes it (outside a separate git checkout).
+- **Separate git checkouts.** A folder that holds a `.git` file or folder is the
+  top of its own checkout: a linked worktree (for example
+  `git worktree add .worktree/test`), a submodule, or a clone placed inside
+  another project. When the checkout holds a `project.yaml` or a
+  `.markspec.yaml`, that config is its own project root, even when an enclosing
+  project hides the folder. Run from such a checkout, `check`, `fmt`, `lint`,
+  `lock`, `sync`, `doctor`, `doc build`, `insert`, `create` and `next-id` use
+  the checkout's own config and files, and the enclosing project's `.gitignore`
+  and sync mappings do not apply to it. `compile`, `show`, `context`,
+  `dependents`, `report`, `export` and `book build` are unchanged: they walk up
+  from the working directory to the nearest `project.yaml`. When the checkout
+  holds neither file, the walk continues above it. The LSP routes a document in
+  such a checkout to the checkout's own project, and creates that project when
+  the document is opened. The MCP server lists projects by discovery below its
+  start folder, so it does not list a checkout in a hidden or gitignored folder
+  unless it is started inside that checkout.
 - **Explicit arguments.** The project of each file is resolved from the file's
   own directory, not from the current directory. Running
   `markspec check docs/req.md` from the project root, from `docs/`, or from
@@ -944,19 +965,20 @@ The project of `<file>` is resolved from the folder of `<file>` by the same
 resolver that `check`, `fmt` and `lint` use for an explicit file (see
 [Which project a file belongs to](#which-project-a-file-belongs-to)): the
 nearest `project.yaml`, else the nearest `.markspec.yaml`, unless an enclosing
-project hides that config, in which case the enclosing project owns the file.
-Its files are the files that a bare `markspec check` of that project reads:
-`.gitignore` entries, `.markspec.yaml` `exclude:` patterns and the files of
-nested projects are skipped, so an ID that exists only in an excluded file can
-be minted again. `insert` parses every one of these files, as a bare `check`
-does. For a `<file>` with no `project.yaml` or `.markspec.yaml` in its folder or
-above it, `insert` uses the profile, delivered corpus and locked upstreams of
-the project whose `project.yaml` it finds from the current directory. In that
-case, only the entries of `<file>`, the delivered corpus and the locked
-upstreams count. `insert` exits 1 when a discovered file of the project of
-`<file>` cannot be read, or when the `.markspec.yaml` of that project is
-malformed, as `check`, `fmt`, `lock` and `compile --frozen` do; a file whose
-content does not parse does not stop it. Only `<file>` is written.
+project hides that config, in which case the enclosing project owns the file (a
+config inside a separate git checkout is never hidden this way). Its files are
+the files that a bare `markspec check` of that project reads: `.gitignore`
+entries, `.markspec.yaml` `exclude:` patterns and the files of nested projects
+are skipped, so an ID that exists only in an excluded file can be minted again.
+`insert` parses every one of these files, as a bare `check` does. For a `<file>`
+with no `project.yaml` or `.markspec.yaml` in its folder or above it, `insert`
+uses the profile, delivered corpus and locked upstreams of the project whose
+`project.yaml` it finds from the current directory. In that case, only the
+entries of `<file>`, the delivered corpus and the locked upstreams count.
+`insert` exits 1 when a discovered file of the project of `<file>` cannot be
+read, or when the `.markspec.yaml` of that project is malformed, as `check`,
+`fmt`, `lock` and `compile --frozen` do; a file whose content does not parse
+does not stop it. Only `<file>` is written.
 
 Follow with `markspec fmt` to normalize indentation and `markspec check` to
 confirm no broken references.
@@ -1165,26 +1187,30 @@ markspec lock --update=refhub      # force re-resolve one upstream by id
 
 **Which project.** `lock` and `sync` find the project root from the current
 directory the same way a bare `check` does: the nearest `project.yaml`, else the
-nearest `.markspec.yaml`, unless an enclosing project hides that config. Run
-from any folder of a project, `markspec lock` writes the lockfile at the project
-root. A project with a `.markspec.yaml` and no `project.yaml` is locked with the
-default settings (no `dependencies:` or `references:`). Outside any project,
-`lock` and `sync` exit `1` with `no project root found`.
+nearest `.markspec.yaml`, unless an enclosing project hides that config (a
+config inside a separate git checkout is its own root). Run from any folder of a
+project, `markspec lock` writes the lockfile at the project root. A project with
+a `.markspec.yaml` and no `project.yaml` is locked with the default settings (no
+`dependencies:` or `references:`). Outside any project, `lock` and `sync` exit
+`1` with `no project root found`.
 
 **What the lockfile pins.** A `markspec.lock` pins the trace edges of its own
 project only. The files of a project nested below it are pinned by that
 project's own lockfile. The files are the ones a bare `check` of the project
 walks: its `exclude:` list applies, and so do the `.gitignore` files from the
-outermost project root down. `check` (`MSL-L212`), `compile --frozen` and
-`doctor` read the lockfile at the same root and compare against the same files,
-from any folder of the project. (`compile` and `doctor` still need a
-`project.yaml` above the current folder.) The `External-id:` bindings of a
-nested project's entries are recorded in that project's lockfile.
+outermost project root down (but not from above a git checkout top). `check`
+(`MSL-L212`), `compile --frozen` and `doctor` read the lockfile at the same root
+and compare against the same files, from any folder of the project. (`compile`
+and `doctor` still need a `project.yaml` above the current folder.) The
+`External-id:` bindings of a nested project's entries are recorded in that
+project's lockfile.
 
 **Sync mapping layers.** `lock` merges mappings by their declared `system`. It
 starts with the active profile chain, parent first, then reads `.markspec/sync/`
-in every folder from the outermost project root down to the current project
-root. This includes folders without a project config. A nested project can
+in every folder from the outermost project root down to the current project root
+(the walk starts at the outermost project root at or above the current project
+root within the same git checkout, so it never reads folders above a checkout
+top). This includes folders without a project config. A nested project can
 supply only the fields and attribute rows it wants to change. See
 [Deliver sync mappings](profiles.md#deliver-sync-mappings).
 
