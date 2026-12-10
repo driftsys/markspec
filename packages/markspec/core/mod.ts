@@ -600,6 +600,7 @@ export type {
 } from "./discovery/mod.ts";
 export {
   createProjectRootResolver,
+  crossesGitTop,
   discoverProjectRoots,
   findNestedProjectRoots,
   isWithin,

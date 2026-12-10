@@ -1440,3 +1440,33 @@ Deno.test("ProjectRegistry: a document in a hidden git worktree gets the worktre
     [abs("req.md")],
   );
 });
+
+Deno.test("ProjectRegistry: a workspace opened at a hidden project keeps its documents (#1170)", async () => {
+  const fx = new Fixture({
+    "project.yaml": PROJECT_YAML,
+    ".hidden/project.yaml": PROJECT_YAML,
+    ".hidden/req.md": entry("REQ_0001", "A"),
+  });
+  await fx.start(".hidden");
+  const ctx = await fx.registry.ensureContextFor(abs(".hidden/req.md"));
+  assertEquals(ctx?.root, abs(".hidden"));
+  assertEquals(fx.registry.all().map((c) => c.root), [abs(".hidden")]);
+});
+
+Deno.test("ProjectRegistry: a hidden config that is not a git checkout stays with the known root (#1170)", async () => {
+  const fx = new Fixture({
+    ".hidden/.markspec.yaml": "profiles: []\n",
+    ".hidden/req.md": entry("REQ_0001", "A"),
+  });
+  await fx.start("");
+  const ctx = await fx.registry.ensureContextFor(abs(".hidden/req.md"));
+  assertEquals(ctx?.root, abs(""));
+  assertEquals(fx.registry.all().map((c) => c.root), [abs("")]);
+});
+
+Deno.test("ProjectRegistry: a workspace without any config routes documents to the primary context (#1170)", async () => {
+  const fx = new Fixture({ "req.md": entry("REQ_0001", "A") });
+  await fx.start("");
+  const ctx = await fx.registry.ensureContextFor(abs("req.md"));
+  assertEquals(ctx?.root, abs(""));
+});

@@ -571,9 +571,12 @@ checkout in a hidden folder (see below). `doc build`, `insert`, `create`, and
   `git worktree add .worktree/test`), a submodule, or a clone placed inside
   another project. When the checkout holds a `project.yaml` or a
   `.markspec.yaml`, that config is its own project root, even when an enclosing
-  project hides the folder. Run from such a checkout, `check`, `lock` and the
-  other commands use the checkout's own config and files, and the enclosing
-  project's `.gitignore` and sync mappings do not apply to it. When the checkout
+  project hides the folder. Run from such a checkout, `check`, `fmt`, `lint`,
+  `lock`, `sync`, `doctor`, `doc build`, `insert`, `create` and `next-id` use
+  the checkout's own config and files, and the enclosing project's `.gitignore`
+  and sync mappings do not apply to it. `compile`, `show`, `context`,
+  `dependents`, `report`, `export` and `book build` are unchanged: they walk up
+  from the working directory to the nearest `project.yaml`. When the checkout
   holds neither file, the walk continues above it. The LSP routes a document in
   such a checkout to the checkout's own project, and creates that project when
   the document is opened. The MCP server lists projects by discovery below its
@@ -1205,8 +1208,9 @@ project's lockfile.
 **Sync mapping layers.** `lock` merges mappings by their declared `system`. It
 starts with the active profile chain, parent first, then reads `.markspec/sync/`
 in every folder from the outermost project root down to the current project root
-(the walk starts at the git checkout top when the project is inside a separate
-checkout). This includes folders without a project config. A nested project can
+(the walk starts at the outermost project root at or above the current project
+root within the same git checkout, so it never reads folders above a checkout
+top). This includes folders without a project config. A nested project can
 supply only the fields and attribute rows it wants to change. See
 [Deliver sync mappings](profiles.md#deliver-sync-mappings).
 

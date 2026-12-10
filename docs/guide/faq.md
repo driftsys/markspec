@@ -39,7 +39,10 @@ root. If no `project.yaml` is found, these commands exit with an error.
 from the directory of that file to the nearest `project.yaml`, else to the
 nearest `.markspec.yaml`. Invoked bare, they start from the current working
 directory instead. A config file in a folder that an enclosing project excludes,
-gitignores, or hides is not a project root; the enclosing project is used. A
+gitignores, or hides is not a project root; the enclosing project is used. The
+exception is a separate git checkout, a folder that holds a `.git` file or
+folder, such as a linked worktree, a submodule, or a clone. A config file inside
+a checkout is a project root even when an enclosing project hides the folder. A
 file with neither config file above it is processed file-local, without a
 profile.
 

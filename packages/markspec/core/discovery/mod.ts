@@ -11,6 +11,7 @@
  *   2. `.gitignore` files (root + nested, standard semantics), plus, when
  *      the caller names an enclosing folder, the `.gitignore` files of the
  *      folders from that folder down to the root's parent
+ *      (`.gitignore` files above a git checkout top never apply inside it)
  *   3. caller-supplied `exclude` patterns (gitignore syntax, root-anchored),
  *      applied last at every directory level, including for negations
  *
@@ -105,7 +106,8 @@ export interface DiscoverOptions {
    * folder, so the walk of a nested project skips the files that those
    * `.gitignore` files ignore. Only `.gitignore` files are inherited, not
    * the enclosing folder's `exclude` patterns. No `.gitignore` above this
-   * folder is read. Ignored when it is not a strict ancestor of `root`.
+   * folder is read, and none above the top of a git checkout (a folder with a
+   * `.git` file or folder) that holds `root` applies inside it. Ignored when it is not a strict ancestor of `root`.
    */
   readonly inheritGitignoreFrom?: string;
   /**

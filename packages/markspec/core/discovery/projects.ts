@@ -65,24 +65,37 @@ export async function resolveConfigRoot(
   startDir: string,
   readFile: (path: string) => Promise<string | undefined>,
 ): Promise<string | undefined> {
-  const project = await discoverProjectRoot(startDir, readFile);
-  if (
-    project !== undefined && !await crossesGitTop(startDir, project, readFile)
-  ) {
-    return project;
+  // Search each git checkout from the innermost outward: a config inside
+  // the checkout that holds `from` wins over any config above its top.
+  let from = startDir;
+  while (true) {
+    const top = await nearestGitTop(from, readFile);
+    const inside = (root: string | undefined) =>
+      root !== undefined && (top === undefined || isWithin(top, root));
+    const project = await discoverProjectRoot(from, readFile);
+    if (inside(project)) return project;
+    const markspec = await discoverMarkspecRoot(from, readFile);
+    if (inside(markspec)) return markspec;
+    if (top === undefined || dirname(top) === top) return undefined;
+    from = dirname(top);
   }
-  const markspec = await discoverMarkspecRoot(startDir, readFile);
-  if (
-    markspec !== undefined && !await crossesGitTop(startDir, markspec, readFile)
-  ) {
-    return markspec;
+}
+
+/** The nearest folder at or above `dir` that is the top of a git checkout,
+ * or `undefined` when there is none. */
+async function nearestGitTop(
+  dir: string,
+  readFile: (path: string) => Promise<string | undefined>,
+): Promise<string | undefined> {
+  for (let d = dir;; d = dirname(d)) {
+    if (await isGitCheckoutTop(d, { readFile })) return d;
+    if (dirname(d) === d) return undefined;
   }
-  return project ?? markspec;
 }
 
 /** `true` when a folder from `dir` up to, but not including, its ancestor
- * `above` is the top folder of a git checkout. */
-async function crossesGitTop(
+ * `above` is the top folder of a git checkout (#1170). */
+export async function crossesGitTop(
   dir: string,
   above: string,
   readFile: (path: string) => Promise<string | undefined>,

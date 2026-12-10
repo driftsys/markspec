@@ -155,7 +155,8 @@ order, from lowest to highest priority.
 1. The project's active profile chain, parent first.
 2. The enclosing project folders, from the outermost project root down toward
    the current project root. This includes intermediate folders without a
-   project config.
+   project config. Inheritance stops at a separate git checkout (#1170): the
+   folders above a checkout top are not read.
 3. The current project's `.markspec/sync/` folder.
 
 Each folder and each profile tier may declare a system only once. Every layer

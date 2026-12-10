@@ -38,7 +38,8 @@ export interface CollectOptions {
   /** An enclosing project root whose `.gitignore` files, from it down to
    * `root`, also apply (`discoverFiles` option of the same name). Pass the
    * outermost project root above a nested project, so the nested project
-   * pins the files a bare `check` from any folder walks. */
+   * pins the files a bare `check` from any folder walks. `.gitignore` files
+   * above a git checkout top do not apply inside the checkout. */
   readonly inheritGitignoreFrom?: string;
   /** Roots of the projects nested below `root`. Their files belong to those
    * projects and are skipped: each `markspec.lock` pins only the entries

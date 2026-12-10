@@ -655,3 +655,22 @@ Deno.test("resolveConfigRoot: a checkout without a config of its own walks above
     dir,
   );
 });
+
+Deno.test("resolveConfigRoot: a checkout inside a checkout searches the enclosing checkout before the main one (#1170)", async () => {
+  const dir = await real(
+    await makeTree({
+      ".git/HEAD": "ref: refs/heads/main\n",
+      "project.yaml": PROJECT,
+      ".worktree/test/.git": "gitdir: ../../.git/worktrees/test\n",
+      ".worktree/test/.markspec.yaml": "profiles: []\n",
+      // A submodule without a config of its own, inside the worktree.
+      ".worktree/test/lib/.git": "gitdir: ../.git/modules/lib\n",
+      ".worktree/test/lib/docs/x.md": "",
+    }),
+  );
+  const worktree = join(dir, ".worktree", "test");
+  const docs = join(worktree, "lib", "docs");
+  assertEquals(await resolveConfigRoot(docs, realIO().readFile), worktree);
+  const resolver = createProjectRootResolver(realIO());
+  assertEquals(await resolver.ownerOf(docs), worktree);
+});

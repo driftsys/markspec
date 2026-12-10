@@ -359,7 +359,8 @@ decision text above is kept as it was written.
   unchanged: they still walk up from the current directory to the nearest
   `project.yaml`. _Superseded for `doc build`, `insert`, `create`, and `next-id`
   by the [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151). The
-  equivalence does not hold for a separate git checkout; see the
+  equivalence holds for a separate git checkout in the LSP; only the MCP server
+  differs, for a checkout in a hidden or gitignored folder. See the
   [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)._
 
 ## Amendment (2026-11-01, `.gitignore` files of the enclosing project)

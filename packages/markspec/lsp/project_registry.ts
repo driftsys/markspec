@@ -14,13 +14,17 @@
  *   core `createProjectRootResolver`, which gives the same root for a
  *   folder as this registry gives with the workspace opened at the
  *   outermost project root (#845). So `markspec.lock`, the upstream cache
- *   and `project.yaml` are read from the same folder in all three;
+ *   and `project.yaml` are read from the same folder in all three. The
+ *   one difference is the MCP server, which lists projects by downward
+ *   discovery and so does not list a nested git checkout in a hidden or
+ *   gitignored folder unless it starts inside it (#1170);
  * - every directory BELOW the primary root that a document walk-up would
  *   resolve to (gitignore-aware discovery of `project.yaml` and
  *   `.markspec.yaml`), so a workspace that is a parent folder of several
  *   projects validates each one against its own profile (#840);
  * - a root found on demand by walking up from a document that lies
- *   outside every known root (see {@linkcode ProjectRegistry.ensureContextFor}).
+ *   outside every known root, or that lies in a nested git checkout with
+ *   its own config (see {@linkcode ProjectRegistry.ensureContextFor}).
  *
  * Each file belongs to exactly one context: a parent context's file walk
  * skips the subtrees of nested projects, so no file is indexed twice.
@@ -35,8 +39,9 @@
  * checkout (a folder with a `.git` file or folder, such as a linked
  * worktree) that holds its own config: the CLI resolver routes it to the
  * checkout's project, and {@linkcode ProjectRegistry.ensureContextFor}
- * creates that context on demand, even though nested-root discovery does not
- * list it (#1170).
+ * creates that context on demand. Nested-root discovery does not list the
+ * config of a hidden or gitignored checkout folder; a visible one is listed
+ * as before (#1170).
  *
  * Every mutation of the root set — startup, on-demand creation, rebuild,
  * watched-file reload — runs on one serial lane
@@ -47,6 +52,7 @@
 import { basename, dirname } from "@std/path";
 import {
   createProjectRootResolver,
+  crossesGitTop,
   type DiscoveryDirEntry,
   isWithin,
   nearestRoot,
@@ -273,7 +279,8 @@ export class ProjectRegistry {
       const owner = await this.cliResolver().ownerOf(dirname(filePath));
       if (
         owner === undefined || this.contexts.has(owner) ||
-        !isWithin(knownRoot, owner)
+        !isWithin(knownRoot, owner) ||
+        !await crossesGitTop(owner, knownRoot, this.host.readFile)
       ) {
         return known;
       }
