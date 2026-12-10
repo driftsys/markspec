@@ -77,13 +77,14 @@ An inline definition:
 
 ## Configuration
 
-- `prose.lexicons.capitalized-allow` — a list of words that the rule never
-  reports. The rule uses the core baseline list (calendar and geography words)
-  plus the lists of every profile in the chain. Use it for capitalized words
-  that are not project terms, such as product names (`Android`) or document
-  words (`Appendix`). Each item is one word: the rule skips a phrase only when
-  every word of the phrase is in the list. Define project terms and domain
-  acronyms in the glossary instead.
+- `prose.lexicons.capitalized-allow` — a list of capitalized words that the rule
+  accepts without a definition. The rule uses the core baseline list (calendar
+  and geography words) plus the lists of every profile in the chain. Use it for
+  words that are not project terms, such as product names (`Android`) or
+  document words (`Appendix`); define project terms in the glossary. Each item
+  is one word, and matching is case-sensitive. The rule does not report a
+  capitalized phrase when every capitalized word of the phrase is in the list:
+  with `Android` listed, `Android` is not reported, but `Android Gateway` is.
 - `prose.severities.xref-glossary-undefined` — promote to error if you want
   compliance gating.
 - `prose.weights.xref-glossary-undefined` — default 3.

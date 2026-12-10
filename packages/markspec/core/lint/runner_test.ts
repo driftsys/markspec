@@ -851,7 +851,7 @@ function q500Phrases(
   );
 }
 
-Deno.test("runLint: without a profile list, Q500 fires on Android only (#1175)", async () => {
+Deno.test("runLint: with an empty profile list, Q500 fires on Android only (#1175)", async () => {
   const result = await runLint({
     entries: [capitalizedEntry()],
     profile: profileAllowing([]),
@@ -867,4 +867,40 @@ Deno.test("runLint: the profile capitalized-allow list silences Q500 (#1175)", a
   });
   // The profile list adds to the core baseline: neither word is reported.
   assertEquals(q500Phrases(result.diagnostics), []);
+});
+
+Deno.test("runLint: without a profile, Q500 uses the core baseline (#1175)", async () => {
+  const result = await runLint({ entries: [capitalizedEntry()] });
+  assertEquals(q500Phrases(result.diagnostics), ["Android"]);
+});
+
+Deno.test("runLint: an explicit capitalizedAllow replaces baseline and profile lists (#1175)", async () => {
+  const result = await runLint({
+    entries: [capitalizedEntry()],
+    profile: profileAllowing(["Android"]),
+    capitalizedAllow: new Set(),
+  });
+  assertEquals(q500Phrases(result.diagnostics), ["Monday", "Android"]);
+});
+
+Deno.test("runLint: a phrase with an unlisted capitalized word is still reported (#1175)", async () => {
+  const text = "The Android Gateway shall start within 2 s.";
+  const entry = makeEntry({
+    body: text,
+    bodyAst: [
+      {
+        kind: "paragraph",
+        content: { text },
+        range: {
+          start: { line: 1, column: 1 },
+          end: { line: 1, column: text.length },
+        },
+      },
+    ],
+  });
+  const result = await runLint({
+    entries: [entry],
+    profile: profileAllowing(["Android"]),
+  });
+  assertEquals(q500Phrases(result.diagnostics), ["Android Gateway"]);
 });
