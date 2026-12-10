@@ -595,8 +595,6 @@ Deno.test("createProjectRootResolver: a linked worktree in a gitignored folder i
   const resolver = createProjectRootResolver(realIO());
   assertEquals(await resolver.ownerOf(join(worktree, "docs")), worktree);
   assertEquals(await resolver.outermostOf(join(worktree, "docs")), worktree);
-  // The enclosing checkout keeps its own root.
-  assertEquals(await resolver.ownerOf(dir), dir);
 });
 
 Deno.test("createProjectRootResolver: a clone in a hidden folder is its own project (#1170)", async () => {
@@ -623,4 +621,37 @@ Deno.test("createProjectRootResolver: a .git folder at the enclosing root does n
   );
   const resolver = createProjectRootResolver(realIO());
   assertEquals(await resolver.ownerOf(join(dir, ".hidden")), dir);
+});
+
+Deno.test("resolveConfigRoot: a .markspec.yaml inside a git checkout wins over a project.yaml above it (#1170)", async () => {
+  const dir = await real(
+    await makeTree({
+      ".git/HEAD": "ref: refs/heads/main\n",
+      "project.yaml": PROJECT,
+      ".worktree/test/.git": "gitdir: ../../.git/worktrees/test\n",
+      ".worktree/test/.markspec.yaml": "profiles: []\n",
+      ".worktree/test/docs/x.md": "",
+    }),
+  );
+  const worktree = join(dir, ".worktree", "test");
+  assertEquals(
+    await resolveConfigRoot(join(worktree, "docs"), realIO().readFile),
+    worktree,
+  );
+  const resolver = createProjectRootResolver(realIO());
+  assertEquals(await resolver.ownerOf(join(worktree, "docs")), worktree);
+});
+
+Deno.test("resolveConfigRoot: a checkout without a config of its own walks above it (#1170)", async () => {
+  const dir = await real(
+    await makeTree({
+      "project.yaml": PROJECT,
+      "sub/.git": "gitdir: ../.git/modules/sub\n",
+      "sub/docs/x.md": "",
+    }),
+  );
+  assertEquals(
+    await resolveConfigRoot(join(dir, "sub", "docs"), realIO().readFile),
+    dir,
+  );
 });

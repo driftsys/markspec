@@ -599,7 +599,7 @@ for (const [kind, gitFiles] of Object.entries(GIT_TOPS)) {
   Deno.test(`check: bare invocation in a ${kind} inside a gitignored folder uses the ${kind}'s project (#1170)`, async () => {
     const files: Record<string, string> = {
       "p/.git/HEAD": "ref: refs/heads/main\n",
-      "p/.gitignore": ".worktree/\n",
+      "p/.gitignore": ".worktree/\ngenerated/\n",
       "p/.markspec.yaml": "profiles:\n  - ./prof\nexclude:\n  - prof/\n",
       "p/prof/markspec.yaml": profileDeclaring("pa", "Alpha"),
       // `Beta` is declared only by the checkout's own profile, so the
@@ -609,6 +609,12 @@ for (const [kind, gitFiles] of Object.entries(GIT_TOPS)) {
         "profiles:\n  - ./prof\nexclude:\n  - prof/\n",
       "p/.worktree/test/prof/markspec.yaml": profileDeclaring("pt", "Beta"),
       "p/.worktree/test/req.md": entryUsing("STK_0001", "Beta: beta value"),
+      // The enclosing .gitignore does not apply inside the checkout.
+      "p/.worktree/test/generated/gen.md": entryUsing(
+        "STK_0003",
+        "Beta: beta value",
+        "G",
+      ),
     };
     for (const [name, content] of Object.entries(gitFiles)) {
       files[`p/.worktree/test/${name}`] = content;
@@ -621,6 +627,7 @@ for (const [kind, gitFiles] of Object.entries(GIT_TOPS)) {
       const header = /under (\S+)/.exec(run.stderr);
       assertEquals(header !== null, true, run.stderr);
       assertEquals(basename(header![1]), "test", run.stderr);
+      assertStringIncludes(run.stderr, "checking 2 file(s)");
       assertEquals(run.stderr.includes("MSL-R010"), false, run.stderr);
       assertEquals(run.code, 0, run.stderr);
     } finally {

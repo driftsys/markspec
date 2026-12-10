@@ -31,7 +31,12 @@
  * discovered when a nested project's `exclude:` negation re-includes that
  * directory. Hidden directories and directories covered by an enclosing
  * project's exclusions are not discovered; documents there belong to the
- * enclosing known root.
+ * enclosing known root. The exception is a document in a nested git
+ * checkout (a folder with a `.git` file or folder, such as a linked
+ * worktree) that holds its own config: the CLI resolver routes it to the
+ * checkout's project, and {@linkcode ProjectRegistry.ensureContextFor}
+ * creates that context on demand, even though nested-root discovery does not
+ * list it (#1170).
  *
  * Every mutation of the root set — startup, on-demand creation, rebuild,
  * watched-file reload — runs on one serial lane
@@ -45,6 +50,7 @@ import {
   type DiscoveryDirEntry,
   isWithin,
   nearestRoot,
+  type ProjectRootResolver,
   resolveConfigRoot,
 } from "../core/mod.ts";
 // The LSP tests and callers historically import these from here.
@@ -150,6 +156,9 @@ export class ProjectRegistry {
   private shuttingDown = false;
   /** A context loading on the lane that has yet to join the root set. */
   private loadingContext: ProjectContext | undefined;
+  /** The CLI's project-root resolver, kept for the session so its per-folder
+   * caches are reused. Replaced on rebuild. */
+  private resolver: ProjectRootResolver | undefined;
 
   constructor(host: ProjectRegistryHost) {
     this.host = host;
@@ -255,7 +264,21 @@ export class ProjectRegistry {
   ): Promise<ProjectContext | undefined> {
     await this.startup;
     const known = this.contextFor(filePath);
-    if (known && this.ownerRoot(filePath) !== undefined) return known;
+    const knownRoot = this.ownerRoot(filePath);
+    if (known && knownRoot !== undefined) {
+      // A document in a separate git checkout below its known root, such as
+      // a worktree in a hidden folder, belongs to the checkout's own project
+      // (#1170). The CLI resolver gives that root; a known root, or one
+      // above the known root, keeps the fast path.
+      const owner = await this.cliResolver().ownerOf(dirname(filePath));
+      if (
+        owner === undefined || this.contexts.has(owner) ||
+        !isWithin(knownRoot, owner)
+      ) {
+        return known;
+      }
+      return await this.lane(() => this.createFor(filePath, owner));
+    }
     if (known?.isCorpusFile(filePath)) return known;
     // The document lies outside every known root. Creating its context
     // mutates the root set, so it runs on the lane. The lane task checks
@@ -426,12 +449,22 @@ export class ProjectRegistry {
       this.contexts.clear();
       this.ownerCache.clear();
       this.walkUpCache.clear();
+      this.resolver = undefined;
       this.primaryRoot = undefined;
       await this.initInner(this.workspaceRoot);
       await this.indexAllInner();
     } finally {
       this.finishStartup();
     }
+  }
+
+  /** The CLI's project-root resolver for this session. */
+  private cliResolver(): ProjectRootResolver {
+    this.resolver ??= createProjectRootResolver({
+      readDir: (p: string) => this.host.readDir(p),
+      readFile: this.host.readFile,
+    }, { homeDir: this.host.homeDir?.() });
+    return this.resolver;
   }
 
   /** Nearest known root of `filePath`'s directory, cached per directory. */
@@ -471,14 +504,22 @@ export class ProjectRegistry {
    */
   private async createFor(
     filePath: string,
+    checkoutRoot?: string,
   ): Promise<ProjectContext | undefined> {
     if (this.shuttingDown) return undefined;
     const dir = dirname(filePath);
     const owner = this.ownerRoot(filePath);
-    if (owner !== undefined) return this.contexts.get(owner)!;
+    if (checkoutRoot !== undefined && this.contexts.has(checkoutRoot)) {
+      return this.contexts.get(checkoutRoot);
+    }
+    if (owner !== undefined && checkoutRoot === undefined) {
+      return this.contexts.get(owner)!;
+    }
 
     let found: string | undefined;
-    if (this.walkUpCache.has(dir)) {
+    if (checkoutRoot !== undefined) {
+      found = checkoutRoot;
+    } else if (this.walkUpCache.has(dir)) {
       found = this.walkUpCache.get(dir);
     } else {
       found = await resolveConfigRoot(dir, this.host.readFile);
@@ -513,14 +554,10 @@ export class ProjectRegistry {
    */
   private async addTree(anchor: ProjectContext): Promise<void> {
     if (this.shuttingDown) return;
-    const resolver = createProjectRootResolver({
-      readDir: (p: string) => this.host.readDir(p),
-      readFile: this.host.readFile,
-    }, { homeDir: this.host.homeDir?.() });
+    const resolver = this.cliResolver();
     // Nested discovery and the walks of nested contexts inherit from the
     // outermost project, even when the workspace was opened at an inner
-    // project, except inside a separate git checkout (below). The primary
-    // context's own walk does not inherit (below).
+    // project. The primary context's own walk does not inherit (below).
     let outermost = await resolver.outermostOf(anchor.root) ?? anchor.root;
     let nestedRoots = await resolver.nestedRoots(outermost);
     // An anchor that the outermost project's .gitignore hides can still be
@@ -558,20 +595,12 @@ export class ProjectRegistry {
     for (const ctx of [...this.contexts.values()]) {
       if (this.shuttingDown) return;
       if (ctx.indexed) continue;
-      // A context inside a separate git checkout below `outermost` (a
-      // submodule or a linked worktree) inherits only from the top project
-      // of that checkout, as the CLI does (#1170).
-      const own = await resolver.outermostOf(ctx.root);
-      const inheritFrom = own !== undefined && own !== outermost &&
-          isWithin(outermost, own)
-        ? own
-        : outermost;
       await ctx.indexProject(
         (path) => this.ownerRoot(path) === ctx.root,
         this.host.openText,
-        ctx.root === this.primaryRoot || ctx.root === inheritFrom
+        ctx.root === this.primaryRoot || ctx.root === outermost
           ? undefined
-          : inheritFrom,
+          : outermost,
       );
       ctx.publishAllDiagnostics();
     }

@@ -1416,3 +1416,27 @@ Deno.test("ProjectContext: the cross-file publish keeps parse diagnostics (#939)
   // lastDiagnostics stays the cross-file validation result only.
   assertEquals(ctx.lastDiagnostics.some((d) => d.code === "MSL-P001"), false);
 });
+
+Deno.test("ProjectRegistry: a document in a hidden git worktree gets the worktree's project (#1170)", async () => {
+  const fx = new Fixture({
+    ".git/HEAD": "ref: refs/heads/main\n",
+    ".markspec.yaml": "profiles: []\n",
+    ".gitignore": ".worktree/\n",
+    "req.md": entry("REQ_0001", "A"),
+    ".worktree/test/.git": "gitdir: ../../.git/worktrees/test\n",
+    ".worktree/test/.markspec.yaml": "profiles: []\n",
+    ".worktree/test/req.md": entry("REQ_0001", "A"),
+  });
+  await fx.start("");
+  const ctx = await fx.registry.ensureContextFor(
+    abs(".worktree/test/req.md"),
+  );
+  assertExists(ctx);
+  assertEquals(ctx.root, abs(".worktree/test"));
+  assertEquals(fx.registry.contextFor(abs("req.md"))?.root, abs(""));
+  // The enclosing project does not index the worktree's file.
+  assertEquals(
+    fx.registry.contextFor(abs("req.md"))?.index.getFilePaths(),
+    [abs("req.md")],
+  );
+});

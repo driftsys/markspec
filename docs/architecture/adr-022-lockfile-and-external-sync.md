@@ -173,8 +173,11 @@ sync mappings by `system`, starting with the active profile chain in
 parent-first order. It then applies `.markspec/sync/` from every folder from the
 outermost project root to the current project root, including folders without a
 project config. A nested project can override individual fields and attribute
-groups in an inherited mapping. An existing lockfile that pinned the edges of
-nested projects reports `MSL-L212` once, until `markspec lock` is run again.
+groups in an inherited mapping. The inheritance stops at the top of a separate
+git checkout (a folder with a `.git` file or folder), so a worktree, submodule
+or clone inside another project does not inherit its mappings (#1170). An
+existing lockfile that pinned the edges of nested projects reports `MSL-L212`
+once, until `markspec lock` is run again.
 
 ## Addendum (2026-11-11): sync mapping inheritance failures and logs (#873)
 

@@ -402,14 +402,15 @@ directory, and files of different projects are processed separately with their
 own profiles; files with no config above them are processed without a profile. A
 config in a folder that an enclosing project hides (`exclude:`, gitignored,
 hidden) is not a root, as in the LSP (core `createProjectRootResolver`), unless
-the config is at or below a folder that holds a `.git` file or folder (a linked
-worktree, submodule or clone): the walk up stops there (#1170). Invoked bare (no
-args), they resolve the root from the working directory with the same resolver,
-process each nested project as its own group, and report "no project root found"
-when neither file exists. `lock` and `sync` resolve their root from the working
-directory with the same resolver (#860); a `.markspec.yaml`-only project is
-locked with the default config, and each `markspec.lock` pins only its own
-project's files (nested projects have their own); `compile --frozen` and
+the checkout holds its own config: a folder with a `.git` file or folder (a
+linked worktree, submodule or clone) is the top of its own checkout, so the walk
+up and the enclosing project's `.gitignore` files stop there (#1170). Invoked
+bare (no args), they resolve the root from the working directory with the same
+resolver, process each nested project as its own group, and report "no project
+root found" when neither file exists. `lock` and `sync` resolve their root from
+the working directory with the same resolver (#860); a `.markspec.yaml`-only
+project is locked with the default config, and each `markspec.lock` pins only
+its own project's files (nested projects have their own); `compile --frozen` and
 `doctor` read `markspec.lock` at that same root. `doc build`, `insert`,
 `create`, and `next-id` use the same ownership rule as `check` (#1151). Lookup
 starts in the parent of a file or missing path, or in the directory argument

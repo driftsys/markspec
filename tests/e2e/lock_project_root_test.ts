@@ -1039,7 +1039,8 @@ Deno.test("lock: a linked worktree inside a gitignored folder writes its own loc
       "p/req.md": entry("STK_0001", "A"),
       "p/.worktree/test/.git": "gitdir: ../../.git/worktrees/test\n",
       "p/.worktree/test/project.yaml": "name: parent\nversion: 0.1.0\n",
-      "p/.worktree/test/req.md": entry("STK_0001", "A"),
+      "p/.worktree/test/req.md": entry("STK_0002", "B", "Satisfies: STK_0003"),
+      "p/.worktree/test/base.md": entry("STK_0003", "C"),
     },
     cwd: "p/.worktree/test",
   });
@@ -1050,6 +1051,11 @@ Deno.test("lock: a linked worktree inside a gitignored folder writes its own loc
       true,
     );
     assertEquals(await exists(join(run.dir, "p", "markspec.lock")), false);
+    // The lockfile pins the worktree's own edge, not the main checkout's.
+    const lock = await Deno.readTextFile(
+      join(run.dir, "p", ".worktree", "test", "markspec.lock"),
+    );
+    assertStringIncludes(lock, "STK_0003");
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }

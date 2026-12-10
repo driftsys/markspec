@@ -9,17 +9,10 @@
  * it with the gitignore-aware file walk.
  */
 
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  SEPARATOR,
-} from "@std/path";
+import { basename, dirname, isAbsolute, relative, SEPARATOR } from "@std/path";
 import { discoverProjectRoot } from "../config/mod.ts";
 import { discoverMarkspecRoot, loadToolConfig } from "../config/markspec.ts";
-import { discoverFiles, type DiscoveryIO } from "./mod.ts";
+import { discoverFiles, type DiscoveryIO, isGitCheckoutTop } from "./mod.ts";
 import { type GitignoreRule, isIgnored, parseGitignore } from "./gitignore.ts";
 
 /** The file names whose directory can be a project root. */
@@ -57,6 +50,12 @@ export function nearestRoot(
  * Walk up from `startDir` to the nearest `project.yaml`, else the nearest
  * `.markspec.yaml`. Returns `undefined` when neither exists.
  *
+ * A config inside the git checkout that holds `startDir` comes first: when
+ * a folder at or above `startDir` holds a `.git` file or folder, the
+ * nearest `project.yaml`, else the nearest `.markspec.yaml`, at or below
+ * that folder is returned before any config above it (#1170). Without
+ * either inside the checkout, the walk continues above it.
+ *
  * The LSP server and the MCP server use this order to find the root
  * above their workspace. The CLI (`check`, `fmt`, `lint`) uses
  * {@linkcode createProjectRootResolver}, which starts from this nearest
@@ -66,8 +65,33 @@ export async function resolveConfigRoot(
   startDir: string,
   readFile: (path: string) => Promise<string | undefined>,
 ): Promise<string | undefined> {
-  return await discoverProjectRoot(startDir, readFile) ??
-    await discoverMarkspecRoot(startDir, readFile);
+  const project = await discoverProjectRoot(startDir, readFile);
+  if (
+    project !== undefined && !await crossesGitTop(startDir, project, readFile)
+  ) {
+    return project;
+  }
+  const markspec = await discoverMarkspecRoot(startDir, readFile);
+  if (
+    markspec !== undefined && !await crossesGitTop(startDir, markspec, readFile)
+  ) {
+    return markspec;
+  }
+  return project ?? markspec;
+}
+
+/** `true` when a folder from `dir` up to, but not including, its ancestor
+ * `above` is the top folder of a git checkout. */
+async function crossesGitTop(
+  dir: string,
+  above: string,
+  readFile: (path: string) => Promise<string | undefined>,
+): Promise<boolean> {
+  for (let d = dir; d !== above; d = dirname(d)) {
+    if (await isGitCheckoutTop(d, { readFile })) return true;
+    if (dirname(d) === d) break;
+  }
+  return false;
 }
 
 /**
@@ -148,19 +172,6 @@ function isExcludedDir(
     if (isIgnored(segments.slice(0, i).join("/"), true, rules)) return true;
   }
   return false;
-}
-
-/**
- * `true` when `dir` is the top folder of a git checkout: it holds a `.git`
- * file (a linked worktree or a submodule) or a `.git` folder (read through
- * its `HEAD` file, which every git directory has).
- */
-async function isGitTop(
-  dir: string,
-  readFile: (path: string) => Promise<string | undefined>,
-): Promise<boolean> {
-  return await readFile(join(dir, ".git")) !== undefined ||
-    await readFile(join(dir, ".git", "HEAD")) !== undefined;
 }
 
 /** Options for {@linkcode discoverProjectRoots}. */
@@ -292,7 +303,9 @@ export function createProjectRootResolver(
   }
 
   /** Walk up from the config root `nearest` to the outermost one. The walk
-   * does not go above the top folder of a git checkout (#1170). */
+   * stops when the next config root above lies outside the git checkout
+   * whose top folder is at or above `nearest` (#1170); a `.git` at that
+   * config root's own folder does not stop it. */
   async function outermostFrom(nearest: string): Promise<string> {
     let outermost = nearest;
     while (true) {
@@ -302,26 +315,13 @@ export function createProjectRootResolver(
       if (
         above === undefined || dirname(above) === above ||
         above === options.homeDir ||
-        await hasGitTopBetween(outermost, above)
+        await crossesGitTop(outermost, above, io.readFile)
       ) {
         break;
       }
       outermost = above;
     }
     return outermost;
-  }
-
-  /** `true` when a folder from `dir` up to, but not including, its
-   * ancestor `above` is the top folder of a git checkout. */
-  async function hasGitTopBetween(
-    dir: string,
-    above: string,
-  ): Promise<boolean> {
-    for (let d = dir; d !== above; d = dirname(d)) {
-      if (await isGitTop(d, io.readFile)) return true;
-      if (dirname(d) === d) break;
-    }
-    return false;
   }
 
   async function resolveOwner(dir: string): Promise<string | undefined> {

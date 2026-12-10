@@ -863,7 +863,8 @@ function exitNoProjectRoot(hint: string): never {
  * The project roots nested below `root`, as the resolver sees them from
  * the outermost project root above `root`: a config that the outermost
  * project or an intermediate one hides is not a root. Computing them from
- * `root` alone would apply only `root`'s own `exclude:` list.
+ * `root` alone would apply only `root`'s own `exclude:` list. A config inside
+ * a separate git checkout is not hidden this way (#1170).
  */
 async function nestedRootsBelow(
   root: string,
@@ -878,7 +879,9 @@ async function nestedRootsBelow(
 /**
  * List folders from the outermost enclosing project root down to `root`,
  * including folders without a project config. If the outermost root is
- * unknown or is not an ancestor, return only `root`.
+ * unknown or is not an ancestor, return only `root`. The outermost root stops
+ * at a git checkout top (#1170), so the layers of an enclosing project are not
+ * included for a project in a separate checkout.
  */
 export async function syncMappingFolders(
   root: string,
@@ -902,8 +905,9 @@ export async function syncMappingFolders(
 /**
  * The walk options that define the files of the project at `root`: its own
  * `.markspec.yaml` `exclude:` list, the `.gitignore` files from the
- * outermost project root above it down to `root` (when `root` is nested),
- * and the roots of the projects nested below it, whose files are skipped.
+ * outermost project root above it down to `root` (when `root` is nested and
+ * in the same git checkout; the `.gitignore` files above a checkout top do not
+ * apply, #1170), and the roots of the projects nested below it, whose files are skipped.
  * `markspec lock` pins the entries of exactly these files, and its
  * checkers (`check` MSL-L212, `compile --frozen`, `doctor`, the `fmt`
  * reference index) use the same set, whatever the current folder.
@@ -978,7 +982,8 @@ async function walkProjects(
     const files: string[] = [];
     // A nested project's walk also applies the `.gitignore` files between
     // the outermost root and its own root (not the enclosing `exclude:`
-    // lists), so it skips the files those `.gitignore` files ignore.
+    // lists), so it skips the files those `.gitignore` files ignore. The
+    // walk itself drops the files of folders above a git checkout top.
     const inheritGitignoreFrom = projectRoot === outermost
       ? undefined
       : outermost;
@@ -1002,8 +1007,9 @@ async function walkProjects(
  *
  * An excluded or gitignored folder can be re-included with `exclude:`
  * negations in the enclosing project's `.markspec.yaml`. A hidden folder
- * (a path segment starting with `.`) is never a project root, whatever the
- * negations: the warning suggests renaming it instead.
+ * (a path segment starting with `.`) is not a project root, whatever the
+ * negations, unless it is inside a separate git checkout (#1170): the
+ * warning suggests renaming it instead.
  */
 export function hiddenConfigWarning(
   file: string,
