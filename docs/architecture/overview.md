@@ -267,6 +267,7 @@ line that matches what you are working on.
   [ADR-015](./adr-015-ast-equivalence-formatting-contract.md),
   [ADR-016](./adr-016-body-token-ast.md),
   [ADR-029](./adr-029-whole-document-markdown-formatting.md),
+  [ADR-040](./adr-040-rfc8174-modal-keyword-casing.md),
   [ADR-013](./adr-013-document-directive-not-a-resolution-step.md),
   [ADR-012](./adr-012-diagnostic-code-scheme.md).
 - **Classification, types & IDs:**
