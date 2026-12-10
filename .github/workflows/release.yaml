@@ -162,7 +162,8 @@ jobs:
     environment: marketplace
     # Trusted publishing: vsce exchanges a GitHub OIDC token for a short-lived
     # Marketplace token. The publisher must have a trusted publishing policy
-    # for this repository and workflow; there is no fallback to a PAT.
+    # for this repository, this workflow and the `marketplace` environment;
+    # there is no fallback to a PAT. vsce 4 needs Node.js 22 or later.
     permissions:
       contents: read
       id-token: write
