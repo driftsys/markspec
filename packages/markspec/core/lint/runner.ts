@@ -90,7 +90,9 @@ export interface LintOptions {
    * only core-resolvable types are scoped.
    */
   readonly profile?: EffectiveProfile;
-  /** Profile-extended capitalized-allow lexicon. Defaults to core baseline. */
+  /** The complete capitalized-allow lexicon for MSL-Q500. When absent, the
+   * rule uses the core baseline plus the `prose.lexicons.capitalized-allow`
+   * list of `profile` (see {@linkcode capitalizedAllowLexicon}). */
   readonly capitalizedAllow?: ReadonlySet<string>;
   /** Paths of the glossary files in scope (`isGlossaryDocument`); their H3
    * terms silence Q500. Read with {@linkcode LintOptions.readFile}. */
@@ -116,6 +118,21 @@ function disabledCodes(entry: Entry): ReadonlySet<string> {
     }
   }
   return new Set();
+}
+
+/**
+ * The capitalized-allow lexicon that MSL-Q500 uses: the core baseline plus
+ * the `prose.lexicons.capitalized-allow` list of `profile`. The profile list
+ * already holds the words of every tier of the profile chain (list-additive
+ * merge). Returns the baseline when there is no profile or the list is empty.
+ */
+export function capitalizedAllowLexicon(
+  profile?: EffectiveProfile,
+): ReadonlySet<string> {
+  const baseline = loadLexicon("capitalized-allow");
+  const profileWords = profile?.prose.lexicons["capitalized-allow"].value ?? [];
+  if (profileWords.length === 0) return baseline;
+  return new Set([...baseline, ...profileWords]);
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +175,7 @@ function disabledCodes(entry: Entry): ReadonlySet<string> {
  */
 export async function runLint(options: LintOptions): Promise<LintResult> {
   const { entries, profile } = options;
-  const allow = options.capitalizedAllow ?? loadLexicon("capitalized-allow");
+  const allow = options.capitalizedAllow ?? capitalizedAllowLexicon(profile);
   // Glossary + $Identifier indexes see the FULL entry set (corpus included) so
   // corpus-defined terms/identifiers silence Q500 additively (ADR-030 §D4).
   const glossary: GlossaryIndex = await buildGlossaryIndex(

@@ -806,3 +806,65 @@ Deno.test("runLint: corpus entry silences Q500 but emits no diagnostics (#674 f1
     false,
   );
 });
+
+// ---------------------------------------------------------------------------
+// #1175 — the profile's capitalized-allow lexicon reaches MSL-Q500
+// ---------------------------------------------------------------------------
+
+/** A Requirement entry whose body names `Android` and `Monday`. */
+function capitalizedEntry(): Entry {
+  const text = "On Monday, the head unit shall start the Android image.";
+  return makeEntry({
+    body: text,
+    bodyAst: [
+      {
+        kind: "paragraph",
+        content: { text },
+        range: {
+          start: { line: 1, column: 1 },
+          end: { line: 1, column: text.length },
+        },
+      },
+    ],
+  });
+}
+
+/** {@linkcode profileWith} with `capitalized-allow` set to `words`. */
+function profileAllowing(words: readonly string[]): EffectiveProfile {
+  const base = profileWith("req", "Requirement");
+  return {
+    ...base,
+    prose: {
+      lexicons: {
+        ...base.prose.lexicons,
+        "capitalized-allow": { value: words, origin: "@test/p" },
+      },
+    },
+  };
+}
+
+function q500Phrases(
+  diagnostics: readonly { code: string; message: string }[],
+) {
+  return diagnostics.filter((d) => d.code === "MSL-Q500").map((d) =>
+    /'([^']+)'/.exec(d.message)?.[1]
+  );
+}
+
+Deno.test("runLint: without a profile list, Q500 fires on Android only (#1175)", async () => {
+  const result = await runLint({
+    entries: [capitalizedEntry()],
+    profile: profileAllowing([]),
+  });
+  // Monday is in the core baseline; Android is not.
+  assertEquals(q500Phrases(result.diagnostics), ["Android"]);
+});
+
+Deno.test("runLint: the profile capitalized-allow list silences Q500 (#1175)", async () => {
+  const result = await runLint({
+    entries: [capitalizedEntry()],
+    profile: profileAllowing(["Android"]),
+  });
+  // The profile list adds to the core baseline: neither word is reported.
+  assertEquals(q500Phrases(result.diagnostics), []);
+});
