@@ -160,6 +160,13 @@ jobs:
     # in repo settings. The release job does NOT depend on this job, so a
     # non-approval or publish failure here can never fail the GitHub Release.
     environment: marketplace
+    # Trusted publishing: vsce exchanges a GitHub OIDC token for a short-lived
+    # Marketplace token. The publisher must have a trusted publishing policy
+    # for this repository, this workflow and the `marketplace` environment;
+    # there is no fallback to a PAT. vsce 4 needs Node.js 22 or later.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -175,8 +182,6 @@ jobs:
           merge-multiple: true
 
       - name: Publish each platform VSIX
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
         # Re-run caveat: vsce publish is NOT idempotent — re-running this job
         # after a partial success re-attempts already-published platforms and
         # will fail on the first one. If a release partially publishes, publish
@@ -190,7 +195,7 @@ jobs:
           fi
           for f in "${files[@]}"; do
             echo "Publishing $f to VS Code Marketplace"
-            npx -y vsce publish --packagePath "$f" --pat "$VSCE_PAT"
+            npx -y @vscode/vsce@4.1.1 publish --packagePath "$f" --oidc
           done
 
   publish-ovsx:
