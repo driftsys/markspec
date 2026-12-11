@@ -824,3 +824,90 @@ Deno.test("lock --check and compile --frozen accept a partial project overlay on
     await Deno.remove(run.dir, { recursive: true });
   }
 });
+
+Deno.test("doctor: reports a malformed mapping once when it is both a root profile file and a folder layer", async () => {
+  const { code, stderr } = await markspec(["doctor"], {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml": "profiles:\n  - ./\n",
+    "markspec.yaml": `id: "@test/root"
+version: 1.0.0
+markspec-schema: "1"
+profile:
+  sync:
+    - path: .markspec/sync/jira.yaml
+`,
+    ".markspec/sync/jira.yaml": "schema: [\n",
+  });
+  assertEquals(code, 2, stderr);
+  assertEquals(stderr.match(/MSL-S001/g)?.length, 1, stderr);
+});
+
+Deno.test("compile --frozen: leaves out a profile mapping layer that reports MSL-S006", async () => {
+  const run = await markspecPersist(["lock"], {
+    ...PROJECT_FILES,
+    "req.md": BOUND_ENTRY,
+  });
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    await Deno.writeTextFile(
+      join(run.dir, PROFILE_MAPPING_PATH),
+      PROFILE_MAPPING.replace("markspec: Status", "markspec: Undeclared"),
+    );
+    const result = await markspecInDir(run.dir, [
+      "compile",
+      "--frozen",
+      "--format",
+      "json",
+      "req.md",
+    ]);
+    assertEquals(
+      result.stderr.split("\n").filter((l) => l.includes("MSL-S006")).length,
+      1,
+      result.stderr,
+    );
+    // The invalid layer is not used, so the `jira` scheme has no mapping.
+    assertStringIncludes(
+      result.stderr,
+      "MSL-S021: External-id scheme 'jira' on entry 'STK_0001'",
+    );
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("sync log: lists a mapped system that never logged a run", async () => {
+  const json = await markspec(
+    ["sync", "log", "--format", "json"],
+    PROJECT_FILES,
+  );
+  assertEquals(json.code, 0, json.stderr);
+  assertEquals(JSON.parse(json.stdout).systems, ["jira"]);
+  assertEquals(JSON.parse(json.stdout).entries, []);
+
+  const text = await markspec(["sync", "log"], PROJECT_FILES);
+  assertEquals(text.code, 0, text.stderr);
+  assertEquals(text.stdout, "jira: no runs are logged\n");
+});
+
+Deno.test("sync log: lists a logged system without a mapping next to a mapped one", async () => {
+  const entry = {
+    ts: "2026-11-01T10:00:00Z",
+    op: "push",
+    entryId: "01HGW2Q8MNP3RSTVWXYZABCDEA",
+    displayId: "STK_0001",
+    externalId: "ABC-1",
+    direction: "outbound",
+    attrsChanged: ["Title"],
+    remoteStateBefore: "ahead",
+    remoteStateAfter: "ok",
+    actor: "test",
+  };
+  const result = await markspec(["sync", "log", "--format", "json"], {
+    ...PROJECT_FILES,
+    ".markspec/sync/legacy/log.ndjson": JSON.stringify(entry) + "\n",
+  });
+  assertEquals(result.code, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assertEquals(output.systems, ["jira", "legacy"]);
+  assertEquals(output.entries, [entry]);
+});

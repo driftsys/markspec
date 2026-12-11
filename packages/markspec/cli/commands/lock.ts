@@ -10,7 +10,7 @@
  */
 
 import { Command } from "@cliffy/command";
-import { dirname, fromFileUrl, join } from "@std/path";
+import { dirname, fromFileUrl, join, normalize } from "@std/path";
 import {
   checkDrift,
   compileAcquiredTree,
@@ -30,6 +30,7 @@ import {
   parseLockfile,
   parseLsRemote,
   parseMappingLayer,
+  type ParseMappingLayerResult,
   type ProjectRootResolver,
   resolveProjectDependencies,
   resolveProjectReferences,
@@ -257,6 +258,9 @@ async function runLock(options: LockOptions): Promise<void> {
   const { mappings, diagnostics } = await mergeProjectMappings(
     folders.groups,
     chain?.effective,
+    undefined,
+    false,
+    folders.parsedFiles,
   );
   if (reportMappingDiagnostics(diagnostics)) Deno.exit(1);
   if (reportMappingDiagnostics(validateMappings(mappings))) Deno.exit(1);
@@ -493,8 +497,14 @@ async function loadFolderMappingLayers(
   root: string,
   resolver?: ProjectRootResolver,
   sourceLabel: (path: string) => string = (path) => path,
-): Promise<{ groups: MappingLayer[][]; diagnostics: Diagnostic[] }> {
+): Promise<{
+  groups: MappingLayer[][];
+  diagnostics: Diagnostic[];
+  /** Result of reading and parsing each file, by normalized path. */
+  parsedFiles: Map<string, ParseMappingLayerResult>;
+}> {
   const groups: MappingLayer[][] = [];
+  const parsedFiles = new Map<string, ParseMappingLayerResult>();
   const diagnostics: Diagnostic[] = [];
   for (const folder of await syncMappingFolders(root, resolver)) {
     const dir = join(folder, ".markspec", "sync");
@@ -528,27 +538,31 @@ async function loadFolderMappingLayers(
     ) {
       if (!file.isFile || !file.name.endsWith(".yaml")) continue;
       const path = join(dir, file.name);
+      const key = normalize(path);
       const source = sourceLabel(path);
       let yaml: string;
       try {
         yaml = await Deno.readTextFile(path);
       } catch (error) {
-        diagnostics.push({
+        const readError: Diagnostic = {
           severity: "error",
           code: "MSL-S001",
           message: `Cannot read mapping: ${
             error instanceof Error ? error.message : String(error)
           }`,
           location: { file: source, line: 1, column: 1 },
-        });
+        };
+        diagnostics.push(readError);
+        parsedFiles.set(key, { diagnostics: [readError] });
         continue;
       }
       const parsed = parseMappingLayer(yaml, source);
+      parsedFiles.set(key, parsed);
       if (parsed.layer) layers.push(parsed.layer);
       diagnostics.push(...parsed.diagnostics);
     }
   }
-  return { groups, diagnostics };
+  return { groups, diagnostics, parsedFiles };
 }
 
 /** Print each mapping diagnostic once and report whether any are errors. */
@@ -568,6 +582,8 @@ async function mergeProjectMappings(
   profile?: EffectiveProfile,
   sourceLabel?: (mapping: DeliveredSyncMapping) => string,
   deferIncomplete = false,
+  folderParsedFiles?: ReadonlyMap<string, ParseMappingLayerResult>,
+  dropUndeclaredLayers = false,
 ): Promise<{ mappings: Mapping[]; diagnostics: Diagnostic[] }> {
   const profileLayers = profile
     ? await loadProfileSyncMappings(
@@ -575,10 +591,23 @@ async function mergeProjectMappings(
       readFileOrUndefined,
       Deno.realPath,
       sourceLabel,
+      folderParsedFiles,
     )
     : { groups: [], diagnostics: [] };
+  // A profile layer with an undeclared attribute (MSL-S006) is invalid, and
+  // `lock` rejects it. A caller that continues after reporting leaves it out.
+  const invalidSources = new Set(
+    profileLayers.diagnostics
+      .filter((d) => d.code === "MSL-S006")
+      .map((d) => d.location?.file),
+  );
+  const profileGroups = dropUndeclaredLayers
+    ? profileLayers.groups.map((group) =>
+      group.filter((layer) => !invalidSources.has(layer.sourcePath))
+    )
+    : profileLayers.groups;
   const { mappings, diagnostics } = mergeMappingLayers([
-    ...profileLayers.groups,
+    ...profileGroups,
     ...folderGroups,
   ], { deferIncomplete });
   return {
@@ -593,7 +622,8 @@ async function mergeProjectMappings(
  * Return read, parse and merge diagnostics for the calling command to report.
  * When supplied, source labels follow each layer through the merge. Set
  * `deferIncomplete` when the profile could not be read (cache miss): a folder
- * layer that needs a profile base is then not reported as incomplete.
+ * layer that needs a profile base is then not reported as incomplete. Set
+ * `dropUndeclaredLayers` to leave out a profile layer that reports `MSL-S006`.
  */
 async function loadAllMappings(
   root: string,
@@ -604,6 +634,7 @@ async function loadAllMappings(
     profile: (mapping: DeliveredSyncMapping) => string;
   },
   deferIncomplete = false,
+  dropUndeclaredLayers = false,
 ): Promise<{ mappings: Mapping[]; diagnostics: Diagnostic[] }> {
   const folders = await loadFolderMappingLayers(
     root,
@@ -615,6 +646,8 @@ async function loadAllMappings(
     profile,
     sourceLabels?.profile,
     deferIncomplete,
+    folders.parsedFiles,
+    dropUndeclaredLayers,
   );
   return {
     mappings: merged.mappings,

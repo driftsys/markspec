@@ -208,8 +208,10 @@ cache, it prints a note and lists systems declared in the project mapping files.
 A profile load error or a mapping error, such as a duplicate system in one
 folder or MSL-S002, causes exit 1 before any listing.
 
-Without a system argument, `markspec sync log` discovers systems from the log
-files present at `<project-root>/.markspec/sync/<system>/log.ndjson`.
+Without a system argument, `markspec sync log` lists the union of the systems of
+the effective mappings and the systems that have a log file at
+`<project-root>/.markspec/sync/<system>/log.ndjson` (#1117). A mapped system
+without a log file is listed with no entries.
 
 ## Addendum (2026-12-04): profile-delivered sync mappings (#1098)
 

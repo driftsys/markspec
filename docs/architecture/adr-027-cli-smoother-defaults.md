@@ -357,10 +357,12 @@ decision text above is kept as it was written.
   give when their workspace is the outermost project root above that folder. The
   other commands (`compile`, `lock`, `sync`, `show`, `export`, and so on) are
   unchanged: they still walk up from the current directory to the nearest
-  `project.yaml`. _Superseded for `doc build`, `insert`, `create`, and `next-id`
-  by the [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151). The
-  equivalence holds for a separate git checkout in the LSP; only the MCP server
-  differs, for a checkout in a hidden or gitignored folder. See the
+  `project.yaml`. _Superseded for `lock` and `sync` by the
+  [Amendment (2026-11-01, #860)](#amendment-2026-11-01-860-lock-and-sync), and
+  for `doc build`, `insert`, `create`, and `next-id` by the
+  [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151). The equivalence
+  holds for a separate git checkout in the LSP; only the MCP server differs, for
+  a checkout in a hidden or gitignored folder. See the
   [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)._
 
 ## Amendment (2026-11-01, `.gitignore` files of the enclosing project)
@@ -481,7 +483,9 @@ error, such as a duplicate system in one folder or MSL-S002, causes exit 1
 before any listing.
 
 Without a system argument, `sync log` reads the logs present under the current
-project's `.markspec/sync/<system>/log.ndjson`.
+project's `.markspec/sync/<system>/log.ndjson`. _Amended by #1117: it also lists
+each system of the effective mappings, with no entries when the system has no
+log._
 
 ## Amendment (2026-12-07, #1151)
 

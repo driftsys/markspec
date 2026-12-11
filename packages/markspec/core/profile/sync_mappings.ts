@@ -1,3 +1,4 @@
+import { normalize } from "@std/path";
 import type { ReadFile } from "../config/mod.ts";
 import { collectSyncAttributeNames } from "../model/attribute_names.ts";
 import type {
@@ -5,7 +6,11 @@ import type {
   Diagnostic,
   EffectiveProfile,
 } from "../model/mod.ts";
-import { type MappingLayer, parseMappingLayer } from "../sync/mapping.ts";
+import {
+  type MappingLayer,
+  parseMappingLayer,
+  type ParseMappingLayerResult,
+} from "../sync/mapping.ts";
 import { type RealPath, resolvedPathIsContained } from "../util/paths.ts";
 
 /** Profile mapping layers and diagnostics collected while loading them. */
@@ -22,7 +27,11 @@ export interface LoadProfileSyncMappingsResult {
  * parses contribute layers even when a row has an undeclared attribute.
  * A missing target and other resolution failures report distinct messages.
  * `sourceLabel` controls the source recorded on layers and diagnostics.
- * File access always uses the declared absolute path.
+ * File access always uses the declared absolute path. `alreadyParsed` holds
+ * the results for files that the project folder layers already read, keyed by
+ * normalized absolute path. A mapping found there is not read or parsed again,
+ * and its read and parse diagnostics are not reported a second time; its layer
+ * is reused with this profile's source path.
  */
 export async function loadProfileSyncMappings(
   profile: EffectiveProfile,
@@ -30,6 +39,7 @@ export async function loadProfileSyncMappings(
   realPath?: RealPath,
   sourceLabel: (mapping: DeliveredSyncMapping) => string = (mapping) =>
     mapping.absPath,
+  alreadyParsed: ReadonlyMap<string, ParseMappingLayerResult> = new Map(),
 ): Promise<LoadProfileSyncMappingsResult> {
   const groups = new Map<string, MappingLayer[]>();
   const diagnostics: Diagnostic[] = [];
@@ -47,6 +57,20 @@ export async function loadProfileSyncMappings(
     const source = sourceLabel(mapping);
     const location = { file: source, line: 1, column: 1 };
     const label = `sync mapping '${path}' declared by ${origin}`;
+    const diagnoseUndeclaredRows = (layer: MappingLayer) => {
+      for (const row of layer.attributes) {
+        if (knownAttributes.has(row.markspec)) continue;
+        const attribute = `undeclared MarkSpec attribute '${row.markspec}'`;
+        diagnostics.push({
+          code: "MSL-S006",
+          severity: "error",
+          message: row.drop
+            ? `${label} drops ${attribute}`
+            : `${label} maps ${attribute} to external field '${row.external}'`,
+          location,
+        });
+      }
+    };
     if (realPath) {
       const realBase = await realPath(baseDir).catch(() => undefined);
       if (realBase === undefined) {
@@ -87,6 +111,14 @@ export async function loadProfileSyncMappings(
         continue;
       }
     }
+    const shared = alreadyParsed.get(normalize(absPath));
+    if (shared) {
+      if (shared.layer) {
+        diagnoseUndeclaredRows(shared.layer);
+        layers.push({ ...shared.layer, sourcePath: source });
+      }
+      continue;
+    }
     const content = await readFile(absPath);
     if (content === undefined) {
       diagnostics.push({
@@ -101,18 +133,7 @@ export async function loadProfileSyncMappings(
     diagnostics.push(...parsed.diagnostics);
     if (!parsed.layer) continue;
 
-    for (const row of parsed.layer.attributes) {
-      if (knownAttributes.has(row.markspec)) continue;
-      const attribute = `undeclared MarkSpec attribute '${row.markspec}'`;
-      diagnostics.push({
-        code: "MSL-S006",
-        severity: "error",
-        message: row.drop
-          ? `${label} drops ${attribute}`
-          : `${label} maps ${attribute} to external field '${row.external}'`,
-        location,
-      });
-    }
+    diagnoseUndeclaredRows(parsed.layer);
     layers.push(parsed.layer);
   }
   return { groups: [...groups.values()], diagnostics };

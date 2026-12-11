@@ -108,11 +108,15 @@ export const compileCmd = new Command()
           ),
         );
         // Frozen compile reports invalid mappings and continues with the
-        // mappings that loaded successfully.
+        // mappings that loaded successfully. A profile layer that reports MSL-S006
+        // is left out, as `lock` rejects it.
         const { mappings, diagnostics } = await loadAllMappings(
           root,
           undefined,
           profileResult.chain?.effective,
+          undefined,
+          false,
+          true,
         );
         reportMappingDiagnostics(diagnostics);
 
