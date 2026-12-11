@@ -13,6 +13,24 @@ Detects both single PascalCase tokens (`BrakeController`) and multi-word phrases
 of adjacent Capitalized tokens (`Brake Controller Unit`), with up to 2 lowercase
 connectors (`of` | `the` | `and`) per ADR-021 Decision 2.
 
+The words of a phrase can be separated by whitespace, hyphens, slashes, the
+emphasis markers `*` and `_`, and numbers, so `Brake-By-Wire Unit`,
+`Input/Output Controller` and `ISO 26262 Process` are each one phrase. Any other
+character ends the phrase: a comma, a semicolon, a colon, a bracket, `§`, or a
+full stop. A point followed by a digit, as in `V2.0 Protocol`, does not end it.
+In `the Display Driver. Its deadline`, the rule reads `Display Driver` and stops
+at the full stop. Inline code and link syntax, brackets included, are not read
+and count as whitespace, so a link joins the words on each side of it. The
+reported phrase is the text from its first word to its last, with emphasis
+markers kept (`Brake* Valve`) and inline code and link syntax replaced by
+spaces.
+
+A display ID of the form `[A-Z]{2,}_[A-Z0-9_]+`, such as `SRS_BRK_0001`, is a
+reference, not a term: the rule never reports it, also inside emphasis
+(`_SRS_BRK_0001_`), and a phrase does not continue across it. A display ID with
+another shape, such as `REQ-001`, is still read as words, and a phrase can
+continue across its hyphen and digits (#1177).
+
 The rule never flags a modal keyword (`shall`, `should`, `may`, `must`, `will`)
 and the word `not`, or an EARS keyword (`when`, `while`, `where`, `unless`,
 `if`, `then`). This holds in any casing, so `SHALL` under

@@ -54,6 +54,18 @@ INCOSE sentence-level rules, and the score roll-up emitter.
    Drift in this grammar changes which entries fire. The rule is locked here so
    it is not silently renegotiated in a later refactor.
 
+   **Amended by #1171.** "Adjacent" means that only whitespace, `-`, `/`, the
+   emphasis markers `*` and `_`, digits, and a `.` followed by a digit separate
+   two words of a phrase, including a connector. Any other character (a full
+   stop, `,`, `;`, `:`, a bracket, `§`) ends the phrase, so
+   `Display Driver. Its` is the phrase `Display Driver`, and `Layer 2 Switch`
+   and `Input/Output Controller` stay one phrase. Text that the rule masks
+   (inline code, link syntax) counts as whitespace. A display ID of the form
+   `[A-Z]{2,}_[A-Z0-9_]+` (`SRS_BRK_0001`), also inside `_` emphasis, is not a
+   word of any phrase and ends the phrase; a display ID of another shape
+   (`REQ-001`) is read as words, and a phrase can continue across it (#1177).
+   Before this amendment the build joined words across any punctuation.
+
 3. **The sentence segmenter is rule-based, not `Intl.Segmenter` or external
    NLP.**
 

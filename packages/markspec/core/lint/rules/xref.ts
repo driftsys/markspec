@@ -96,18 +96,54 @@ interface WordToken {
   readonly offset: number;
 }
 
+/** A display ID of the form `[A-Z]{2,}_[A-Z0-9_]+`, such as
+ * `SRS_BRK_0001`. It is a reference, not a term. A hyphenated display ID
+ * (`REQ-001`) does not match. */
+const DISPLAY_ID_RE = /^[A-Z]{2,}_[A-Z0-9_]+$/;
+
 /**
- * Extract all word tokens (letter+digit sequences) with their byte offsets.
- * Words are sequences matching /[A-Za-z0-9]+/ (PascalCase terms, connectors).
+ * The text that may separate two words of one phrase: whitespace, `-`, `/`,
+ * the emphasis markers `*` and `_`, digits, and a `.` followed by a digit, so
+ * that `Layer 2 Switch`, `Input/Output Controller` and `V2.0 Protocol` stay
+ * one phrase. Any other character, such as a `.` that ends a sentence, `,`,
+ * `;`, `:`, a bracket or `§`, ends the phrase (#1171).
+ */
+const PHRASE_GAP_RE = /^(?:[\s\-/*_0-9]|\.(?=[0-9]))*$/;
+
+/**
+ * Extract all word tokens (a letter followed by letters and digits) with
+ * their byte offsets. A display ID (`SRS_BRK_0001`) gives no tokens; its
+ * characters stay in the text between the words around it, so no phrase
+ * continues across it.
  */
 function extractWords(text: string): WordToken[] {
   const tokens: WordToken[] = [];
-  const re = /[A-Za-z][A-Za-z0-9]*/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    tokens.push({ word: m[0], offset: m.index });
+  const runRe = /[A-Za-z0-9_]+/g;
+  const wordRe = /[A-Za-z][A-Za-z0-9]*/g;
+  let run: RegExpExecArray | null;
+  while ((run = runRe.exec(text)) !== null) {
+    // `_SRS_BRK_0001_` is an emphasised display ID: the `_` markers belong
+    // to the run, so trim them before the test.
+    if (DISPLAY_ID_RE.test(run[0].replace(/^_+|_+$/g, ""))) continue;
+    wordRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = wordRe.exec(run[0])) !== null) {
+      tokens.push({ word: m[0], offset: run.index + m.index });
+    }
   }
   return tokens;
+}
+
+/** `true` when the text between `words[j - 1]` and `words[j]` matches
+ * {@linkcode PHRASE_GAP_RE}, so that `words[j]` can continue the phrase. */
+function joinsPrevious(
+  text: string,
+  words: readonly WordToken[],
+  j: number,
+): boolean {
+  const prev = words[j - 1];
+  const gap = text.slice(prev.offset + prev.word.length, words[j].offset);
+  return PHRASE_GAP_RE.test(gap);
 }
 
 /** Returns true when a word looks like a Capitalized/PascalCase term:
@@ -134,14 +170,16 @@ function isConnector(word: string): boolean {
  *   - lowercase connector words (cost +1 per word, max budget 2), only
  *     when the connector run is followed by a Capitalized word.
  *
- * It stops when the connector budget is exhausted or a non-connector
- * lowercase word is encountered. When `joinKeywords` is `false`, it also
- * stops before a protected keyword: "Brake When System" is not one
+ * It stops when the connector budget is exhausted, a non-connector
+ * lowercase word is encountered, or the text before the next word does not
+ * match {@linkcode PHRASE_GAP_RE} (#1171). When `joinKeywords` is `false`,
+ * it also stops before a protected keyword: "Brake When System" is not one
  * phrase. When `joinKeywords` is `true`, a keyword extends the phrase
  * like any other Capitalized word; {@linkcode scanPhrases} uses this to
  * find a glossary term that contains a keyword (#1028).
  */
 function extendPhrase(
+  text: string,
   words: readonly WordToken[],
   start: number,
   joinKeywords: boolean,
@@ -152,6 +190,7 @@ function extendPhrase(
   let j = start + 1;
   while (j < words.length) {
     const cur = words[j];
+    if (!joinsPrevious(text, words, j)) break;
 
     if (isCapitalized(cur.word)) {
       if (stopsAt(cur.word)) break;
@@ -166,9 +205,13 @@ function extendPhrase(
     // cur is a connector. Only consume the connector run (and pay the
     // budget) if a Capitalized word follows it.
     let k = j;
-    while (k < words.length && isConnector(words[k].word)) k++;
+    while (
+      k < words.length && isConnector(words[k].word) &&
+      (k === j || joinsPrevious(text, words, k))
+    ) k++;
     const pendingConnectors = k - j;
     if (k >= words.length || !isCapitalized(words[k].word)) break;
+    if (!joinsPrevious(text, words, k)) break;
     // A keyword after the connectors ends the phrase before them.
     if (stopsAt(words[k].word)) break;
     if (connectorBudget + pendingConnectors > MAX_CONNECTORS) break;
@@ -249,7 +292,7 @@ function scanPhrases(
 
     // A defined term that contains a keyword is consumed whole, also at a
     // sentence start ("May Day Protocol applies.").
-    const wide = extendPhrase(words, i, true);
+    const wide = extendPhrase(text, words, i, true);
     const termLength = keywordTermLength(text, words, wide, isDefinedTerm);
     if (termLength > 0) {
       i = wide[termLength - 1] + 1;
@@ -269,7 +312,7 @@ function scanPhrases(
       continue;
     }
 
-    const held = extendPhrase(words, i, false);
+    const held = extendPhrase(text, words, i, false);
     phrases.push({
       phrase: spanText(text, words, held),
       offset: start.offset,

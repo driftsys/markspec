@@ -571,7 +571,10 @@ docs/
   invalidation, lockfile-pinned federated cache)
 - `adr-021-prose-analysis-flagship-build.md` — Stage-2 prose-analysis design: 16
   active MSL-Q rules + flagship `xref-glossary-undefined` + band-count score
-  roll-up; deliberate non-feature: no trend artifacts in core
+  roll-up; deliberate non-feature: no trend artifacts in core; amended by #1171:
+  a Q500 phrase continues only across whitespace, `-`, `/`, `*`, `_`, digits and
+  a `.` before a digit, any other punctuation stops it, and a
+  `[A-Z]{2,}_[A-Z0-9_]+` display ID is not a term
 - `adr-022-lockfile-and-external-sync.md` — `markspec.lock` format for upstream
   version pinning + sync state tracking (`markspec lock`,
   `markspec sync status|log|show`); addendum #1098: profile-delivered sync
