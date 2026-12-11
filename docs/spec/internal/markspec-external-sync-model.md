@@ -277,11 +277,11 @@ lockfile's trace-audit guarantee. Rotation / retention is a tooling concern; the
 
 ## 8. CLI surface (MVP, read-only)
 
-| Command                           | Purpose                                                                                                                                                   |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `markspec sync status [<system>]` | List the systems of the effective mappings (`Systems:`, JSON `systems`) and group bound entries by `remote_state`; filterable via `--state conflict` etc. |
-| `markspec sync log [<system>]`    | Tail NDJSON log; lists each mapped system and each logged system (JSON `systems`); filterable via `--op conflict`, `--since`, `--tail`.                   |
-| `markspec sync show <displayId>`  | Per-entry sync state: bindings, locked attrs, last sync/conflict, recent log slice.                                                                       |
+| Command                           | Purpose                                                                                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markspec sync status [<system>]` | List the systems of the effective mappings (`Systems:`, JSON `systems`) and group bound entries by `remote_state`; filterable via `--state conflict` etc.                                 |
+| `markspec sync log [<system>]`    | Tail NDJSON log; without a system, lists the union of mapped and logged systems (JSON `systems`); with a system, skips the mappings; filterable via `--op conflict`, `--since`, `--tail`. |
+| `markspec sync show <displayId>`  | Per-entry sync state: bindings, locked attrs, last sync/conflict, recent log slice.                                                                                                       |
 
 All read-only. Work without a connector. `sync push` / `pull` / `resolve` /
 `init` are connector-side, separate ADRs per tool.

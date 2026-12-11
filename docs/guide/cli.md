@@ -734,12 +734,13 @@ markspec compile <paths...>
 With `--frozen`, compilation checks lockfile drift first. It merges the active
 profile's sync mapping layers with the same folder layers as [`lock`](#lock). It
 prints mapping read, parse, and merge diagnostics to stderr and continues the
-drift check with the mappings produced by the merge. A mapping file that reports
-`MSL-S006` (an undeclared attribute) is left out of that merge, with every layer
-read from it, whether profile or folder. A dropped layer can make a folder
-overlay that needs it report the incomplete-mapping diagnostic. It also prints
-bound-entry diagnostics such as `MSL-S021` for an external ID without a matching
-mapping and continues. It ignores missing sync directories.
+drift check with the mappings produced by the merge. A profile-delivered mapping
+file that reports `MSL-S006` (an undeclared attribute) is left out of that
+merge. A folder layer is left out only when its file is also that
+profile-delivered file. A dropped layer can make a folder overlay that needs it
+report the incomplete-mapping diagnostic. It also prints bound-entry diagnostics
+such as `MSL-S021` for an external ID without a matching mapping and continues.
+It ignores missing sync directories.
 
 The diagnostics that `compile` prints to stderr, and that `compile` and
 [`export`](#export) put in the `diagnostics` array of their JSON output, come

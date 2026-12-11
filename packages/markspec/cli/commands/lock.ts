@@ -500,7 +500,7 @@ async function loadFolderMappingLayers(
 ): Promise<{
   groups: MappingLayer[][];
   diagnostics: Diagnostic[];
-  /** Result of reading and parsing each file, by normalized path. */
+  /** Result of reading and parsing each file, keyed by path after `normalize`. */
   parsedFiles: Map<string, ParseMappingLayerResult>;
 }> {
   const groups: MappingLayer[][] = [];
@@ -599,11 +599,12 @@ async function mergeProjectMappings(
       layerFiles: new Map<MappingLayer, string>(),
       undeclaredFiles: new Set<string>(),
     };
-  // A file that reports an undeclared attribute (MSL-S006) is invalid, and
-  // `lock` rejects it. With `dropUndeclaredLayers` (opt-in; only
-  // `compile --frozen` sets it, `doctor` and bare `check` keep the layers)
-  // every layer read from such a file is left out, whether it came from the
-  // profile or from a project folder. Files are compared by normalized path.
+  // A profile-delivered file that reports an undeclared attribute (MSL-S006)
+  // is invalid, and `lock` rejects it. With `dropUndeclaredLayers` (opt-in;
+  // only `compile --frozen` sets it, `doctor` and bare `check` keep the
+  // layers) every layer read from such a file is left out. A folder layer is
+  // left out only when its file is also that profile-delivered file. Paths are
+  // compared after `normalize`; symlinks are not resolved.
   const invalid = profileLayers.undeclaredFiles;
   const folderFileOf = new Map<MappingLayer, string>();
   for (const [path, result] of folderParsedFiles ?? []) {
@@ -632,8 +633,9 @@ async function mergeProjectMappings(
  * When supplied, source labels follow each layer through the merge. Set
  * `deferIncomplete` when the profile could not be read (cache miss): a folder
  * layer that needs a profile base is then not reported as incomplete. Set
- * `dropUndeclaredLayers` to leave out every layer read from a file that reports
- * `MSL-S006` (opt-in: `compile --frozen` only).
+ * `dropUndeclaredLayers` to leave out every layer read from a profile-delivered
+ * file that reports `MSL-S006`, including a folder layer of the same file
+ * (opt-in: `compile --frozen` only).
  */
 async function loadAllMappings(
   root: string,

@@ -201,9 +201,9 @@ cache and update `.gitignore` before this validation.
 `compile --frozen` uses the same layer precedence. It prints mapping read,
 parse, and merge diagnostics and bound-entry diagnostics such as `MSL-S021`. It
 continues its drift check with the mappings produced by the merge. _Amended by
-#1112: it leaves out every layer, from the profile or from a project folder,
-that is read from a file that reports `MSL-S006`, because `lock` rejects such a
-file._
+#1112: it leaves out every layer read from a profile-delivered file that reports
+`MSL-S006`, because `lock` rejects such a file. A folder layer is left out only
+when its file is also that profile-delivered file; other folder layers stay._
 
 `markspec sync status` lists the systems declared by the effective mappings
 using local or cached profiles. If a remote profile tier is unavailable in the
@@ -271,11 +271,11 @@ decisions below bind the implementation.
   CLI as a thin adapter. `Mapping.sources` lists the layer origins, lowest
   first; `sourcePath` stays the most specific file.
 - **Consumers.** `lock`, `lock --check`, `compile --frozen` and `sync status`
-  use the effective mappings, and `sync log` uses them to list systems without a
-  log (#1117). Bare `check` validates the merged mappings when the active
-  profile delivers mappings. `doctor` lists each effective mapping with its
-  layers (`syncMappings` in JSON output). LSP and MCP do not read mappings and
-  are unchanged.
+  use the effective mappings. `sync log` uses them to list systems without a log
+  only when no system argument is given (#1117). Bare `check` validates the
+  merged mappings when the active profile delivers mappings. `doctor` lists each
+  effective mapping with its layers (`syncMappings` in JSON output). LSP and MCP
+  do not read mappings and are unchanged.
 - **Write guarantee.** `markspec.lock` is never written when a mapping is
   invalid. The guarantee is narrower than "fail before any write": a remote
   profile can be fetched into a cold cache, and `.gitignore` updated, before the

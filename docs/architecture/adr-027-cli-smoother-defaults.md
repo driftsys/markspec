@@ -475,6 +475,9 @@ cache and update `.gitignore` between the two passes.
 `compile --frozen` uses the same mapping layers. It prints mapping read, parse,
 and merge diagnostics, as well as bound-entry diagnostics such as `MSL-S021`,
 and continues to its drift check with the mappings produced by the merge.
+_Amended by #1112: it leaves out every layer read from a profile-delivered file
+that reports `MSL-S006`; a folder layer is left out only when its file is also
+that profile-delivered file._
 
 `sync status` lists systems declared by the effective mappings. It reads only
 local or cached profiles. On a profile cache miss, it prints a note and lists

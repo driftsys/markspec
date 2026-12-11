@@ -18,9 +18,9 @@ export interface LoadProfileSyncMappingsResult {
   /** One group per tier that delivers mappings, in parent-first order. */
   readonly groups: readonly (readonly MappingLayer[])[];
   readonly diagnostics: readonly Diagnostic[];
-  /** Normalized absolute path of the file each returned layer was read from. */
+  /** Path (after `normalize`) of the file each returned layer was read from. */
   readonly layerFiles: ReadonlyMap<MappingLayer, string>;
-  /** Normalized absolute paths of the files that reported `MSL-S006`. */
+  /** Paths (after `normalize`) of the files that reported `MSL-S006`. */
   readonly undeclaredFiles: ReadonlySet<string>;
 }
 
@@ -33,7 +33,7 @@ export interface LoadProfileSyncMappingsResult {
  * `sourceLabel` controls the source recorded on layers and diagnostics.
  * File access always uses the declared absolute path. `alreadyParsed` holds
  * the results for files that the project folder layers already read, keyed by
- * normalized absolute path. A mapping found there is not read or parsed again,
+ * absolute path after `normalize` (no symlink resolution). A mapping found there is not read or parsed again,
  * and its read and parse diagnostics are not reported a second time; its layer
  * is reused with this profile's source path.
  */

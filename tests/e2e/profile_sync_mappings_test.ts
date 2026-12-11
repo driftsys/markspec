@@ -870,6 +870,11 @@ Deno.test("compile --frozen: leaves out a profile mapping layer that reports MSL
       result.stderr,
       "MSL-S021: External-id scheme 'jira' on entry 'STK_0001'",
     );
+    assertEquals(result.code, 0, result.stderr);
+    assertEquals(
+      JSON.parse(result.stdout).entries.STK_0001.displayId,
+      "STK_0001",
+    );
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }
@@ -949,6 +954,11 @@ Deno.test("compile --frozen: leaves out a shared root-profile and folder file th
       result.stderr,
       "MSL-S021: External-id scheme 'jira' on entry 'STK_0001'",
     );
+    assertEquals(result.code, 0, result.stderr);
+    assertEquals(
+      JSON.parse(result.stdout).entries.STK_0001.displayId,
+      "STK_0001",
+    );
   } finally {
     await Deno.remove(run.dir, { recursive: true });
   }
@@ -960,6 +970,8 @@ Deno.test("doctor: still reports MSL-S006 for a shared root-profile and folder f
     [SHARED_PATH]: UNDECLARED_MAPPING,
   });
   assertEquals(stderr.match(/MSL-S006/g)?.length, 1, stderr);
+  // The drop is opt-in: `doctor` keeps the layers and still lists the system.
+  assertStringIncludes(stderr, "Sync mappings:\n  jira:");
 });
 
 const LOG_ENTRY = {
@@ -1005,15 +1017,15 @@ Deno.test("sync log: an explicit system does not load the effective mappings", a
 
 Deno.test("sync log: a directory with only cache data is not a logged system", async () => {
   const files = {
-    "project.yaml": PROJECT_FILES["project.yaml"],
-    ".markspec.yaml": "{}\n",
+    ...PROJECT_FILES,
     ".markspec/sync/stale/cache/x.json": "{}\n",
   };
   const json = await markspec(["sync", "log", "--format", "json"], files);
   assertEquals(json.code, 0, json.stderr);
-  assertEquals("systems" in JSON.parse(json.stdout), false);
+  assertEquals(JSON.parse(json.stdout).systems, ["jira"]);
   const text = await markspec(["sync", "log"], files);
-  assertEquals(text.stdout, "");
+  assertEquals(text.code, 0, text.stderr);
+  assertEquals(text.stdout, "jira: no runs are logged\n");
 });
 
 Deno.test("sync log: lists mapped and logged systems in sorted order", async () => {
@@ -1023,4 +1035,48 @@ Deno.test("sync log: lists mapped and logged systems in sorted order", async () 
     ".markspec/sync/alpha/log.ndjson": JSON.stringify(LOG_ENTRY) + "\n",
   });
   assertEquals(JSON.parse(result.stdout).systems, ["alpha", "jira", "zeta"]);
+});
+
+Deno.test("compile --frozen: keeps a valid mapping file next to a dropped invalid one", async () => {
+  const files = {
+    ...SHARED_FILES,
+    ".markspec/sync/github.yaml": `schema: 1
+system: github
+direction: outbound
+identity: {external-id-scheme: github}
+attributes:
+  - {markspec: Title, external: name}
+`,
+    "req.md": BOUND_ENTRY.replace(
+      "External-id: jira:ABC-1",
+      "External-id: jira:ABC-1\n      External-id: github:ABC-1",
+    ),
+  };
+  const run = await markspecPersist(["lock"], files);
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    await Deno.writeTextFile(join(run.dir, SHARED_PATH), UNDECLARED_MAPPING);
+    const result = await markspecInDir(run.dir, [
+      "compile",
+      "--frozen",
+      "--format",
+      "json",
+      "req.md",
+    ]);
+    assertEquals(result.code, 0, result.stderr);
+    assertEquals(
+      result.stderr.split("\n").filter((l) => l.includes("MSL-S006")).length,
+      1,
+      result.stderr,
+    );
+    // The invalid `jira` file is left out; the valid `github` file is used.
+    assertStringIncludes(result.stderr, "External-id scheme 'jira'");
+    assertEquals(result.stderr.includes("scheme 'github'"), false);
+    assertEquals(
+      JSON.parse(result.stdout).entries.STK_0001.displayId,
+      "STK_0001",
+    );
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
 });
