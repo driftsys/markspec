@@ -33,8 +33,6 @@ import { loadLexicon } from "../../lexicons/mod.ts";
 import { maskNonProse, offsetToRange } from "../range_util.ts";
 import { collectDefinitions } from "../../ast/normalize.ts";
 
-const ABBREVS = loadLexicon("sentence-abbrev");
-
 // ---------------------------------------------------------------------------
 // Regexes — all case-insensitive unless noted
 // ---------------------------------------------------------------------------
@@ -360,8 +358,15 @@ export const EARS_RULE_CODES: ReadonlySet<string> = new Set([
  *   - Q104 fires on ANY sentence that opens with an EARS keyword but lacks
  *     a modal anywhere (catches malformed attempts even in non-normative prose).
  *   - Q100–Q103 fire ONLY on normative sentences (those containing a modal).
+ *
+ * `abbrevs` is the sentence-abbrev lexicon for the sentence segmenter. The
+ * default is the core baseline; `runLint` passes the baseline plus the
+ * profile list (`sentenceAbbrevLexicon`).
  */
-export function runEarsRules(entry: Entry): LintDiagnostic[] {
+export function runEarsRules(
+  entry: Entry,
+  abbrevs: ReadonlySet<string> = loadLexicon("sentence-abbrev"),
+): LintDiagnostic[] {
   const out: LintDiagnostic[] = [];
   const blocks: readonly BodyBlock[] = entry.bodyAst ?? [];
   const definitions = collectDefinitions(blocks);
@@ -380,7 +385,7 @@ export function runEarsRules(entry: Entry): LintDiagnostic[] {
     const absLine = absBodyStart + p.range.start.line - 1;
     const baseCol = p.range.start.column;
 
-    const sentences = segmentSentences(text, ABBREVS);
+    const sentences = segmentSentences(text, abbrevs);
     for (const sentence of sentences) {
       const s = sentence.text;
       const off = sentence.offset;

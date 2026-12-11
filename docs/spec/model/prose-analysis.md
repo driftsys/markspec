@@ -70,6 +70,15 @@ reference link keep their visible text as prose, and the rules read it. In a
 shortcut or collapsed reference that has a definition (`[shall]`, `[shall][]`),
 the text is the label, so the rules skip it.
 
+These rules split each paragraph into sentences. A sentence ends at `.`, `?` or
+`!` when the next character that is not whitespace is an ASCII uppercase letter
+(`A` to `Z`). A `.` does not end a sentence when the word that it ends, from the
+previous whitespace up to and including the `.`, is in the sentence-abbrev
+lexicon. The lexicon is the core baseline at
+`packages/markspec/core/lexicons/sentence-abbrev.txt` plus the
+`prose.lexicons.sentence-abbrev` list of every profile in the chain. Matching is
+case-sensitive: `Std.` and `std.` are different entries.
+
 `MSL-Q201` reports a soft modal (`should`, `may`, with or without `not`) in an
 entry whose core type is `Requirement`. With a profile, the entry is classified
 with it, so a profile type that extends `Requirement` counts, whether the entry

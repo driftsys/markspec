@@ -26,8 +26,6 @@ import { maskNonProse, offsetToRange } from "../range_util.ts";
 import { collectDefinitions } from "../../ast/normalize.ts";
 import { isRequirementWithProfile } from "../../validator/types.ts";
 
-const ABBREVS = loadLexicon("sentence-abbrev");
-
 // ---------------------------------------------------------------------------
 // Regexes
 // ---------------------------------------------------------------------------
@@ -161,10 +159,15 @@ function emitQ201(
  * One Q200 diagnostic is emitted per offending sentence regardless of how
  * many modals (≥2) the sentence contains. Q201 similarly emits once per
  * offending sentence.
+ *
+ * `abbrevs` is the sentence-abbrev lexicon for the sentence segmenter. The
+ * default is the core baseline; `runLint` passes the baseline plus the
+ * profile list (`sentenceAbbrevLexicon`).
  */
 export function runModalSentenceRules(
   entry: Entry,
   profile?: EffectiveProfile,
+  abbrevs: ReadonlySet<string> = loadLexicon("sentence-abbrev"),
 ): LintDiagnostic[] {
   const out: LintDiagnostic[] = [];
   const blocks: readonly BodyBlock[] = entry.bodyAst ?? [];
@@ -189,7 +192,7 @@ export function runModalSentenceRules(
     const absLine = absBodyStart + p.range.start.line - 1;
     const baseCol = p.range.start.column;
 
-    const sentences = segmentSentences(text, ABBREVS);
+    const sentences = segmentSentences(text, abbrevs);
     for (const sentence of sentences) {
       const s = sentence.text;
       const off = sentence.offset;

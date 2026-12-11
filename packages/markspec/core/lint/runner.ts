@@ -30,7 +30,7 @@ import { runEarsRules } from "./rules/ears.ts";
 import { runModalSentenceRules } from "./rules/modal_sentence.ts";
 import { runIncoseSentenceRules } from "./rules/incose_sentence.ts";
 import { runPassiveRules } from "./rules/passive.ts";
-import { loadLexicon } from "../lexicons/mod.ts";
+import { type LexiconName, loadLexicon } from "../lexicons/mod.ts";
 import { computeScoreRollup } from "./score.ts";
 import type { ScoreRollup } from "./score.ts";
 
@@ -121,18 +121,40 @@ function disabledCodes(entry: Entry): ReadonlySet<string> {
 }
 
 /**
+ * The lexicon `name` for a lint run: the core baseline plus the
+ * `prose.lexicons.<name>` list of `profile`. The profile list already holds
+ * the words of every tier of the profile chain (list-additive merge).
+ * Returns the baseline when there is no profile or the list is empty.
+ */
+function profileLexicon(
+  name: LexiconName,
+  profile?: EffectiveProfile,
+): ReadonlySet<string> {
+  const baseline = loadLexicon(name);
+  const profileWords = profile?.prose.lexicons[name].value ?? [];
+  if (profileWords.length === 0) return baseline;
+  return new Set([...baseline, ...profileWords]);
+}
+
+/**
  * The capitalized-allow lexicon that MSL-Q500 uses: the core baseline plus
- * the `prose.lexicons.capitalized-allow` list of `profile`. The profile list
- * already holds the words of every tier of the profile chain (list-additive
- * merge). Returns the baseline when there is no profile or the list is empty.
+ * the `prose.lexicons.capitalized-allow` list of `profile`.
  */
 export function capitalizedAllowLexicon(
   profile?: EffectiveProfile,
 ): ReadonlySet<string> {
-  const baseline = loadLexicon("capitalized-allow");
-  const profileWords = profile?.prose.lexicons["capitalized-allow"].value ?? [];
-  if (profileWords.length === 0) return baseline;
-  return new Set([...baseline, ...profileWords]);
+  return profileLexicon("capitalized-allow", profile);
+}
+
+/**
+ * The sentence-abbrev lexicon that the sentence segmenter uses in the EARS,
+ * modal, INCOSE and passive-voice rules: the core baseline plus the
+ * `prose.lexicons.sentence-abbrev` list of `profile`.
+ */
+export function sentenceAbbrevLexicon(
+  profile?: EffectiveProfile,
+): ReadonlySet<string> {
+  return profileLexicon("sentence-abbrev", profile);
 }
 
 // ---------------------------------------------------------------------------
@@ -176,6 +198,7 @@ export function capitalizedAllowLexicon(
 export async function runLint(options: LintOptions): Promise<LintResult> {
   const { entries, profile } = options;
   const allow = options.capitalizedAllow ?? capitalizedAllowLexicon(profile);
+  const abbrevs = sentenceAbbrevLexicon(profile);
   // Glossary + $Identifier indexes see the FULL entry set (corpus included) so
   // corpus-defined terms/identifiers silence Q500 additively (ADR-030 §D4).
   const glossary: GlossaryIndex = await buildGlossaryIndex(
@@ -207,14 +230,14 @@ export async function runLint(options: LintOptions): Promise<LintResult> {
     // Step 5: xref rules (Q500)
     diags.push(...runXrefRules(entry, glossary, allow, isIdHook));
     // Step 6: EARS rules (Q100–Q104)
-    diags.push(...runEarsRules(entry));
+    diags.push(...runEarsRules(entry, abbrevs));
     // Step 7: modal sentence rules (Q200–Q201); the profile classifies
     // profile subtypes of Requirement for Q201 (#1039).
-    diags.push(...runModalSentenceRules(entry, profile));
+    diags.push(...runModalSentenceRules(entry, profile, abbrevs));
     // Step 8: INCOSE sentence rules (Q306–Q312, Q402)
-    diags.push(...runIncoseSentenceRules(entry));
+    diags.push(...runIncoseSentenceRules(entry, abbrevs));
     // Step 9: passive-voice rules (Q300–Q301)
-    diags.push(...runPassiveRules(entry));
+    diags.push(...runPassiveRules(entry, abbrevs));
     inScopeDiags.set(entry, diags);
   }
 

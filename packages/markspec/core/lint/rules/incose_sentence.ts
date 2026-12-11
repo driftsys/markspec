@@ -37,8 +37,6 @@ import { collectDefinitions } from "../../ast/normalize.ts";
 // keeping option c (copy/paste) off the table.
 import { MODAL_COMPOUND_RE } from "./modal_sentence.ts";
 
-const ABBREVS = loadLexicon("sentence-abbrev");
-
 // ---------------------------------------------------------------------------
 // Regexes
 // ---------------------------------------------------------------------------
@@ -541,8 +539,15 @@ function checkQ402(
  *
  * Entry-level Q402 fires when the whole body has ≥2 modals but no single
  * sentence concentrated them (which would be Q200 territory).
+ *
+ * `abbrevs` is the sentence-abbrev lexicon for the sentence segmenter. The
+ * default is the core baseline; `runLint` passes the baseline plus the
+ * profile list (`sentenceAbbrevLexicon`).
  */
-export function runIncoseSentenceRules(entry: Entry): LintDiagnostic[] {
+export function runIncoseSentenceRules(
+  entry: Entry,
+  abbrevs: ReadonlySet<string> = loadLexicon("sentence-abbrev"),
+): LintDiagnostic[] {
   const out: LintDiagnostic[] = [];
   const blocks: readonly BodyBlock[] = entry.bodyAst ?? [];
   const definitions = collectDefinitions(blocks);
@@ -565,7 +570,7 @@ export function runIncoseSentenceRules(entry: Entry): LintDiagnostic[] {
     const absLine = absBodyStart + p.range.start.line - 1;
     const baseCol = p.range.start.column;
 
-    const sentences = segmentSentences(text, ABBREVS);
+    const sentences = segmentSentences(text, abbrevs);
     for (const sentence of sentences) {
       const s = sentence.text;
       const off = sentence.offset;
