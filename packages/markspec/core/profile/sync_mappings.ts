@@ -18,6 +18,10 @@ export interface LoadProfileSyncMappingsResult {
   /** One group per tier that delivers mappings, in parent-first order. */
   readonly groups: readonly (readonly MappingLayer[])[];
   readonly diagnostics: readonly Diagnostic[];
+  /** Normalized absolute path of the file each returned layer was read from. */
+  readonly layerFiles: ReadonlyMap<MappingLayer, string>;
+  /** Normalized absolute paths of the files that reported `MSL-S006`. */
+  readonly undeclaredFiles: ReadonlySet<string>;
 }
 
 /**
@@ -43,6 +47,8 @@ export async function loadProfileSyncMappings(
 ): Promise<LoadProfileSyncMappingsResult> {
   const groups = new Map<string, MappingLayer[]>();
   const diagnostics: Diagnostic[] = [];
+  const layerFiles = new Map<MappingLayer, string>();
+  const undeclaredFiles = new Set<string>();
   const knownAttributes = collectSyncAttributeNames(profile);
   for (const mapping of profile.sync) {
     const { profileId, profileVersion, baseDir, absPath, path } = mapping;
@@ -60,6 +66,7 @@ export async function loadProfileSyncMappings(
     const diagnoseUndeclaredRows = (layer: MappingLayer) => {
       for (const row of layer.attributes) {
         if (knownAttributes.has(row.markspec)) continue;
+        undeclaredFiles.add(normalize(absPath));
         const attribute = `undeclared MarkSpec attribute '${row.markspec}'`;
         diagnostics.push({
           code: "MSL-S006",
@@ -115,7 +122,9 @@ export async function loadProfileSyncMappings(
     if (shared) {
       if (shared.layer) {
         diagnoseUndeclaredRows(shared.layer);
-        layers.push({ ...shared.layer, sourcePath: source });
+        const reused = { ...shared.layer, sourcePath: source };
+        layerFiles.set(reused, normalize(absPath));
+        layers.push(reused);
       }
       continue;
     }
@@ -134,7 +143,13 @@ export async function loadProfileSyncMappings(
     if (!parsed.layer) continue;
 
     diagnoseUndeclaredRows(parsed.layer);
+    layerFiles.set(parsed.layer, normalize(absPath));
     layers.push(parsed.layer);
   }
-  return { groups: [...groups.values()], diagnostics };
+  return {
+    groups: [...groups.values()],
+    diagnostics,
+    layerFiles,
+    undeclaredFiles,
+  };
 }

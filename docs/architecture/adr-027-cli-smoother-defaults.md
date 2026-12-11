@@ -485,7 +485,7 @@ before any listing.
 Without a system argument, `sync log` reads the logs present under the current
 project's `.markspec/sync/<system>/log.ndjson`. _Amended by #1117: it also lists
 each system of the effective mappings, with no entries when the system has no
-log._
+log file. With a system argument it does not load the mappings._
 
 ## Amendment (2026-12-07, #1151)
 

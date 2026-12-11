@@ -911,3 +911,116 @@ Deno.test("sync log: lists a logged system without a mapping next to a mapped on
   assertEquals(output.systems, ["jira", "legacy"]);
   assertEquals(output.entries, [entry]);
 });
+
+const SHARED_PATH = ".markspec/sync/jira.yaml";
+const SHARED_FILES = {
+  "project.yaml": PROJECT_FILES["project.yaml"],
+  ".markspec.yaml": "profiles:\n  - ./\n",
+  "markspec.yaml": PROJECT_FILES[PROFILE_MANIFEST_PATH].replace(
+    "sync/issues.yaml",
+    SHARED_PATH,
+  ),
+  [SHARED_PATH]: PROFILE_MAPPING,
+  "req.md": BOUND_ENTRY,
+};
+const UNDECLARED_MAPPING = PROFILE_MAPPING.replace(
+  "markspec: Status",
+  "markspec: Undeclared",
+);
+
+Deno.test("compile --frozen: leaves out a shared root-profile and folder file that reports MSL-S006", async () => {
+  const run = await markspecPersist(["lock"], SHARED_FILES);
+  try {
+    assertEquals(run.code, 0, run.stderr);
+    await Deno.writeTextFile(join(run.dir, SHARED_PATH), UNDECLARED_MAPPING);
+    const result = await markspecInDir(run.dir, [
+      "compile",
+      "--frozen",
+      "--format",
+      "json",
+      "req.md",
+    ]);
+    assertEquals(
+      result.stderr.split("\n").filter((l) => l.includes("MSL-S006")).length,
+      1,
+      result.stderr,
+    );
+    assertStringIncludes(
+      result.stderr,
+      "MSL-S021: External-id scheme 'jira' on entry 'STK_0001'",
+    );
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
+Deno.test("doctor: still reports MSL-S006 for a shared root-profile and folder file", async () => {
+  const { stderr } = await markspec(["doctor"], {
+    ...SHARED_FILES,
+    [SHARED_PATH]: UNDECLARED_MAPPING,
+  });
+  assertEquals(stderr.match(/MSL-S006/g)?.length, 1, stderr);
+});
+
+const LOG_ENTRY = {
+  ts: "2026-11-01T10:00:00Z",
+  op: "push",
+  entryId: "01HGW2Q8MNP3RSTVWXYZABCDEA",
+  displayId: "STK_0001",
+  externalId: "ABC-1",
+  direction: "outbound",
+  attrsChanged: ["Title"],
+  remoteStateBefore: "ahead",
+  remoteStateAfter: "ok",
+  actor: "test",
+};
+
+Deno.test("sync log: text output does not mark a mapped system that has runs", async () => {
+  const result = await markspec(["sync", "log"], {
+    ...PROJECT_FILES,
+    ".markspec/sync/jira/log.ndjson": JSON.stringify(LOG_ENTRY) + "\n",
+  });
+  assertEquals(result.code, 0, result.stderr);
+  assertEquals(result.stdout.includes("no runs are logged"), false);
+  assertStringIncludes(result.stdout, "STK_0001");
+});
+
+Deno.test("sync log: an explicit system does not load the effective mappings", async () => {
+  const files = {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml": "profiles:\n  - ./profiles/missing\n",
+  };
+  const json = await markspec(
+    ["sync", "log", "jira", "--format", "json"],
+    files,
+  );
+  assertEquals(json.code, 0, json.stderr);
+  const output = JSON.parse(json.stdout);
+  assertEquals(output.systems, ["jira"]);
+  assertEquals(output.entries, []);
+  const text = await markspec(["sync", "log", "jira"], files);
+  assertEquals(text.code, 0, text.stderr);
+  assertEquals(text.stdout, "jira: no runs are logged\n");
+});
+
+Deno.test("sync log: a directory with only cache data is not a logged system", async () => {
+  const files = {
+    "project.yaml": PROJECT_FILES["project.yaml"],
+    ".markspec.yaml": "{}\n",
+    ".markspec/sync/stale/cache/x.json": "{}\n",
+  };
+  const json = await markspec(["sync", "log", "--format", "json"], files);
+  assertEquals(json.code, 0, json.stderr);
+  assertEquals("systems" in JSON.parse(json.stdout), false);
+  const text = await markspec(["sync", "log"], files);
+  assertEquals(text.stdout, "");
+});
+
+Deno.test("sync log: lists mapped and logged systems in sorted order", async () => {
+  const result = await markspec(["sync", "log", "--format", "json"], {
+    ...PROJECT_FILES,
+    ".markspec/sync/zeta/log.ndjson": JSON.stringify(LOG_ENTRY) + "\n",
+    ".markspec/sync/alpha/log.ndjson": JSON.stringify(LOG_ENTRY) + "\n",
+  });
+  assertEquals(JSON.parse(result.stdout).systems, ["alpha", "jira", "zeta"]);
+});

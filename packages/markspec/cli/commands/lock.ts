@@ -593,22 +593,31 @@ async function mergeProjectMappings(
       sourceLabel,
       folderParsedFiles,
     )
-    : { groups: [], diagnostics: [] };
-  // A profile layer with an undeclared attribute (MSL-S006) is invalid, and
-  // `lock` rejects it. A caller that continues after reporting leaves it out.
-  const invalidSources = new Set(
-    profileLayers.diagnostics
-      .filter((d) => d.code === "MSL-S006")
-      .map((d) => d.location?.file),
-  );
-  const profileGroups = dropUndeclaredLayers
-    ? profileLayers.groups.map((group) =>
-      group.filter((layer) => !invalidSources.has(layer.sourcePath))
-    )
-    : profileLayers.groups;
+    : {
+      groups: [],
+      diagnostics: [],
+      layerFiles: new Map<MappingLayer, string>(),
+      undeclaredFiles: new Set<string>(),
+    };
+  // A file that reports an undeclared attribute (MSL-S006) is invalid, and
+  // `lock` rejects it. With `dropUndeclaredLayers` (opt-in; only
+  // `compile --frozen` sets it, `doctor` and bare `check` keep the layers)
+  // every layer read from such a file is left out, whether it came from the
+  // profile or from a project folder. Files are compared by normalized path.
+  const invalid = profileLayers.undeclaredFiles;
+  const folderFileOf = new Map<MappingLayer, string>();
+  for (const [path, result] of folderParsedFiles ?? []) {
+    if (result.layer) folderFileOf.set(result.layer, path);
+  }
+  const keep = (layer: MappingLayer) =>
+    !dropUndeclaredLayers || !invalid.has(
+      profileLayers.layerFiles.get(layer) ?? folderFileOf.get(layer) ?? "",
+    );
+  const profileGroups = profileLayers.groups.map((g) => g.filter(keep));
+  const keptFolderGroups = folderGroups.map((g) => g.filter(keep));
   const { mappings, diagnostics } = mergeMappingLayers([
     ...profileGroups,
-    ...folderGroups,
+    ...keptFolderGroups,
   ], { deferIncomplete });
   return {
     mappings,
@@ -623,7 +632,8 @@ async function mergeProjectMappings(
  * When supplied, source labels follow each layer through the merge. Set
  * `deferIncomplete` when the profile could not be read (cache miss): a folder
  * layer that needs a profile base is then not reported as incomplete. Set
- * `dropUndeclaredLayers` to leave out a profile layer that reports `MSL-S006`.
+ * `dropUndeclaredLayers` to leave out every layer read from a file that reports
+ * `MSL-S006` (opt-in: `compile --frozen` only).
  */
 async function loadAllMappings(
   root: string,

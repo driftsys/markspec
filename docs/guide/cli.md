@@ -734,10 +734,12 @@ markspec compile <paths...>
 With `--frozen`, compilation checks lockfile drift first. It merges the active
 profile's sync mapping layers with the same folder layers as [`lock`](#lock). It
 prints mapping read, parse, and merge diagnostics to stderr and continues the
-drift check with the mappings produced by the merge. A profile mapping layer
-that reports `MSL-S006` (an undeclared attribute) is left out of that merge. It
-also prints bound-entry diagnostics such as `MSL-S021` for an external ID
-without a matching mapping and continues. It ignores missing sync directories.
+drift check with the mappings produced by the merge. A mapping file that reports
+`MSL-S006` (an undeclared attribute) is left out of that merge, with every layer
+read from it, whether profile or folder. A dropped layer can make a folder
+overlay that needs it report the incomplete-mapping diagnostic. It also prints
+bound-entry diagnostics such as `MSL-S021` for an external ID without a matching
+mapping and continues. It ignores missing sync directories.
 
 The diagnostics that `compile` prints to stderr, and that `compile` and
 [`export`](#export) put in the `diagnostics` array of their JSON output, come
@@ -1335,7 +1337,13 @@ argument, it lists the union of the systems of the effective mappings (the list
 never logged a run is listed with no entries: text output prints
 `<system>: no runs are logged`, and JSON includes the system in the `systems`
 array. Like `sync status`, it reads local and cached profiles, and a profile or
-mapping error causes exit `1`. Logs in enclosing folders are not read.
+mapping error causes exit `1`. A directory under `.markspec/sync/` counts as a
+logged system only when it holds `log.ndjson`. With a `system` argument,
+`sync
+log` does not load the effective mappings, so an unrelated profile or
+mapping error does not affect it. A system without a logged run prints
+`<system>: no runs are logged`, and JSON gives `systems: [<system>]` with an
+empty `entries` list. Logs in enclosing folders are not read.
 
 | Flag       | Type   | Default | Description                                              |
 | ---------- | ------ | ------- | -------------------------------------------------------- |

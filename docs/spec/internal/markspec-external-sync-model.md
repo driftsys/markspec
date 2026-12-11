@@ -215,11 +215,12 @@ conflict).
   at lock time — so a trace audit can prove a locked attribute was not locally
   tampered with (lockfile spec §1 framing). The sync model _infers_ the set; the
   lockfile _pins_ it. Two specs, one fact, no duplication (anti-unification).
-- **Lint flags edits to locked attributes.** A locally modified locked attribute
-  is a diagnostic (ADR-012 catalogue — a `sync`/`MSL-?` locked-edit code; exact
-  code §9 OQ). It is a **warning** locally (the author may be staging an
-  intentional upstream change) and an **error** in CI (`markspec lock --check`,
-  parity with lockfile spec §5: integrity guarantees are hard in CI).
+- **Lint flags edits to locked attributes (not implemented).** The intended rule
+  is that a locally modified locked attribute is a diagnostic (ADR-012 catalogue
+  — a `sync`/`MSL-?` locked-edit code; exact code §9 OQ): a warning locally and
+  an error in CI. Today no CLI command detects such an edit:
+  `markspec lock --check` compares upstream pins and edges, not locked attribute
+  values or hashes, and only the LSP code actions name `MSL-S010`.
 
 ## 5. Conflict resolution
 

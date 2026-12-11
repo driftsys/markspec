@@ -125,6 +125,12 @@ Deno.test("resolveNpmSpecifier: cache-only reads an exact pin and skips acquisit
     options,
   );
   assertEquals(withEquals?.rawYaml, rawYaml);
+  const spaced = await resolveNpmSpecifier(
+    { ...npmSpec, range: "= 1.0.0" },
+    diagnostics,
+    options,
+  );
+  assertEquals(spaced?.rawYaml, rawYaml);
   for (const range of ["1.0.1", "^1.0", "=^1.0"]) {
     assertEquals(
       await resolveNpmSpecifier({ ...npmSpec, range }, diagnostics, options),

@@ -124,9 +124,10 @@ async function runLog(
   format: string | undefined,
 ): Promise<void> {
   const root = await requireCwdProjectRoot();
-  // The systems of the effective mappings, as `sync status` lists them, and
-  // the systems that have a log directory.
-  const mapped = await listEffectiveSyncSystems(root);
+  // An explicit system never loads the effective mappings, so an unrelated
+  // profile or mapping error cannot affect it. Without one, the systems of the
+  // effective mappings (as `sync status` lists them) join the logged systems.
+  const mapped = system ? [] : await listEffectiveSyncSystems(root);
   const systems = system
     ? [system]
     : [...new Set([...mapped, ...await listSyncLogDirectories(root)])].sort();
@@ -142,7 +143,9 @@ async function runLog(
         all.push(parseLogLine(line));
       } catch { /* skip malformed line */ }
     }
-    if (all.length === before && mapped.includes(sys)) withoutRuns.push(sys);
+    if (
+      all.length === before && (system !== undefined || mapped.includes(sys))
+    ) withoutRuns.push(sys);
   }
   const filtered = all
     .filter((e) => op === undefined || e.op === op)
@@ -236,7 +239,12 @@ async function listSyncLogDirectories(root: string): Promise<string[]> {
   const systems: string[] = [];
   try {
     for await (const entry of Deno.readDir(join(root, ".markspec", "sync"))) {
-      if (entry.isDirectory) systems.push(entry.name);
+      if (
+        entry.isDirectory &&
+        await readFileOrUndefined(
+            join(root, ".markspec", "sync", entry.name, "log.ndjson"),
+          ) !== undefined
+      ) systems.push(entry.name);
     }
   } catch { /* no sync dir */ }
   return systems.sort();
