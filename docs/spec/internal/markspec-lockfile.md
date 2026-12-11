@@ -201,9 +201,9 @@ before the command rejects an invalid mapping delivered by the profile.
 - **Mismatch = warn locally, refuse in CI.** A hash mismatch (upstream content
   changed under a pinned version — a tampering or silent-republish signal) is a
   **warning** in interactive use (the author may legitimately `--update`) and a
-  **hard refusal** (exit non-zero, no proceed) under `--check`/`--locked` CI
-  mode. A regulator's reproducibility guarantee is void if a pinned upstream can
-  change unnoticed.
+  **hard refusal** (exit non-zero, no proceed) under `--check` CI mode. A
+  regulator's reproducibility guarantee is void if a pinned upstream can change
+  unnoticed.
 - **No secrets in the lockfile.** Auth needed to _fetch_ a private upstream
   lives in the environment/connector, never in `markspec.lock` (it is committed
   and world-readable in the repo). The lockfile records _what_ and _its hash_,

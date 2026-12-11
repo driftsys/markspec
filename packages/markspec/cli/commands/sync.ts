@@ -124,18 +124,28 @@ async function runLog(
   format: string | undefined,
 ): Promise<void> {
   const root = await requireCwdProjectRoot();
-  const systems = system ? [system] : await listSyncLogDirectories(root);
+  // An explicit system never loads the effective mappings, so an unrelated
+  // profile or mapping error cannot affect it. Without one, the systems of the
+  // effective mappings (as `sync status` lists them) join the logged systems.
+  const mapped = system ? [] : await listEffectiveSyncSystems(root);
+  const systems = system
+    ? [system]
+    : [...new Set([...mapped, ...await listSyncLogDirectories(root)])].sort();
   const all: SyncLogEntry[] = [];
+  const withoutRuns: string[] = [];
   for (const sys of systems) {
     const path = join(root, ".markspec", "sync", sys, "log.ndjson");
     const text = await readFileOrUndefined(path);
-    if (text === undefined) continue;
-    for (const line of text.split("\n")) {
+    const before = all.length;
+    for (const line of (text ?? "").split("\n")) {
       if (line.trim().length === 0) continue;
       try {
         all.push(parseLogLine(line));
       } catch { /* skip malformed line */ }
     }
+    if (
+      all.length === before && (system !== undefined || mapped.includes(sys))
+    ) withoutRuns.push(sys);
   }
   const filtered = all
     .filter((e) => op === undefined || e.op === op)
@@ -143,9 +153,14 @@ async function runLog(
   filtered.sort((a, b) => a.ts.localeCompare(b.ts));
   const tailed = filtered.slice(Math.max(0, filtered.length - tail));
   if (format === "json") {
-    console.log(JSON.stringify({ command: "sync-log", entries: tailed }));
+    console.log(JSON.stringify({
+      command: "sync-log",
+      ...(systems.length > 0 ? { systems } : {}),
+      entries: tailed,
+    }));
     return;
   }
+  for (const sys of withoutRuns) console.log(`${sys}: no runs are logged`);
   for (const e of tailed) {
     console.log(
       `${e.ts}  ${e.op.padEnd(8)} ${e.displayId}  ${e.externalId}  [${
@@ -224,7 +239,12 @@ async function listSyncLogDirectories(root: string): Promise<string[]> {
   const systems: string[] = [];
   try {
     for await (const entry of Deno.readDir(join(root, ".markspec", "sync"))) {
-      if (entry.isDirectory) systems.push(entry.name);
+      if (
+        entry.isDirectory &&
+        await readFileOrUndefined(
+            join(root, ".markspec", "sync", entry.name, "log.ndjson"),
+          ) !== undefined
+      ) systems.push(entry.name);
     }
   } catch { /* no sync dir */ }
   return systems.sort();

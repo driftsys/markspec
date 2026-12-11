@@ -357,10 +357,12 @@ decision text above is kept as it was written.
   give when their workspace is the outermost project root above that folder. The
   other commands (`compile`, `lock`, `sync`, `show`, `export`, and so on) are
   unchanged: they still walk up from the current directory to the nearest
-  `project.yaml`. _Superseded for `doc build`, `insert`, `create`, and `next-id`
-  by the [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151). The
-  equivalence holds for a separate git checkout in the LSP; only the MCP server
-  differs, for a checkout in a hidden or gitignored folder. See the
+  `project.yaml`. _Superseded for `lock` and `sync` by the
+  [Amendment (2026-11-01, #860)](#amendment-2026-11-01-860-lock-and-sync), and
+  for `doc build`, `insert`, `create`, and `next-id` by the
+  [Amendment (2026-12-07, #1151)](#amendment-2026-12-07-1151). The equivalence
+  holds for a separate git checkout in the LSP; only the MCP server differs, for
+  a checkout in a hidden or gitignored folder. See the
   [Amendment (2026-12-11, #1170)](#amendment-2026-12-11-1170-separate-git-checkouts)._
 
 ## Amendment (2026-11-01, `.gitignore` files of the enclosing project)
@@ -473,6 +475,9 @@ cache and update `.gitignore` between the two passes.
 `compile --frozen` uses the same mapping layers. It prints mapping read, parse,
 and merge diagnostics, as well as bound-entry diagnostics such as `MSL-S021`,
 and continues to its drift check with the mappings produced by the merge.
+_Amended by #1112: it leaves out every layer read from a profile-delivered file
+that reports `MSL-S006`; a folder layer is left out only when its file is also
+that profile-delivered file._
 
 `sync status` lists systems declared by the effective mappings. It reads only
 local or cached profiles. On a profile cache miss, it prints a note and lists
@@ -481,7 +486,9 @@ error, such as a duplicate system in one folder or MSL-S002, causes exit 1
 before any listing.
 
 Without a system argument, `sync log` reads the logs present under the current
-project's `.markspec/sync/<system>/log.ndjson`.
+project's `.markspec/sync/<system>/log.ndjson`. _Amended by #1117: it also lists
+each system of the effective mappings, with no entries when the system has no
+log file. With a system argument it does not load the mappings._
 
 ## Amendment (2026-12-07, #1151)
 

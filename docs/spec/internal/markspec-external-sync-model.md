@@ -215,11 +215,12 @@ conflict).
   at lock time — so a trace audit can prove a locked attribute was not locally
   tampered with (lockfile spec §1 framing). The sync model _infers_ the set; the
   lockfile _pins_ it. Two specs, one fact, no duplication (anti-unification).
-- **Lint flags edits to locked attributes.** A locally modified locked attribute
-  is a diagnostic (ADR-012 catalogue — a `sync`/`MSL-?` locked-edit code; exact
-  code §9 OQ). It is a **warning** locally (the author may be staging an
-  intentional upstream change) and an **error** in CI / `--locked` (parity with
-  lockfile spec §5: integrity guarantees are hard in CI).
+- **Lint flags edits to locked attributes (not implemented).** The intended rule
+  is that a locally modified locked attribute is a diagnostic (ADR-012 catalogue
+  — a `sync`/`MSL-?` locked-edit code; exact code §9 OQ): a warning locally and
+  an error in CI. Today no CLI command detects such an edit:
+  `markspec lock --check` compares upstream pins and edges, not locked attribute
+  values or hashes, and only the LSP code actions name `MSL-S010`.
 
 ## 5. Conflict resolution
 
@@ -276,11 +277,11 @@ lockfile's trace-audit guarantee. Rotation / retention is a tooling concern; the
 
 ## 8. CLI surface (MVP, read-only)
 
-| Command                           | Purpose                                                                             |
-| --------------------------------- | ----------------------------------------------------------------------------------- |
-| `markspec sync status [<system>]` | Group bound entries by `remote_state`; filterable via `--state conflict` etc.       |
-| `markspec sync log [<system>]`    | Tail NDJSON log; filterable via `--op conflict`, `--since`, `--tail`.               |
-| `markspec sync show <displayId>`  | Per-entry sync state: bindings, locked attrs, last sync/conflict, recent log slice. |
+| Command                           | Purpose                                                                                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markspec sync status [<system>]` | List the systems of the effective mappings (`Systems:`, JSON `systems`) and group bound entries by `remote_state`; filterable via `--state conflict` etc.                                 |
+| `markspec sync log [<system>]`    | Tail NDJSON log; without a system, lists the union of mapped and logged systems (JSON `systems`); with a system, skips the mappings; filterable via `--op conflict`, `--since`, `--tail`. |
+| `markspec sync show <displayId>`  | Per-entry sync state: bindings, locked attrs, last sync/conflict, recent log slice.                                                                                                       |
 
 All read-only. Work without a connector. `sync push` / `pull` / `resolve` /
 `init` are connector-side, separate ADRs per tool.

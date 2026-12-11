@@ -98,7 +98,11 @@ export async function resolveNpmSpecifier(
 
   // The cache is keyed by resolved version. An npm range or dist-tag
   // has no cached resolution to look up.
-  const pinned = opts.cacheOnly ? tryParse(specifier.range) : undefined;
+  // npm normalizes an exact pin written with a leading `=` to the bare
+  // version, so `=1.0.0` reads the same cache entry as `1.0.0`.
+  const pinned = opts.cacheOnly
+    ? tryParse(specifier.range.replace(/^=\s*/, ""))
+    : undefined;
   const versionToRead = opts.resolvedVersion ?? (pinned && format(pinned));
   if (versionToRead) {
     const cachedDir = npmCacheDir(
