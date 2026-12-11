@@ -672,6 +672,11 @@ docs/
   (book, MarkDesk, MCP, `doc build`) show inherited values with their source
   (#1100, #1122). `render.hide-attributes` controls which attributes appear in
   `doc build` PDFs (#1134).
+- `adr-040-rfc8174-modal-keyword-casing.md` — `modal-keywords.casing: rfc8174`:
+  `fmt` uppercases only `shall`/`must` (plus `not`), keeps `may`/`should`/`will`
+  and EARS keywords; no `MSL-M060`, info `MSL-M062` for a lowercase modal
+  keyword in a Requirement entry; `rfc2119`/`iso` stay aliases of the default;
+  amends ADR-029
 - `overview.md` — narrative architecture tour
 
 See [docs/architecture/overview.md](docs/architecture/overview.md) for a reading
