@@ -11,6 +11,7 @@ import { makeDisplayId } from "../../model/mod.ts";
 import { loadLexicon } from "../../lexicons/mod.ts";
 import { EARS_RE, MODAL_RE } from "../../parser/body_tokens.ts";
 import { EARS_KEYWORD_RE, KEYWORD_WORDS } from "../../util/modals.ts";
+import { deriveTermSlug } from "../../parser/glossary.ts";
 import { buildIdentifierIndex, runXrefRules } from "./xref.ts";
 
 // ---------------------------------------------------------------------------
@@ -535,4 +536,212 @@ Deno.test("runXrefRules: a sentence-initial glossary term whose keyword is not t
     size: () => 1,
   };
   assertEquals(q500Phrases("Pump When Protocol applies.", glossary), []);
+});
+
+Deno.test("runXrefRules: a phrase stops at a full stop (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The Frame Scheduler shall forward each frame to the Display Driver. Its deadline is defined in SRS_DEMO_0002. The Display Driver shall log each frame.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Frame Scheduler", "Display Driver", "Display Driver"],
+  );
+});
+
+Deno.test("runXrefRules: a phrase stops at brackets and a section sign (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The rate follows the Frame Scheduler (§3.1). The value is kept.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Frame Scheduler"],
+  );
+  assertEquals(
+    q500Phrases(
+      "The pump feeds the Brake (Display Driver) now.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Brake", "Display Driver"],
+  );
+  assertEquals(
+    q500Phrases(
+      "The pump feeds the Brake §Display Driver now.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Brake", "Display Driver"],
+  );
+  assertEquals(
+    q500Phrases(
+      "The rate follows (see SRS_DEMO_0002). The value is kept.",
+      EMPTY_GLOSSARY,
+    ),
+    [],
+  );
+});
+
+Deno.test("runXrefRules: a phrase stops at a comma, a semicolon and a colon (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The pump feeds the Brake Unit, Valve Block; Sensor Hub: Fuse Box now.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Brake Unit", "Valve Block", "Sensor Hub", "Fuse Box"],
+  );
+});
+
+Deno.test("runXrefRules: a connector run does not cross punctuation (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The pump feeds the Brake of. The pump is old.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Brake"],
+  );
+  assertEquals(
+    q500Phrases("The pump feeds the Brake of, the Valve now.", EMPTY_GLOSSARY),
+    ["Brake", "Valve"],
+  );
+});
+
+Deno.test("runXrefRules: a display ID is not a candidate term (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The value comes from SRS_DEMO_0002 and STK_AEB_0001 in the Frame Scheduler.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Frame Scheduler"],
+  );
+});
+
+Deno.test("runXrefRules: hyphens and line breaks still join a phrase (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The pump uses the Brake-By-Wire\nControl Unit now.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Brake-By-Wire\nControl Unit"],
+  );
+});
+
+const NUMBERED_TERM_SLUGS = new Set(
+  [
+    "Layer 2 Switch",
+    "ISO 26262 Process",
+    "V2.0 Protocol",
+    "Input/Output Controller",
+  ].map(deriveTermSlug),
+);
+const NUMBERED_TERMS = {
+  has: (s: string): boolean => NUMBERED_TERM_SLUGS.has(s),
+  size: () => NUMBERED_TERM_SLUGS.size,
+};
+
+Deno.test("runXrefRules: numbers, a slash and an inner point still join a phrase (#1171)", () => {
+  for (
+    const term of [
+      "Layer 2 Switch",
+      "ISO 26262 Process",
+      "V2.0 Protocol",
+      "Input/Output Controller",
+    ]
+  ) {
+    assertEquals(
+      q500Phrases(`The pump uses the ${term} now.`, NUMBERED_TERMS),
+      [],
+      term,
+    );
+  }
+});
+
+Deno.test("runXrefRules: emphasis markers still join a phrase (#1171)", () => {
+  assertEquals(
+    q500Phrases("The pump uses the *Brake* Valve now.", EMPTY_GLOSSARY),
+    ["Brake* Valve"],
+  );
+});
+
+Deno.test("runXrefRules: an emphasised display ID is not a candidate term (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The Brake _SRS_DEMO_0002_ Driver uses __HW_0001__ and *STK_AEB_0001* now.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Brake", "Driver"],
+  );
+});
+
+Deno.test("runXrefRules: a phrase does not continue across a display ID (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The Frame Scheduler SRS_DEMO_0002 Display Driver HW_0001 Valve now.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Frame Scheduler", "Display Driver", "Valve"],
+  );
+});
+
+Deno.test("runXrefRules: an underscore emphasis marker joins a phrase (#1171)", () => {
+  assertEquals(
+    q500Phrases("The pump uses the _Brake_ Valve now.", EMPTY_GLOSSARY),
+    ["Brake_ Valve"],
+  );
+});
+
+Deno.test("runXrefRules: a full stop after a number ends the phrase (#1171)", () => {
+  assertEquals(
+    q500Phrases(
+      "The pump uses the Brake Switch 2. Its load is low.",
+      EMPTY_GLOSSARY,
+    ),
+    ["Brake Switch"],
+  );
+});
+
+Deno.test("runXrefRules: a glossary term with a keyword does not join across punctuation (#1171)", () => {
+  assertEquals(
+    q500Phrases("The pump uses the May Day, Protocol now."),
+    ["Day", "Protocol"],
+  );
+});
+
+Deno.test("runXrefRules: an emphasised acronym is still a candidate term (#1171)", () => {
+  assertEquals(q500Phrases("The pump uses __ABS__ now.", EMPTY_GLOSSARY), [
+    "ABS",
+  ]);
+});
+
+Deno.test("runXrefRules: each bracket ends a phrase (#1171)", () => {
+  for (
+    const text of [
+      "The pump feeds the Brake) Valve now.",
+      "The pump feeds the Brake] Valve now.",
+      "The pump feeds the Brake [Valve now.",
+    ]
+  ) {
+    assertEquals(q500Phrases(text, EMPTY_GLOSSARY), ["Brake", "Valve"], text);
+  }
+});
+
+Deno.test("runXrefRules: an exclamation mark and a question mark end a phrase (#1171)", () => {
+  // The next word starts a sentence, so it is not reported.
+  for (
+    const text of [
+      "The pump feeds the Brake! Valve now.",
+      "The pump feeds the Brake? Valve now.",
+    ]
+  ) {
+    assertEquals(q500Phrases(text, EMPTY_GLOSSARY), ["Brake"], text);
+  }
+});
+
+Deno.test("runXrefRules: inline code and a link count as whitespace (#1171)", () => {
+  const words = (text: string) =>
+    q500Phrases(text, EMPTY_GLOSSARY).map((p) => p.split(/\s+/).join(" "));
+  assertEquals(words("The pump feeds the Brake `x` Valve now."), [
+    "Brake Valve",
+  ]);
+  assertEquals(
+    words("The pump feeds the Brake [Display Driver](http://x.example) now."),
+    ["Brake Display Driver"],
+  );
 });
