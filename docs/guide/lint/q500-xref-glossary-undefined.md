@@ -67,7 +67,8 @@ An inline definition:
 ```markdown
 - [STK_BRK_0001] Emergency response
 
-  Brake Controller : the ECU responsible for actuating the brake system
+  Brake Controller
+  : the ECU responsible for actuating the brake system
 
   The Brake Controller shall apply pressure within 200 ms.
 
@@ -76,9 +77,14 @@ An inline definition:
 
 ## Configuration
 
-- `prose.lexicons.capitalized-allow` — list-additive lexicon of
-  universally-allowed Capitalized tokens (calendar terms, country names, domain
-  acronyms like `ASIL`/`ECU`/`CAN`).
+- `prose.lexicons.capitalized-allow` — a list of capitalized words that the rule
+  accepts without a definition. The rule uses the core baseline list (calendar
+  and geography words) plus the lists of every profile in the chain. Use it for
+  words that are not project terms, such as product names (`Android`) or
+  document words (`Appendix`); define project terms in the glossary. Each item
+  is one word, and matching is case-sensitive. The rule does not report a
+  capitalized phrase when every capitalized word of the phrase is in the list:
+  with `Android` listed, `Android` is not reported, but `Android Gateway` is.
 - `prose.severities.xref-glossary-undefined` — promote to error if you want
   compliance gating.
 - `prose.weights.xref-glossary-undefined` — default 3.

@@ -431,3 +431,76 @@ Deno.test("profile show e2e: only a corpus glossary is listed as a glossary", as
     assertStringIncludes(await show(path, content, corpus), expected);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Q500: the profile capitalized-allow lexicon silences the rule (#1175)
+// ---------------------------------------------------------------------------
+
+/** A project whose local profile `capitalized-allow` list is `[allowed]`. */
+function allowProject(allowed: string): Record<string, string> {
+  return {
+    "project.yaml": PROJECT_YAML,
+    ".markspec.yaml": "profiles:\n  - ./profiles/p\n",
+    "profiles/p/markspec.yaml": `id: "@acme/allow"
+version: 0.1.0
+profile:
+  types:
+    requirement:
+      extends: Requirement
+      display-id-pattern: "REQ-{n:03d}"
+  prose:
+    lexicons:
+      capitalized-allow: [${allowed}]
+`,
+    "req.md": `- [REQ-001] Image start
+
+  On Monday, the head unit shall start the Android image within 2 s.
+
+      Id: 01HGW2Q8MNP3RSTVWXYZABCDEF
+`,
+  };
+}
+
+function q500Messages(stdout: string): string[] {
+  const parsed = JSON.parse(stdout) as {
+    diagnostics: Array<{ code: string; message: string }>;
+  };
+  return parsed.diagnostics.filter((d) => d.code === "MSL-Q500").map((d) =>
+    d.message
+  );
+}
+
+Deno.test("Q500 e2e: lint reports a word the profile does not allow (#1175)", async () => {
+  const { stdout, stderr } = await markspec(
+    ["lint", "--format", "json", "req.md"],
+    { files: allowProject("Appendix") },
+  );
+  const messages = q500Messages(stdout);
+  assertEquals(messages.length, 1, stderr);
+  assertStringIncludes(messages[0], "'Android'");
+});
+
+Deno.test("Q500 e2e: lint is silent for a word the profile allows (#1175)", async () => {
+  const { stdout, stderr } = await markspec(
+    ["lint", "--format", "json", "req.md"],
+    { files: allowProject("Appendix, Android") },
+  );
+  // Android comes from the profile list, Monday from the core baseline.
+  assertEquals(q500Messages(stdout), [], stderr);
+});
+
+Deno.test("Q500 e2e: check is silent for a word the profile allows (#1175)", async () => {
+  const { stdout, stderr } = await markspec(
+    ["check", "--format", "json"],
+    { files: allowProject("Android") },
+  );
+  assertEquals(stdout.includes("MSL-Q500"), false, stdout + stderr);
+});
+
+Deno.test("Q500 e2e: check reports a word the profile does not allow (#1175)", async () => {
+  const { stdout, stderr } = await markspec(
+    ["check", "--format", "json"],
+    { files: allowProject("Appendix") },
+  );
+  assertStringIncludes(stdout + stderr, "'Android'");
+});
