@@ -56,8 +56,6 @@ import { maskNonProse, offsetToRange } from "../range_util.ts";
 import { collectDefinitions } from "../../ast/normalize.ts";
 import { MODAL_COMPOUND_RE } from "./modal_sentence.ts";
 
-const ABBREVS = loadLexicon("sentence-abbrev");
-
 // ---------------------------------------------------------------------------
 // Regexes
 // ---------------------------------------------------------------------------
@@ -287,8 +285,15 @@ function emitQ301(
  *     past-participial word).
  *   - Q301 fires when the sentence subject is a pronoun (It/This/That)
  *     or existential-there construction.
+ *
+ * `abbrevs` is the sentence-abbrev lexicon for the sentence segmenter. The
+ * default is the core baseline; `runLint` passes the baseline plus the
+ * profile list (`sentenceAbbrevLexicon`).
  */
-export function runPassiveRules(entry: Entry): LintDiagnostic[] {
+export function runPassiveRules(
+  entry: Entry,
+  abbrevs: ReadonlySet<string> = loadLexicon("sentence-abbrev"),
+): LintDiagnostic[] {
   const out: LintDiagnostic[] = [];
   const blocks: readonly BodyBlock[] = entry.bodyAst ?? [];
   const definitions = collectDefinitions(blocks);
@@ -307,7 +312,7 @@ export function runPassiveRules(entry: Entry): LintDiagnostic[] {
     const absLine = absBodyStart + p.range.start.line - 1;
     const baseCol = p.range.start.column;
 
-    const sentences = segmentSentences(text, ABBREVS);
+    const sentences = segmentSentences(text, abbrevs);
     for (const sentence of sentences) {
       const s = sentence.text;
       const off = sentence.offset;

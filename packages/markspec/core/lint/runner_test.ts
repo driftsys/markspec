@@ -904,3 +904,97 @@ Deno.test("runLint: a phrase with an unlisted capitalized word is still reported
   });
   assertEquals(q500Phrases(result.diagnostics), ["Android Gateway"]);
 });
+
+// ---------------------------------------------------------------------------
+// #1176 — the profile's sentence-abbrev lexicon reaches the sentence rules
+// ---------------------------------------------------------------------------
+
+/** A Requirement entry whose body is the single paragraph `text`. */
+function paragraphEntry(text: string): Entry {
+  return makeEntry({
+    body: text,
+    bodyAst: [
+      {
+        kind: "paragraph",
+        content: { text },
+        range: {
+          start: { line: 1, column: 1 },
+          end: { line: 1, column: text.length },
+        },
+      },
+    ],
+  });
+}
+
+/** {@linkcode profileWith} with `sentence-abbrev` set to `abbrevs`. */
+function profileAbbreviating(abbrevs: readonly string[]): EffectiveProfile {
+  const base = profileWith("req", "Requirement");
+  return {
+    ...base,
+    prose: {
+      lexicons: {
+        ...base.prose.lexicons,
+        "sentence-abbrev": { value: abbrevs, origin: "@test/p" },
+      },
+    },
+  };
+}
+
+/** `true` when `runLint` reports `code` for `text` under a profile whose
+ * sentence-abbrev list is `abbrevs`. */
+async function reports(
+  text: string,
+  abbrevs: readonly string[],
+  code: string,
+): Promise<boolean> {
+  const result = await runLint({
+    entries: [paragraphEntry(text)],
+    profile: profileAbbreviating(abbrevs),
+  });
+  return result.diagnostics.some((d) => d.code === code);
+}
+
+// `Std.` is not in the core baseline: without the profile list it ends a
+// sentence, with it the two sentences are read as one.
+const SENTENCE_CASES = [
+  {
+    rule: "modal (Q200)",
+    text:
+      "The ECU shall log the fault per Std. The ECU shall report the fault.",
+    code: "MSL-Q200",
+    split: false,
+    joined: true,
+  },
+  {
+    rule: "passive (Q300)",
+    text: "The fault is logged per Std. The ECU shall report the fault.",
+    code: "MSL-Q300",
+    split: false,
+    joined: true,
+  },
+  {
+    rule: "EARS (Q104)",
+    text: "When the key turns per Std. The ECU shall start the engine.",
+    code: "MSL-Q104",
+    split: true,
+    joined: false,
+  },
+  {
+    rule: "INCOSE (Q402)",
+    text:
+      "The ECU shall log the fault per Std. The ECU shall report the fault.",
+    code: "MSL-Q402",
+    split: true,
+    joined: false,
+  },
+];
+
+for (const c of SENTENCE_CASES) {
+  Deno.test(`runLint: ${c.rule} splits at an abbreviation the profile does not list (#1176)`, async () => {
+    assertEquals(await reports(c.text, [], c.code), c.split);
+  });
+
+  Deno.test(`runLint: ${c.rule} does not split at a profile sentence-abbrev (#1176)`, async () => {
+    assertEquals(await reports(c.text, ["Std."], c.code), c.joined);
+  });
+}
