@@ -218,6 +218,17 @@ export const lockCmd = new Command()
     await runLock(options);
   });
 
+/**
+ * Errors that must stop `lock` before anything is written: the resolved
+ * entries would leave the lockfile describing less than the project. MSL-S020
+ * is refused earlier by `validateMappings`; MSL-S021 (an `External-id` with no
+ * effective mapping) is only known once the entries are resolved (#1110).
+ */
+const PRE_WRITE_ERROR_CODES: ReadonlySet<string> = new Set([
+  "MSL-S020",
+  "MSL-S021",
+]);
+
 /** Resolve and validate the inputs before checking or writing the lockfile. */
 async function runLock(options: LockOptions): Promise<void> {
   if (options.update !== undefined) {
@@ -334,6 +345,14 @@ async function runLock(options: LockOptions): Promise<void> {
   for (const d of resolved.diagnostics) {
     console.error(`${d.severity}: ${d.code}: ${d.message}`);
   }
+  // A diagnostic that leaves an entry unbound means the lockfile would
+  // describe less than the project, and a later `lock --check` would call that
+  // state clean. Stop before the cache ignore, the acquisitions and the write.
+  if (
+    resolved.diagnostics.some((d) =>
+      d.severity === "error" && PRE_WRITE_ERROR_CODES.has(d.code)
+    )
+  ) Deno.exit(1);
 
   // Idempotent — no-op once `.markspec/cache/` is already ignored.
   await ensureCacheGitignored(

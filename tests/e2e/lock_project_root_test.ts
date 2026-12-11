@@ -566,6 +566,22 @@ Deno.test("lock: duplicate systems in one sync folder are rejected as MSL-S001 (
   }
 });
 
+Deno.test("lock: an External-id with no mapping stops before the lockfile is written (#1110)", async () => {
+  const run = await markspecPersist(["lock"], {
+    files: {
+      "project.yaml": "name: t\nversion: 0.1.0\n",
+      "req.md": entry("STK_0001", "A", "External-id: jira:ABC-1"),
+    },
+  });
+  try {
+    assertEquals(run.code, 1, run.stderr);
+    assertStringIncludes(run.stderr, "MSL-S021");
+    assertEquals(await exists(join(run.dir, "markspec.lock")), false);
+  } finally {
+    await Deno.remove(run.dir, { recursive: true });
+  }
+});
+
 for (
   const folder of ["p", "p/group", "p/group/middle", "p/group/middle/deep"]
 ) {
