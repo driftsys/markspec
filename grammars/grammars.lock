@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-23T17:52:44.578Z",
+  "generated": "2026-12-28T16:09:46.509Z",
   "grammars": [
     {
       "file": "tree-sitter-rust.wasm",
@@ -61,8 +61,8 @@
       "file": "tree-sitter-c-sharp.wasm",
       "source": "npm",
       "package": "tree-sitter-c-sharp",
-      "version": "0.24.0",
-      "sha256": "e137386fcdfc2562a058f8048c76ab77b0663a318cb62d8026cd4d2e94944231"
+      "version": "0.25.1",
+      "sha256": "79138e4161c1d6dbbb7d386d251b88b4e95ff10e9cc7c2856a0421bed588b5c5"
     }
   ]
 }
